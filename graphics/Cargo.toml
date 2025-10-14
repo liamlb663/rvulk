@@ -1,0 +1,25 @@
+[package]
+name = "graphics"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Vulkan
+ash = { version = "0.38", features = ["loaded"] }
+ash-window = "0.13"
+raw-window-handle = "0.6"
+
+glfw = { version = "0.60", default-features = false, features = [
+  "src-build",
+  "static-link",
+  "x11",
+  "vulkan",
+  "native-handles",
+  "raw-window-handle-v0-6"
+] }
+
