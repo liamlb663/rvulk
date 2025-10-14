@@ -8,4 +8,5 @@ license = "MIT"
 authors = ["Liam Ahearn <liam663lb@gmail.com>"]
 
 [workspace.dependencies]
-
+tracing = "0.1.41"
+tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }

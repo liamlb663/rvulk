@@ -9,6 +9,8 @@ authors.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+anyhow = "1.0"
+
 # Vulkan
 ash = { version = "0.38", features = ["loaded"] }
 ash-window = "0.13"
@@ -22,4 +24,7 @@ glfw = { version = "0.60", default-features = false, features = [
   "native-handles",
   "raw-window-handle-v0-6"
 ] }
+
+tracing = { workspace = true }
+
 
