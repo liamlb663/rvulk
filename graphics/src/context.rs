@@ -21,7 +21,6 @@ impl Context {
         let instance = Arc::new(Instance::new(&instance_cfg)?);
 
         gfx_info!("Created Instance: {}!", instance_cfg.app_name);
-        println!("FUUCK");
 
         Ok(Self {
             instance,

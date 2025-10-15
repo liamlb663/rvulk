@@ -206,6 +206,11 @@ unsafe extern "system" fn debug_callback(
     };
     let message_id_number = data.message_id_number;
 
+    let hidden_messages = [0x822806fa];
+    if hidden_messages.contains(&(message_id_number as u32)) {
+        return vk::FALSE;
+    }
+
     // Route by severity -> vk_* macro (target = "vulkan")
     if severity.contains(vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
         vk_error!(
@@ -243,15 +248,14 @@ unsafe extern "system" fn debug_callback(
 
 fn debug_messenger_ci() -> vk::DebugUtilsMessengerCreateInfoEXT<'static> {
     let mut ci = vk::DebugUtilsMessengerCreateInfoEXT::default();
-    ci.message_severity =
-        vk::DebugUtilsMessageSeverityFlagsEXT::VERBOSE
-            | vk::DebugUtilsMessageSeverityFlagsEXT::INFO
+    ci.message_severity = vk::DebugUtilsMessageSeverityFlagsEXT::ERROR
             | vk::DebugUtilsMessageSeverityFlagsEXT::WARNING
-            | vk::DebugUtilsMessageSeverityFlagsEXT::ERROR;
+            //| vk::DebugUtilsMessageSeverityFlagsEXT::INFO
+            //| vk::DebugUtilsMessageSeverityFlagsEXT::VERBOSE
+    ;
     ci.message_type =
         vk::DebugUtilsMessageTypeFlagsEXT::GENERAL
             | vk::DebugUtilsMessageTypeFlagsEXT::VALIDATION
-
             | vk::DebugUtilsMessageTypeFlagsEXT::PERFORMANCE;
 
     ci.pfn_user_callback = Some(debug_callback);

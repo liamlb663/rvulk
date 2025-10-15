@@ -1,3 +1,6 @@
+#![allow(unused_macros)]
+#![allow(unused_imports)]
+
 macro_rules! gfx_trace { ($($t:tt)*) => { tracing::trace!(target: "gfx",    $($t)*); } }
 macro_rules! gfx_debug { ($($t:tt)*) => { tracing::debug!(target: "gfx",    $($t)*); } }
 macro_rules! gfx_info  { ($($t:tt)*) => { tracing::info!( target: "gfx",    $($t)*); } }
