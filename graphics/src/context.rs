@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
-use crate::{gfx_info, vulkan::instance::{Instance, InstanceConfig}};
+use crate::vulkan::instance::{
+    Instance,
+    InstanceConfig
+};
+use crate::util::logging::*;
 
 pub struct Context {
     pub instance: Arc<Instance>,
@@ -10,9 +14,9 @@ impl Context {
     pub fn new() -> anyhow::Result<Self> {
         let instance_cfg = InstanceConfig {
             app_name: "Hell",
-            api_major: 1,
-            api_minor: 3,
-            api_patch: 0,
+            vulkan_major: 1,
+            vulkan_minor: 3,
+            vulkan_patch: 0,
             enable_validation: true,
             extensions: vec![],
             layers: vec![],

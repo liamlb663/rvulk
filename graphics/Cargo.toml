@@ -26,5 +26,6 @@ glfw = { version = "0.60", default-features = false, features = [
 ] }
 
 tracing = { workspace = true }
+thiserror = "2.0.17"
 
 
