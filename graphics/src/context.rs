@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
+use ash::vk;
+
 use crate::vulkan::instance::{
-    Instance,
-    InstanceConfig
+    Features, Instance, InstanceCreateInfo
 };
 use crate::util::logging::*;
 
@@ -12,14 +13,14 @@ pub struct Context {
 
 impl Context {
     pub fn new() -> anyhow::Result<Self> {
-        let instance_cfg = InstanceConfig {
-            app_name: "Hell",
-            vulkan_major: 1,
-            vulkan_minor: 3,
-            vulkan_patch: 0,
-            enable_validation: true,
-            extensions: vec![],
-            layers: vec![],
+        let instance_cfg = InstanceCreateInfo {
+            app_name: "Hell".to_string(),
+            app_version: vk::make_api_version(0, 0, 1, 0),
+            api_version: vk::make_api_version(0, 1, 3, 0),
+            headless: false,
+            validation: true,
+            features: Features {
+            }
         };
 
         let instance = Arc::new(Instance::new(&instance_cfg)?);
