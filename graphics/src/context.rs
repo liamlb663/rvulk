@@ -7,8 +7,8 @@ use crate::vulkan::devices::*;
 use crate::util::logging::*;
 
 pub struct Context {
-    pub instance: Arc<Instance>,
     pub device: Arc<Device>,
+    pub instance: Arc<Instance>,
 }
 
 impl Context {
@@ -37,7 +37,7 @@ impl Context {
                 requested_extensions: vec![],
             };
 
-            Arc::new(Device::new(&instance, &cfg)?)
+            Arc::new(Device::new(instance.clone(), &cfg)?)
         };
 
         gfx_debug!("Created Device!");

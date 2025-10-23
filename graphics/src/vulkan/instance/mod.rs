@@ -32,10 +32,10 @@ pub enum InstanceCreateError {
 }
 
 pub struct Instance {
-    pub entry: Entry,
-    pub instance: ash::Instance,
-    pub debug_utils: Option<debug_utils::Instance>,
-    pub debug_messenger: Option<vk::DebugUtilsMessengerEXT>,
+    pub(crate) entry: Entry,
+    pub(crate) vk: ash::Instance,
+    pub(crate) debug_utils: Option<debug_utils::Instance>,
+    pub(crate) debug_messenger: Option<vk::DebugUtilsMessengerEXT>,
 }
 
 impl Instance {
@@ -50,7 +50,7 @@ impl Instance {
             (None, None)
         };
 
-        Ok(Self { entry: entry, instance: instance, debug_utils: debug_utils, debug_messenger: debug_messenger })
+        Ok(Self { entry: entry, vk: instance, debug_utils: debug_utils, debug_messenger: debug_messenger })
     }
 }
 
@@ -59,7 +59,7 @@ impl Drop for Instance {
         if let (Some(du), Some(m)) = (&self.debug_utils, self.debug_messenger) {
             unsafe { du.destroy_debug_utils_messenger(m, None) };
         }
-        unsafe { self.instance.destroy_instance(None) };
+        unsafe { self.vk.destroy_instance(None) };
     }
 }
 

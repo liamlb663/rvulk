@@ -12,7 +12,11 @@ fn main() -> anyhow::Result<()> {
         .compact()
         .init();
 
-    let _ctx = context::Context::new()?;
+    let ctx = context::Context::new()?;
+
+
+
+    drop(ctx);
 
     Ok(())
 }

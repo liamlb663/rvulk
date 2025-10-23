@@ -1,7 +1,9 @@
-use std::ffi::CString;
+use std::{ffi::{CStr, CString}, sync::Arc};
 use ash::vk;
 
 use super::instance::Instance;
+
+mod selection;
 
 pub struct DeviceCreateInfo {
     pub app_name: String,
@@ -29,27 +31,62 @@ pub enum DeviceCreateError {
     CreateDevice(vk::Result),
 }
 
+pub struct QueueFamily {
+    pub index: u32,
+    pub queue_count: u32,
+    pub queue_flags: vk::QueueFamilyProperties,
+}
+
 pub struct Device {
+    pub(crate) physical: vk::PhysicalDevice,
+    pub(crate) vk: ash::Device,
+    _instance: Arc<Instance>,    // Prevent child from outliving parent
 }
 
 impl Device {
-    pub fn new(instance: &Instance, _cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
-        let physical_devices = unsafe { 
-            instance.instance
-                .enumerate_physical_devices()
-                .map_err(DeviceCreateError::EnumeratePhysical)?
+    pub fn new(instance: Arc<Instance>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
+        let physical_device = {
+            let physical_devices = selection::get_physical_devices(&instance)?;
+            selection::select_physical_device(&physical_devices, &instance)?
         };
 
-        if physical_devices.is_empty() {
-            return Err(DeviceCreateError::NoPhysicalDevices);
-        }
+        let queue_priority = [1.0f32];
+        let queue_info = vk::DeviceQueueCreateInfo::default()
+            .queue_family_index(0)
+            .queue_priorities(&queue_priority);
 
-        Ok(Self {})
+        let enabled_extension_names: Vec<*const i8> = cfg.requested_extensions.iter().map(|s| s.as_ptr()).collect();
+
+        let features = vk::PhysicalDeviceFeatures::default();
+
+        let device_info = vk::DeviceCreateInfo::default()
+            .queue_create_infos(std::slice::from_ref(&queue_info))
+            .enabled_extension_names(&enabled_extension_names)
+            .enabled_features(&features);
+
+        let logical_device = unsafe {
+            instance.vk
+                .create_device(physical_device.device, &device_info, None)
+                .map_err(DeviceCreateError::CreateDevice)?
+        };
+
+        Ok(Self {
+            physical: physical_device.device,
+            vk: logical_device,
+            _instance: instance
+        })
+    }
+
+    pub fn wait_idle(&self) {
+        unsafe { self.vk.device_wait_idle().ok(); }
     }
 }
 
 impl Drop for Device {
     fn drop(&mut self) {
+        unsafe {
+            self.vk.destroy_device(None);
+        }
     }
 }
 
