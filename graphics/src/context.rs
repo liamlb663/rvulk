@@ -17,9 +17,9 @@ pub struct ContextCreateInfo {
 }
 
 pub struct Context {
-    pub device: Arc<Device>,
     pub instance: Arc<Instance>,
     pub surface: Option<Arc<Surface>>,
+    pub device: Arc<Device>,
 }
 
 impl Context {
