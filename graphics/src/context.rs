@@ -42,7 +42,7 @@ impl Context {
                 requested_extensions: instance_exts,
             };
 
-            Arc::new(Instance::new(&cfg)?)
+            Arc::new(Instance::new(&cfg).unwrap())  // TODO: remove unwrap
         };
         gfx_debug!("Created Instance!");
 
@@ -64,7 +64,7 @@ impl Context {
                 requested_extensions: vec![],
             };
 
-            Arc::new(Device::new(instance.clone(), &cfg)?)
+            Arc::new(Device::new(instance.clone(), &cfg).unwrap())  // TODO: remove unwrap
         };
 
         gfx_debug!("Created Device!");

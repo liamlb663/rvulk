@@ -1,4 +1,4 @@
-use std::{ffi::{CStr, CString}, sync::Arc};
+use std::{ffi::CString, sync::Arc};
 use ash::vk;
 
 use super::instance::Instance;

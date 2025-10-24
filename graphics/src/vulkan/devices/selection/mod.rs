@@ -1,8 +1,9 @@
+use std::ffi::{CStr, CString};
 
-use ash::vk::{QueueFamilyProperties, QueueFamilyQueryResultStatusPropertiesKHR};
+use ash::vk;
 use bitflags::bitflags;
 
-use super::*;
+use crate::vulkan::{devices::DeviceCreateError, instance::Instance};
 
 pub fn get_physical_devices(instance: &Instance) -> Result<Vec<vk::PhysicalDevice>, DeviceCreateError> {
     let physical_devices = unsafe { 
@@ -32,7 +33,7 @@ bitflags! {
     }
 }
 
-fn get_queue_capabilities(family: &QueueFamilyProperties) -> QueueCapabilities {
+fn get_queue_capabilities(family: &vk::QueueFamilyProperties) -> QueueCapabilities {
     let mut output = QueueCapabilities::NONE;
     if family.queue_flags.contains(vk::QueueFlags::GRAPHICS) { output |= QueueCapabilities::GRAPHICS; }
     if family.queue_flags.contains(vk::QueueFlags::COMPUTE) { output |= QueueCapabilities::COMPUTE; }
@@ -48,7 +49,7 @@ pub struct QueueFamilyInfo {
     queue_capability: QueueCapabilities,
 }
 
-fn queue_families_to_internal_type(families: &Vec<QueueFamilyProperties>) -> Vec<QueueFamilyInfo> {
+fn queue_families_to_internal_type(families: &Vec<vk::QueueFamilyProperties>) -> Vec<QueueFamilyInfo> {
     families
         .iter()
         .enumerate()
@@ -79,16 +80,11 @@ pub struct DeviceCandidate {
 }
 
 fn get_graphics_queue_family(families: &Vec<QueueFamilyInfo>) -> Option<QueueFamilyInfo> {
-    let graphics_queue = families.iter()
+    families.iter()
         .find(|family| {
             family.queue_capability.contains(QueueCapabilities::GRAPHICS)
-            && family.queue_capability.contains(QueueCapabilities::COMPUTE)
-            && family.queue_capability.contains(QueueCapabilities::TRANSFER)
-            && family.queue_capability.contains(QueueCapabilities::SPARSE_BINDING)
         })
-        .cloned();
-
-    graphics_queue
+        .cloned()
 }
 
 fn use_sibling_queue_family(
@@ -106,16 +102,16 @@ fn use_sibling_queue_family(
     }
 }
 
-fn get_distinct_queue_family(cap: QueueCapabilities, avoid_indecies: &mut Vec<u32>, families: &Vec<QueueFamilyInfo>) -> Option<QueueFamilyInfo> {
+fn get_distinct_queue_family(cap: QueueCapabilities, avoid_indices: &mut Vec<u32>, families: &Vec<QueueFamilyInfo>) -> Option<QueueFamilyInfo> {
     let output = families
         .iter()
         .find(|f| {
-            f.queue_capability.contains(cap) && !avoid_indecies.contains(&f.index)
+            f.queue_capability.contains(cap) && !avoid_indices.contains(&f.index)
         })
         .cloned();
 
     if let Some(family) = &output {
-        avoid_indecies.push(family.index);
+        avoid_indices.push(family.index);
     }
 
     output
@@ -124,14 +120,14 @@ fn get_distinct_queue_family(cap: QueueCapabilities, avoid_indecies: &mut Vec<u3
 fn get_queue(
             prefer_distinct: bool,
             cap: QueueCapabilities,
-            utilized_familes: &mut Vec<u32>,
+            utilized_families: &mut Vec<u32>,
             families: &Vec<QueueFamilyInfo>,
             graphics_family: &QueueFamilyInfo,
             graphics_used_slots: &mut u32
         ) -> Option<QueueFamilyInfo> {
     let mut queue: Option<QueueFamilyInfo> = None;
     if prefer_distinct {
-        queue = get_distinct_queue_family(cap, utilized_familes, families);
+        queue = get_distinct_queue_family(cap, utilized_families, families);
     }
     if queue.is_some() {
         return queue;
@@ -148,10 +144,10 @@ fn get_queues(families: &Vec<QueueFamilyInfo>) -> Queues {
         None => return Queues { graphics: None, transfer: None, compute: None },
     };
     let mut graphics_used_slots = 1u32;
-    let mut utilized_familes = vec![graphics_family.index];
+    let mut utilized_families = vec![graphics_family.index];
 
-    let transfer_queue = get_queue(prefer_distinct, QueueCapabilities::TRANSFER, &mut utilized_familes, families, &graphics_family, &mut graphics_used_slots);
-    let compute_queue = get_queue(prefer_distinct, QueueCapabilities::COMPUTE, &mut utilized_familes, families, &graphics_family, &mut graphics_used_slots);
+    let transfer_queue = get_queue(prefer_distinct, QueueCapabilities::TRANSFER, &mut utilized_families, families, &graphics_family, &mut graphics_used_slots);
+    let compute_queue = get_queue(prefer_distinct, QueueCapabilities::COMPUTE, &mut utilized_families, families, &graphics_family, &mut graphics_used_slots);
 
     Queues {
         graphics: Some(graphics_family),
@@ -194,3 +190,6 @@ pub fn select_physical_device(physical_devices: &Vec<vk::PhysicalDevice>, instan
     let physical_device = candidates.first().ok_or_else(|| DeviceCreateError::NoSuitableDevice)?;
     Ok(physical_device.clone())
 }
+
+#[cfg(test)]
+mod tests;
