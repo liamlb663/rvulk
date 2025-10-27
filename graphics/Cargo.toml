@@ -17,12 +17,14 @@ ash-window = "0.13"
 raw-window-handle = "0.6"
 
 glfw = { version = "0.60", default-features = false, features = [
+  "vulkan",
+  "raw-window-handle-v0-6"
+] }
+
+glfw-sys = { version = ">=5,<7", features = [
   "src-build",
   "static-link",
-  "x11",
-  "vulkan",
-  "native-handles",
-  "raw-window-handle-v0-6"
+  "x11"
 ] }
 
 tracing = { workspace = true }
