@@ -46,6 +46,7 @@ fn filter_incompatible_devices(physical_devices: &Vec<vk::PhysicalDevice>, insta
                     device: dev.to_owned(),
                     device_name: device_name,
                     device_type: device_type,
+                    queues: Queues { graphics: None, tranfer: None, compute: None }
                 })
             } else {
                 None
