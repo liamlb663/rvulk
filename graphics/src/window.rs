@@ -23,7 +23,7 @@ pub enum WindowQueryError {
 
 pub struct Window {
     pub(crate) glfw: glfw::Glfw,
-    pub(crate) window: glfw::PWindow,
+    pub(crate) pwindow: glfw::PWindow,
     pub(crate) events: glfw::GlfwReceiver<(f64, glfw::WindowEvent)>,
 
     logical_size: (u32, u32),
@@ -47,14 +47,14 @@ impl Window {
 
         Ok(Self {
             glfw: glfw,
-            window: window,
+            pwindow: window,
             events: events,
             logical_size: cfg.size,
             framebuffer_size: framebuffer_size,
         })
     }
 
-    pub(crate) fn get_required_extensions(&self) -> Result<Vec<CString>, WindowQueryError> {
+    pub(crate) fn _get_required_extensions(&self) -> Result<Vec<CString>, WindowQueryError> {
         let exts = self.glfw
             .get_required_instance_extensions()
             .ok_or(WindowQueryError::VulkanNotSupported)?;
@@ -70,6 +70,9 @@ impl Window {
         self.glfw.poll_events();
         for (_, event) in glfw::flush_messages(&self.events) {
             match event {
+                glfw::WindowEvent::Size(w, h) => {
+                    self.logical_size = (w as u32, h as u32);
+                }
                 glfw::WindowEvent::FramebufferSize(w, h) => {
                     self.framebuffer_size = (w, h);
                 }
@@ -78,13 +81,11 @@ impl Window {
         }
     }
 
-    pub fn get_should_close(&self) -> bool { self.window.should_close() }
-    pub fn set_should_close(&mut self, new_state: bool) { self.window.set_should_close(new_state) }
+    pub fn get_should_close(&self) -> bool { self.pwindow.should_close() }
+    pub fn set_should_close(&mut self, new_state: bool) { self.pwindow.set_should_close(new_state) }
 
-    pub(crate) fn get_framebuffer_size(&self) -> (i32, i32) { self.framebuffer_size }
-
-
-
+    pub(crate) fn _get_logical_size(&self) -> (u32, u32) { self.logical_size }
+    pub(crate) fn _get_framebuffer_size(&self) -> (i32, i32) { self.framebuffer_size }
 }
 
 impl Drop for Window {
