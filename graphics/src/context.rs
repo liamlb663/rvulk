@@ -1,18 +1,28 @@
+use std::ffi::CString;
 use std::sync::Arc;
 
 use ash::vk;
 
 use crate::vulkan::instance::*;
 use crate::vulkan::devices::*;
+use crate::vulkan::surface::*;
+use crate::window::*;
 use crate::util::logging::*;
 
 pub struct Context {
     pub device: Arc<Device>,
     pub instance: Arc<Instance>,
+    pub surface: Option<Arc<Surface>>,
 }
 
 impl Context {
-    pub fn new() -> anyhow::Result<Self> {
+    pub fn new(window: Option<&Window>) -> anyhow::Result<Self> {
+        let mut instance_exts: Vec<CString> = vec![];
+        if let Some(w) = window {
+            let mut window_exts = w.get_required_extensions()?;
+            instance_exts.append(&mut window_exts);
+        }
+
         let instance = {
             let cfg = InstanceCreateInfo {
                 app_name: "Hell".to_string(),
@@ -20,12 +30,20 @@ impl Context {
                 api_version: vk::make_api_version(0, 1, 3, 0),
                 validation: true,
                 requested_layers: vec![],
-                requested_extensions: vec![],
+                requested_extensions: instance_exts,
             };
 
             Arc::new(Instance::new(&cfg)?)
         };
         gfx_debug!("Created Instance!");
+
+        let surface = {
+            if let Some(w) = window {
+                Some(Arc::new(Surface::new(instance.clone(), w)?))
+            } else {
+                None
+            }
+        };
 
         let device = {
             let cfg = DeviceCreateInfo {
@@ -42,7 +60,7 @@ impl Context {
 
         gfx_debug!("Created Device!");
 
-        Ok(Self { instance, device })
+        Ok(Self { instance, device, surface })
     }
 }
 

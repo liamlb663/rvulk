@@ -1,4 +1,5 @@
-use graphics::context;
+use std::{thread::sleep, time::Duration};
+
 use tracing_subscriber::{fmt, EnvFilter};
 
 fn main() -> anyhow::Result<()> {
@@ -12,9 +13,17 @@ fn main() -> anyhow::Result<()> {
         .compact()
         .init();
 
-    let ctx = context::Context::new()?;
 
+    let window_cfg = graphics::window::WindowCreateInfo {
+        size: (600,600),
+        title: "Hello, World!".to_owned(),
 
+    };
+
+    let window = graphics::window::Window::new(&window_cfg)?;
+    let ctx = graphics::context::Context::new(Some(&window))?;
+
+    sleep(Duration::from_secs(2));
 
     drop(ctx);
 
