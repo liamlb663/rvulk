@@ -21,7 +21,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let window = graphics::window::Window::new(&window_cfg)?;
-    let ctx = graphics::context::Context::new()?;
+    let ctx = graphics::context::Context::new(Some(&window))?;
 
     sleep(Duration::from_secs(2));
 

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use ash::{
     khr::surface::Instance as VkSurface,
     vk
@@ -17,20 +19,26 @@ pub enum SurfaceCreateError {
 pub struct Surface {
     pub(crate) loader: VkSurface,
     pub(crate) vk: vk::SurfaceKHR,
+    _instance: Arc<Instance>,    // Prevent child from outliving parent
 }
 
 impl Surface {
-    pub fn new(instance: &Instance, window: &Window) -> Result<Self, SurfaceCreateError> {
+    pub fn new(instance: Arc<Instance>, window: &Window) -> Result<Self, SurfaceCreateError> {
         let loader = VkSurface::new(&instance.entry, &instance.vk);
 
         let vk = unsafe {
             let pwindow = &window.pwindow;
             let display_handle = pwindow.display_handle().map_err(|e| SurfaceCreateError::WindowHandleError(e))?;
             let window_handle = pwindow.window_handle().map_err(|e| SurfaceCreateError::WindowHandleError(e))?;
+
             ash_window::create_surface(&instance.entry, &instance.vk, display_handle.as_raw(), window_handle.as_raw(), None)
         }.map_err(SurfaceCreateError::CreateError)?;
 
-        Ok(Self { loader, vk })
+        Ok(Self {
+            loader: loader,
+            vk: vk,
+            _instance: instance
+        })
     }
 }
 

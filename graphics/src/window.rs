@@ -1,4 +1,6 @@
-use std::ffi::{CString, NulError};
+use std::ffi::{CStr, CString, NulError, c_char};
+use ash::vk;
+use raw_window_handle::HasDisplayHandle;
 
 pub struct WindowCreateInfo {
     pub title: String,
@@ -19,6 +21,10 @@ pub enum WindowQueryError {
     VulkanNotSupported,
     #[error("Bad extension name (interior NUL): {0}")]
     BadExtensionName(NulError),
+    #[error("Failed to get window handles: {0}")]
+    WindowHandleError(raw_window_handle::HandleError),
+    #[error("Failed to get required extensions: {0}")]
+    ExtensionError(vk::Result),
 }
 
 pub struct Window {
@@ -54,16 +60,28 @@ impl Window {
         })
     }
 
-    pub(crate) fn _get_required_extensions(&self) -> Result<Vec<CString>, WindowQueryError> {
-        let exts = self.glfw
-            .get_required_instance_extensions()
-            .ok_or(WindowQueryError::VulkanNotSupported)?;
+    #[inline]
+    fn required_extensions_cstrs(&self) -> Result<&[*const i8], WindowQueryError> {
+        let display = self.pwindow
+            .display_handle()
+            .map_err(|e| WindowQueryError::WindowHandleError(e))?
+            .as_raw();
 
-        exts
-            .into_iter()
-            .map(|s| CString::new(s))
-            .collect::<Result<Vec<_>, NulError>>()
-            .map_err(|e| WindowQueryError::BadExtensionName(e))
+        ash_window::enumerate_required_extensions(display)
+            .map_err(|e| WindowQueryError::ExtensionError(e))
+    }
+
+    pub(crate) fn get_required_extensions(&self) -> Result<Vec<CString>, WindowQueryError> {
+        let exts = self.required_extensions_cstrs()?;
+
+        let v = unsafe { 
+            exts
+                .iter()
+                .map(|&p| CStr::from_ptr(p).to_owned())
+                .collect()
+        };
+
+        Ok(v)
     }
 
     pub fn poll_events(&mut self) {
