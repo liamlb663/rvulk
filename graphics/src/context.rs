@@ -54,6 +54,10 @@ impl Context {
             }
         };
 
+        if let Some(_) = surface {
+            gfx_debug!("Created Surface!");
+        }
+
         let device = {
             let cfg = DeviceCreateInfo {
                 app_name: "Hell".to_string(),
@@ -64,7 +68,13 @@ impl Context {
                 requested_extensions: vec![],
             };
 
-            Arc::new(Device::new(instance.clone(), &cfg).unwrap())  // TODO: remove unwrap
+            Arc::new(
+                Device::new(
+                    instance.clone(),
+                    surface.as_ref().cloned(),
+                    &cfg
+                ).unwrap()
+            )  // TODO: remove unwrap
         };
 
         gfx_debug!("Created Device!");

@@ -1,6 +1,8 @@
 use std::{ffi::CString, sync::Arc};
 use ash::vk;
 
+use crate::vulkan::surface::Surface;
+
 use super::instance::Instance;
 
 mod selection;
@@ -44,7 +46,7 @@ pub struct Device {
 }
 
 impl Device {
-    pub fn new(instance: Arc<Instance>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
+    pub fn new(instance: Arc<Instance>, surface: Option<Arc<Surface>>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
         let physical_device = {
             let physical_devices = selection::get_physical_devices(&instance)?;
             selection::select_physical_device(&physical_devices, &instance)?
