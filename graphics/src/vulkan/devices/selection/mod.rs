@@ -99,7 +99,11 @@ pub struct DeviceCandidate {
     pub device: vk::PhysicalDevice,
     pub device_name: CString,
     pub device_type: vk::PhysicalDeviceType,
-    pub queues: Queues
+    pub queues: Queues,
+
+    pub vram_bytes: u64,
+    pub api_version: u32,
+    pub max_image2d: u32,
 }
 
 fn get_graphics_queue_family(families: &Vec<QueueFamilyInfo>) -> Option<QueueFamilyInfo> {
@@ -179,6 +183,16 @@ fn get_queues(families: &Vec<QueueFamilyInfo>) -> Queues {
     }
 }
 
+fn device_local_vram(instance: &Instance, dev: vk::PhysicalDevice) -> u64 {
+    let mem_props = unsafe { instance.vk.get_physical_device_memory_properties(dev) };
+    (0..mem_props.memory_heap_count as usize)
+        .filter(|&i| {
+            (mem_props.memory_heaps[i].flags & vk::MemoryHeapFlags::DEVICE_LOCAL) == vk::MemoryHeapFlags::DEVICE_LOCAL
+        })
+        .map(|i| mem_props.memory_heaps[i].size)
+        .sum()
+}
+
 fn filter_incompatible_devices(
     physical_devices: &Vec<vk::PhysicalDevice>,
     instance: &Instance,
@@ -227,15 +241,48 @@ fn filter_incompatible_devices(
                 }
             }
 
+            let vram_bytes = device_local_vram(instance, *dev);
+            let api_version = props.api_version;
+            let max_image2d = props.limits.max_image_dimension2_d;
+
             Some(DeviceCandidate {
                 device: *dev,
                 device_name: device_name,
                 device_type: device_type,
                 queues: queues,
+
+                vram_bytes: vram_bytes,
+                api_version: api_version,
+                max_image2d: max_image2d,
             })
         }).collect();
 
     Ok(compatible)
+}
+
+fn rank_device(candidate: &DeviceCandidate) -> u64 {
+    let mut score = 0;
+
+    score += match candidate.device_type {
+        vk::PhysicalDeviceType::DISCRETE_GPU => 1_000_000,
+        vk::PhysicalDeviceType::INTEGRATED_GPU => 500_000,
+        vk::PhysicalDeviceType::VIRTUAL_GPU => 400_000,
+        vk::PhysicalDeviceType::CPU => 10_000,
+        _ => 100_000,
+    };
+
+    score += candidate.vram_bytes / (1024 * 1024);
+    if candidate.queues.transfer.is_some() { score += 10_000; }
+    if candidate.queues.compute.is_some()  { score += 10_000; }
+
+    score += (candidate.max_image2d as u64) * 10;
+
+    // 5) API version as a small nudge (favor newer drivers)
+    score += (vk::api_version_major(candidate.api_version) as u64) * 1_000
+          +  (vk::api_version_minor(candidate.api_version) as u64) *   100
+          +  (vk::api_version_patch(candidate.api_version) as u64) *    10;
+
+    score
 }
 
 pub fn select_physical_device(
@@ -243,9 +290,12 @@ pub fn select_physical_device(
     instance: &Instance,
     surface: Option<&Surface>,
 ) -> Result<DeviceCandidate, DeviceCreateError> {
-    let candidates = filter_incompatible_devices(physical_devices, instance, surface)?;
-    let physical_device = candidates.first().ok_or_else(|| DeviceCreateError::NoSuitableDevice)?;
-    Ok(physical_device.clone())
+    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface)?;    
+
+    candidates.sort_by(|a, b| rank_device(b).cmp(&rank_device(a)));
+
+    let best_physical_device = candidates.first().ok_or(DeviceCreateError::NoSuitableDevice)?;
+    Ok(best_physical_device.clone())
 }
 
 #[cfg(test)]
