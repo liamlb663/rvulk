@@ -49,8 +49,10 @@ impl Device {
     pub fn new(instance: Arc<Instance>, surface: Option<Arc<Surface>>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
         let physical_device = {
             let physical_devices = selection::get_physical_devices(&instance)?;
-            selection::select_physical_device(&physical_devices, &instance)?
+            selection::select_physical_device(&physical_devices, &instance, surface.as_deref())?
         };
+
+        dbg!(&physical_device);
 
         let queue_priority = [1.0f32];
         let queue_info = vk::DeviceQueueCreateInfo::default()

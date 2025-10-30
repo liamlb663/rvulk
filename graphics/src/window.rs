@@ -1,4 +1,4 @@
-use std::ffi::{CStr, CString, NulError, c_char};
+use std::ffi::{CStr, CString, NulError};
 use ash::vk;
 use raw_window_handle::HasDisplayHandle;
 
