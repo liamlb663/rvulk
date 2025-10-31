@@ -8,12 +8,7 @@ use super::instance::Instance;
 mod selection;
 
 pub struct DeviceCreateInfo {
-    pub app_name: String,
-    pub app_version: u32,
     pub api_version: u32,
-    pub validation: bool,
-
-    pub requested_layers: Vec<CString>,
     pub requested_extensions: Vec<CString>,
 }
 
@@ -51,8 +46,6 @@ impl Device {
             let physical_devices = selection::get_physical_devices(&instance)?;
             selection::select_physical_device(&physical_devices, &instance, surface.as_deref())?
         };
-
-        dbg!(&physical_device);
 
         let queue_priority = [1.0f32];
         let queue_info = vk::DeviceQueueCreateInfo::default()
