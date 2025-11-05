@@ -3,11 +3,18 @@ use std::sync::Arc;
 
 use ash::vk;
 
+use crate::vulkan::features::*;
 use crate::vulkan::instance::*;
 use crate::vulkan::devices::*;
 use crate::vulkan::surface::*;
+
 use crate::window::*;
+
 use crate::util::logging::*;
+
+pub struct ContextCreateInfo {
+    pub features: Features,
+}
 
 pub struct Context {
     pub device: Arc<Device>,
@@ -16,7 +23,9 @@ pub struct Context {
 }
 
 impl Context {
-    pub fn new(window: Option<&Window>) -> anyhow::Result<Self> {
+    pub fn new(window: Option<&Window>, cfg: ContextCreateInfo) -> anyhow::Result<Self> {
+
+
         let mut instance_exts: Vec<CString> = vec![];
         if let Some(w) = window {
             let mut window_exts = w.get_required_extensions()?;

@@ -1,5 +1,6 @@
 use std::{thread::sleep, time::Duration};
 
+use graphics::vulkan::features::Features;
 use tracing_subscriber::{fmt, EnvFilter};
 
 fn main() -> anyhow::Result<()> {
@@ -17,11 +18,14 @@ fn main() -> anyhow::Result<()> {
     let window_cfg = graphics::window::WindowCreateInfo {
         size: (600,600),
         title: "Hello, World!".to_owned(),
+    };
 
+    let context_cfg = graphics::context::ContextCreateInfo {
+        features: Features::empty()
     };
 
     let window = graphics::window::Window::new(&window_cfg)?;
-    let ctx = graphics::context::Context::new(Some(&window))?;
+    let ctx = graphics::context::Context::new(Some(&window), context_cfg)?;
 
     sleep(Duration::from_secs(2));
 

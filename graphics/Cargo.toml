@@ -29,5 +29,6 @@ glfw-sys = { version = ">=5,<7", features = [
 
 tracing = { workspace = true }
 thiserror = "2.0.17"
+bitflags = "2.10.0"
 
 
