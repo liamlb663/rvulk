@@ -1,11 +1,12 @@
 use std::{ffi::CString, sync::Arc};
 use ash::vk;
 
-use crate::vulkan::surface::Surface;
+use crate::vulkan::{devices::logical::build_logical_device, surface::Surface};
 
 use super::instance::Instance;
 
 mod selection;
+mod logical;
 
 pub struct DeviceCreateInfo {
     pub api_version: u32,
@@ -47,25 +48,7 @@ impl Device {
             selection::select_physical_device(&physical_devices, &instance, surface.as_deref())?
         };
 
-        let queue_priority = [1.0f32];
-        let queue_info = vk::DeviceQueueCreateInfo::default()
-            .queue_family_index(0)
-            .queue_priorities(&queue_priority);
-
-        let enabled_extension_names: Vec<*const i8> = cfg.requested_extensions.iter().map(|s| s.as_ptr()).collect();
-
-        let features = vk::PhysicalDeviceFeatures::default();
-
-        let device_info = vk::DeviceCreateInfo::default()
-            .queue_create_infos(std::slice::from_ref(&queue_info))
-            .enabled_extension_names(&enabled_extension_names)
-            .enabled_features(&features);
-
-        let logical_device = unsafe {
-            instance.vk
-                .create_device(physical_device.device, &device_info, None)
-                .map_err(DeviceCreateError::CreateDevice)?
-        };
+        let logical_device = build_logical_device(&instance, &physical_device, cfg)?;
 
         Ok(Self {
             physical: physical_device.device,
