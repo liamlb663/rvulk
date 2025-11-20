@@ -23,9 +23,7 @@ pub struct Context {
 }
 
 impl Context {
-    pub fn new(window: Option<&Window>, cfg: ContextCreateInfo) -> anyhow::Result<Self> {
-
-
+    pub fn new(window: Option<&Window>, _cfg: ContextCreateInfo) -> anyhow::Result<Self> {
         let mut instance_exts: Vec<CString> = vec![];
         if let Some(w) = window {
             let mut window_exts = w.get_required_extensions()?;
