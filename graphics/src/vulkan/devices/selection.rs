@@ -1,4 +1,5 @@
 use std::ffi::{CStr, CString};
+use std::usize;
 
 use ash::vk;
 use bitflags::bitflags;
@@ -61,9 +62,10 @@ fn get_queue_capabilities(
 
 #[derive(Debug, Clone)]
 pub struct QueueFamilyInfo {
-    index: u32,
-    queue_count: u32,
-    queue_capability: QueueCapabilities,
+    pub index: u32,
+    pub queue_count: u32,
+    pub usage_count: u32,
+    pub queue_capability: QueueCapabilities,
 }
 
 fn queue_families_to_internal_type(
@@ -79,6 +81,7 @@ fn queue_families_to_internal_type(
             QueueFamilyInfo {
                 index: id as u32,
                 queue_count: family.queue_count,
+                usage_count: 0,
                 queue_capability: caps,
             }
         })
@@ -87,7 +90,7 @@ fn queue_families_to_internal_type(
 
 
 #[derive(Debug, Clone)]
-pub struct Queues {
+pub struct QueueFamilies {
     pub graphics: Option<QueueFamilyInfo>,
     pub transfer: Option<QueueFamilyInfo>,
     pub compute: Option<QueueFamilyInfo>,
@@ -99,87 +102,97 @@ pub struct DeviceCandidate {
     pub device: vk::PhysicalDevice,
     pub device_name: CString,
     pub device_type: vk::PhysicalDeviceType,
-    pub queues: Queues,
+    pub queues: QueueFamilies,
 
     pub vram_bytes: u64,
     pub api_version: u32,
     pub max_image2d: u32,
 }
 
-fn get_graphics_queue_family(families: &Vec<QueueFamilyInfo>) -> Option<QueueFamilyInfo> {
-    families.iter()
-        .find(|family| family.queue_capability.contains(QueueCapabilities::GRAPHICS))
-        .cloned()
+fn get_graphics_queue_family(families: &mut Vec<QueueFamilyInfo>) -> Option<u32> {
+    families.iter_mut()
+        .find(|family| family.queue_capability.contains(QueueCapabilities::GRAPHICS) && family.queue_count > 0)
+        .map(|family| {
+            family.usage_count += 1;
+            family.index
+        })
 }
 
-fn use_sibling_queue_family(
+fn use_existing_queue_family(
             cap: QueueCapabilities,
-            existing_queue: &QueueFamilyInfo,
-            queue_utilization: &mut u32
-        ) -> Option<QueueFamilyInfo> {
+            families: &mut Vec<QueueFamilyInfo>,
+            existing_queue_index: u32
+        ) -> Option<u32> {
+    let existing_queue = &mut families[existing_queue_index as usize];
+
     let compatible = existing_queue.queue_capability.contains(cap);
-    let space_available = existing_queue.queue_count > *queue_utilization;
-    if  compatible && space_available {
-        *queue_utilization += 1;
-        Some(existing_queue.clone())
+    let space_available = existing_queue.queue_count > existing_queue.usage_count;
+
+    if compatible && space_available {
+        existing_queue.usage_count += 1;
+        Some(existing_queue.index)
     } else {
         None
     }
 }
 
-fn get_distinct_queue_family(cap: QueueCapabilities, avoid_indices: &mut Vec<u32>, families: &Vec<QueueFamilyInfo>) -> Option<QueueFamilyInfo> {
-    let output = families
-        .iter()
+fn get_distinct_queue_family(cap: QueueCapabilities, families: &mut Vec<QueueFamilyInfo>) -> Option<u32> {
+    families
+        .iter_mut()
         .find(|f| {
-            f.queue_capability.contains(cap) && !avoid_indices.contains(&f.index)
+            f.queue_capability.contains(cap) && f.usage_count == 0
         })
-        .cloned();
-
-    if let Some(family) = &output {
-        avoid_indices.push(family.index);
-    }
-
-    output
+        .map(|f| {
+            f.usage_count += 1;
+            f.index
+        })
 }
 
 fn get_queue(
             prefer_distinct: bool,
             cap: QueueCapabilities,
-            utilized_families: &mut Vec<u32>,
-            families: &Vec<QueueFamilyInfo>,
-            graphics_family: &QueueFamilyInfo,
-            graphics_used_slots: &mut u32
-        ) -> Option<QueueFamilyInfo> {
-    let mut queue: Option<QueueFamilyInfo> = None;
+            families: &mut Vec<QueueFamilyInfo>,
+            graphics_family_index: u32,
+        ) -> Option<u32> {
+    let mut queue: Option<u32> = None;
+
     if prefer_distinct {
-        queue = get_distinct_queue_family(cap, utilized_families, families);
+        queue = get_distinct_queue_family(cap, families);
     }
+
     if queue.is_some() {
         return queue;
+    } else {
+        use_existing_queue_family(cap, families, graphics_family_index)
     }
-
-    use_sibling_queue_family(cap, graphics_family, graphics_used_slots)
 }
 
-fn get_queues(families: &Vec<QueueFamilyInfo>) -> Queues {
-    let prefer_distinct = true;
+fn queue_index_to_queue_info(families: &Vec<QueueFamilyInfo>, index: Option<u32>) -> Option<QueueFamilyInfo> {
+    match index {
+        None => None,
+        Some(x) => {Some(families[x as usize].clone())}
+    }
+}
 
-    let graphics_family = match get_graphics_queue_family(families) {
+fn get_queues(families: &Vec<QueueFamilyInfo>) -> QueueFamilies {
+    let prefer_distinct = true; // TODO: configure
+
+    let mut families = families.clone();    // Work on mutable clone
+
+    let graphics_family_index = match get_graphics_queue_family(&mut families) {
         Some(family) => family,
-        None => return Queues { graphics: None, transfer: None, compute: None, present: None },
+        None => return QueueFamilies { graphics: None, transfer: None, compute: None, present: None },
     };
-    let mut graphics_used_slots = 1u32;
-    let mut utilized_families = vec![graphics_family.index];
 
-    let transfer_queue = get_queue(prefer_distinct, QueueCapabilities::TRANSFER, &mut utilized_families, families, &graphics_family, &mut graphics_used_slots);
-    let compute_queue = get_queue(prefer_distinct, QueueCapabilities::COMPUTE, &mut utilized_families, families, &graphics_family, &mut graphics_used_slots);
-    let present_queue = get_queue(prefer_distinct, QueueCapabilities::PRESENT, &mut utilized_families, families, &graphics_family, &mut graphics_used_slots);
+    let transfer_queue_index = get_queue(prefer_distinct, QueueCapabilities::TRANSFER, &mut families, graphics_family_index);
+    let compute_queue_index = get_queue(prefer_distinct, QueueCapabilities::COMPUTE, &mut families, graphics_family_index);
+    let present_queue_index = get_queue(prefer_distinct, QueueCapabilities::PRESENT, &mut families, graphics_family_index);
 
-    Queues {
-        graphics: Some(graphics_family),
-        transfer: transfer_queue,
-        compute: compute_queue,
-        present: present_queue,
+    QueueFamilies {
+        graphics: queue_index_to_queue_info(&families, Some(graphics_family_index)),
+        transfer: queue_index_to_queue_info(&families, transfer_queue_index),
+        compute: queue_index_to_queue_info(&families, compute_queue_index),
+        present: queue_index_to_queue_info(&families, present_queue_index),
     }
 }
 
