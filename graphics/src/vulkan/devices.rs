@@ -1,5 +1,6 @@
 use std::{ffi::CString, sync::Arc};
 use ash::vk;
+use logical::Queues;
 
 use crate::{util::logging::gfx_info, vulkan::{devices::logical::build_logical_device, surface::Surface}};
 
@@ -38,6 +39,7 @@ pub struct QueueFamily {
 pub struct Device {
     pub(crate) _physical: vk::PhysicalDevice,
     pub(crate) vk: ash::Device,
+    pub(crate) _queues: Queues,
     _instance: Arc<Instance>,    // Prevent child from outliving parent
 }
 
@@ -50,11 +52,14 @@ impl Device {
 
         gfx_info!("GPU: {}", physical_device.device_name.to_string_lossy());
 
-        let logical_device = build_logical_device(&instance, &physical_device, cfg)?;
+        let (logical_device, queues) = build_logical_device(&instance, &physical_device, cfg)?;
+
+        dbg!(&queues);
 
         Ok(Self {
             _physical: physical_device.device,
             vk: logical_device,
+            _queues: queues,
             _instance: instance
         })
     }
