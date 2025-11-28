@@ -1,17 +1,16 @@
-use std::{ffi::{CStr, CString}, sync::Arc};
+use std::{ffi::CString, sync::Arc};
 use ash::vk;
+use logical::Queues;
+
+use crate::{util::logging::gfx_info, vulkan::{devices::logical::build_logical_device, surface::Surface}};
 
 use super::instance::Instance;
 
 mod selection;
+mod logical;
 
 pub struct DeviceCreateInfo {
-    pub app_name: String,
-    pub app_version: u32,
     pub api_version: u32,
-    pub validation: bool,
-
-    pub requested_layers: Vec<CString>,
     pub requested_extensions: Vec<CString>,
 }
 
@@ -38,41 +37,29 @@ pub struct QueueFamily {
 }
 
 pub struct Device {
-    pub(crate) physical: vk::PhysicalDevice,
+    pub(crate) _physical: vk::PhysicalDevice,
     pub(crate) vk: ash::Device,
+    pub(crate) _queues: Queues,
     _instance: Arc<Instance>,    // Prevent child from outliving parent
 }
 
 impl Device {
-    pub fn new(instance: Arc<Instance>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
+    pub fn new(instance: Arc<Instance>, surface: Option<Arc<Surface>>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
         let physical_device = {
             let physical_devices = selection::get_physical_devices(&instance)?;
-            selection::select_physical_device(&physical_devices, &instance)?
+            selection::select_physical_device(&physical_devices, &instance, surface.as_deref())?
         };
 
-        let queue_priority = [1.0f32];
-        let queue_info = vk::DeviceQueueCreateInfo::default()
-            .queue_family_index(0)
-            .queue_priorities(&queue_priority);
+        gfx_info!("GPU: {}", physical_device.device_name.to_string_lossy());
 
-        let enabled_extension_names: Vec<*const i8> = cfg.requested_extensions.iter().map(|s| s.as_ptr()).collect();
+        let (logical_device, queues) = build_logical_device(&instance, &physical_device, cfg)?;
 
-        let features = vk::PhysicalDeviceFeatures::default();
-
-        let device_info = vk::DeviceCreateInfo::default()
-            .queue_create_infos(std::slice::from_ref(&queue_info))
-            .enabled_extension_names(&enabled_extension_names)
-            .enabled_features(&features);
-
-        let logical_device = unsafe {
-            instance.vk
-                .create_device(physical_device.device, &device_info, None)
-                .map_err(DeviceCreateError::CreateDevice)?
-        };
+        dbg!(&queues);
 
         Ok(Self {
-            physical: physical_device.device,
+            _physical: physical_device.device,
             vk: logical_device,
+            _queues: queues,
             _instance: instance
         })
     }
