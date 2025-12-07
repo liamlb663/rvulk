@@ -43,7 +43,7 @@ fn add_queue_family(queue_create_infos: &mut Vec<vk::DeviceQueueCreateInfo>, pri
 
 }
 
-fn build_queue_creation_infos(physical_device: &DeviceCandidate) -> (Vec<vk::DeviceQueueCreateInfo>, Vec<Vec<f32>>) {
+fn build_queue_creation_infos(physical_device: &DeviceCandidate) -> (Vec<vk::DeviceQueueCreateInfo<'_>>, Vec<Vec<f32>>) {
     let queues = &physical_device.queues;
     let mut queue_create_infos = Vec::new();
     let mut priorities = Vec::new();

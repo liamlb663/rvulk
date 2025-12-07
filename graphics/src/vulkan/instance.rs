@@ -22,7 +22,6 @@ pub enum InstanceCreateError {
     Create(vk::Result),
     #[error("Failed to create debug messenger: {0}")]
     Debug(vk::Result),
-
     #[error("Requested layer not present: {0:?}")]
     MissingLayer(CString),
     #[error("Requested extension not present: {0:?}")]

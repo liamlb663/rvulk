@@ -26,10 +26,8 @@ pub fn create_instance(entry: &Entry, cfg: &InstanceCreateInfo) -> Result<ash::I
     let create_info = vk::InstanceCreateInfo::default()
         .application_info(&app_info)
         .enabled_layer_names(&layer_raw)
-
         .enabled_extension_names(&ext_raw);
 
     unsafe { entry.create_instance(&create_info, None).map_err(InstanceCreateError::Create) }
-
 }
 
