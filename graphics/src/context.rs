@@ -5,7 +5,7 @@ use ash::vk;
 
 use crate::vulkan::features::*;
 use crate::vulkan::instance::*;
-use crate::vulkan::devices::*;
+use crate::vulkan::device::*;
 use crate::vulkan::surface::*;
 
 use crate::window::*;

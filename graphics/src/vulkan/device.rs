@@ -2,7 +2,7 @@ use std::{ffi::CString, sync::Arc};
 use ash::vk;
 use logical::Queues;
 
-use crate::{util::logging::gfx_info, vulkan::{devices::logical::build_logical_device, surface::Surface}};
+use crate::{util::logging::gfx_info, vulkan::surface::Surface};
 
 use super::instance::Instance;
 
@@ -52,7 +52,7 @@ impl Device {
 
         gfx_info!("GPU: {}", physical_device.device_name.to_string_lossy());
 
-        let (logical_device, queues) = build_logical_device(&instance, &physical_device, cfg)?;
+        let (logical_device, queues) = logical::build_logical_device(&instance, &physical_device, cfg)?;
 
         dbg!(&queues);
 

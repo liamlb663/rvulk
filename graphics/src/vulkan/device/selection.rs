@@ -4,7 +4,7 @@ use std::usize;
 use ash::vk;
 use bitflags::bitflags;
 
-use crate::vulkan::{devices::DeviceCreateError, instance::Instance};
+use crate::vulkan::{device::DeviceCreateError, instance::Instance};
 use crate::vulkan::surface::Surface;
 
 pub fn get_physical_devices(instance: &Instance) -> Result<Vec<vk::PhysicalDevice>, DeviceCreateError> {
