@@ -1,0 +1,59 @@
+use std::sync::Arc;
+
+use ash::vk;
+
+use super::device::Device;
+
+pub struct CommandPoolCreateInfo {
+    queue_family_index: u32,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CommandPoolError {
+    #[error("Failed to create command pool: {0}")]
+    CreatePool(vk::Result),
+    #[error("Failed to allocate command buffers: {0}")]
+    AllocateBuffers(vk::Result),
+}
+
+pub struct CommandPool {
+    pub(crate) vk: vk::CommandPool,
+    device: Arc<Device>,    // Prevent child from outliving parent
+}
+
+impl CommandPool {
+    pub fn new(device: Arc<Device>, cfg: &CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
+        let create_info = vk::CommandPoolCreateInfo::default()
+            .queue_family_index(cfg.queue_family_index);
+
+        let command_pool = unsafe {
+            device.vk.create_command_pool(&create_info, None).map_err(CommandPoolError::CreatePool)?
+        };
+
+        Ok(Self {
+            vk: command_pool,
+            device: device
+        })
+    }
+
+    pub fn allocate_command_buffers(&self, count: u32) -> Result<Vec<vk::CommandBuffer>, CommandPoolError> {
+        let alloc_info = vk::CommandBufferAllocateInfo::default()
+            .command_pool(self.vk)
+            .level(vk::CommandBufferLevel::PRIMARY)
+            .command_buffer_count(count);
+
+        unsafe {
+            self.device.vk.allocate_command_buffers(&alloc_info)
+                .map_err(CommandPoolError::AllocateBuffers)
+        }
+    }
+}
+
+impl Drop for CommandPool {
+    fn drop(&mut self) {
+        unsafe {
+            self.device.vk.destroy_command_pool(self.vk, None);
+        }
+    }
+}
+
