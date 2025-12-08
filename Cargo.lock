@@ -210,7 +210,6 @@ dependencies = [
 name = "graphics"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "ash",
  "ash-window",
  "bitflags 2.10.0",

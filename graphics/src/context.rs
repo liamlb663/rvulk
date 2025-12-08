@@ -16,6 +16,19 @@ pub struct ContextCreateInfo {
     pub features: Features,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum ContextCreateError {
+    #[error("Failed to query window: {0}")]
+    WindowQueryError(WindowQueryError),
+    #[error("Failed to create instance: {0}")]
+    InstanceCreateError(InstanceCreateError),
+    #[error("Failed to create surface: {0}")]
+    SurfaceCreateError(SurfaceCreateError),
+    #[error("Failed to create device: {0}")]
+    DeviceCreateError(DeviceCreateError),
+}
+
+
 pub struct Context {
     pub instance: Arc<Instance>,
     pub surface: Option<Arc<Surface>>,
@@ -23,10 +36,10 @@ pub struct Context {
 }
 
 impl Context {
-    pub fn new(window: Option<&Window>, _cfg: ContextCreateInfo) -> anyhow::Result<Self> {
+    pub fn new(window: Option<&Window>, _cfg: ContextCreateInfo) -> Result<Self, ContextCreateError> {
         let mut instance_exts: Vec<CString> = vec![];
         if let Some(w) = window {
-            let mut window_exts = w.get_required_extensions()?;
+            let mut window_exts = w.get_required_extensions().map_err(ContextCreateError::WindowQueryError)?;
             instance_exts.append(&mut window_exts);
         }
 
@@ -40,13 +53,18 @@ impl Context {
                 requested_extensions: instance_exts,
             };
 
-            Arc::new(Instance::new(&cfg).unwrap())  // TODO: remove unwrap
+            Arc::new(Instance::new(&cfg)
+                .map_err(ContextCreateError::InstanceCreateError)?
+            )
         };
         gfx_debug!("Created Instance!");
 
         let surface = {
             if let Some(w) = window {
-                Some(Arc::new(Surface::new(instance.clone(), w)?))
+                Some(Arc::new(
+                    Surface::new(instance.clone(), w)
+                        .map_err(ContextCreateError::SurfaceCreateError)?
+                ))
             } else {
                 None
             }
@@ -67,8 +85,8 @@ impl Context {
                     instance.clone(),
                     surface.as_ref().cloned(),
                     &cfg
-                ).unwrap()
-            )  // TODO: remove unwrap
+                ).map_err(ContextCreateError::DeviceCreateError)?
+            )
         };
 
         gfx_debug!("Created Device!");

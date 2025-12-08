@@ -9,8 +9,6 @@ authors.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-anyhow = "1.0"
-
 # Vulkan
 ash = { version = "0.38", features = ["loaded"] }
 ash-window = "0.13"
