@@ -1,6 +1,6 @@
 
 use ash::{Entry, vk};
-use std::ffi::{CStr, CString};
+use std::ffi::CString;
 
 use super::{InstanceCreateInfo, InstanceCreateError, debug};
 
@@ -14,7 +14,7 @@ pub fn create_instance(entry: &Entry, cfg: &InstanceCreateInfo) -> Result<ash::I
     let app_info = vk::ApplicationInfo::default()
         .application_name(&app_name)
         .application_version(cfg.app_version)
-        .engine_name(CStr::from_bytes_with_nul(b"rvulk\0").unwrap())
+        .engine_name(c"rvulk")
         .engine_version(0)
         .api_version(cfg.api_version);
 

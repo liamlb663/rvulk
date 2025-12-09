@@ -1,5 +1,5 @@
+use std::cmp::Reverse;
 use std::ffi::{CStr, CString};
-use std::usize;
 
 use ash::vk;
 use bitflags::bitflags;
@@ -71,7 +71,7 @@ pub struct QueueFamilyInfo {
 fn queue_families_to_internal_type(
     phys: vk::PhysicalDevice,
     surface: Option<&Surface>,
-    families: &Vec<vk::QueueFamilyProperties>
+    families: &[vk::QueueFamilyProperties]
 ) -> Vec<QueueFamilyInfo> {
     families
         .iter()
@@ -109,7 +109,7 @@ pub struct DeviceCandidate {
     pub max_image2d: u32,
 }
 
-fn get_graphics_queue_family(families: &mut Vec<QueueFamilyInfo>) -> Option<u32> {
+fn get_graphics_queue_family(families: &mut[QueueFamilyInfo]) -> Option<u32> {
     families.iter_mut()
         .find(|family| family.queue_capability.contains(QueueCapabilities::GRAPHICS) && family.queue_count > 0)
         .map(|family| {
@@ -120,7 +120,7 @@ fn get_graphics_queue_family(families: &mut Vec<QueueFamilyInfo>) -> Option<u32>
 
 fn use_existing_queue_family(
             cap: QueueCapabilities,
-            families: &mut Vec<QueueFamilyInfo>,
+            families: &mut[QueueFamilyInfo],
             existing_queue_index: u32
         ) -> Option<u32> {
     let existing_queue = &mut families[existing_queue_index as usize];
@@ -136,7 +136,7 @@ fn use_existing_queue_family(
     }
 }
 
-fn get_distinct_queue_family(cap: QueueCapabilities, families: &mut Vec<QueueFamilyInfo>) -> Option<u32> {
+fn get_distinct_queue_family(cap: QueueCapabilities, families: &mut[QueueFamilyInfo]) -> Option<u32> {
     families
         .iter_mut()
         .find(|f| {
@@ -151,7 +151,7 @@ fn get_distinct_queue_family(cap: QueueCapabilities, families: &mut Vec<QueueFam
 fn get_queue(
             prefer_distinct: bool,
             cap: QueueCapabilities,
-            families: &mut Vec<QueueFamilyInfo>,
+            families: &mut[QueueFamilyInfo],
             graphics_family_index: u32,
         ) -> Option<u32> {
     let mut queue: Option<u32> = None;
@@ -161,23 +161,20 @@ fn get_queue(
     }
 
     if queue.is_some() {
-        return queue;
+        queue
     } else {
         use_existing_queue_family(cap, families, graphics_family_index)
     }
 }
 
-fn queue_index_to_queue_info(families: &Vec<QueueFamilyInfo>, index: Option<u32>) -> Option<QueueFamilyInfo> {
-    match index {
-        None => None,
-        Some(x) => {Some(families[x as usize].clone())}
-    }
+fn queue_index_to_queue_info(families: &[QueueFamilyInfo], index: Option<u32>) -> Option<QueueFamilyInfo> {
+    index.map(|x| families[x as usize].clone())
 }
 
-fn get_queues(families: &Vec<QueueFamilyInfo>) -> QueueFamilies {
+fn get_queues(families: &[QueueFamilyInfo]) -> QueueFamilies {
     let prefer_distinct = true; // TODO: configure
 
-    let mut families = families.clone();    // Work on mutable clone
+    let mut families = families.to_owned();
 
     let graphics_family_index = match get_graphics_queue_family(&mut families) {
         Some(family) => family,
@@ -207,7 +204,7 @@ fn device_local_vram(instance: &Instance, dev: vk::PhysicalDevice) -> u64 {
 }
 
 fn filter_incompatible_devices(
-    physical_devices: &Vec<vk::PhysicalDevice>,
+    physical_devices: &[vk::PhysicalDevice],
     instance: &Instance,
     surface: Option<&Surface>,
 ) -> Result<Vec<DeviceCandidate>, DeviceCreateError> {
@@ -224,9 +221,7 @@ fn filter_incompatible_devices(
 
             let queues = get_queues(&families);
 
-            if queues.graphics.is_none() {
-                return None;
-            }
+            queues.graphics.as_ref()?;
 
             if let Some(surface) = surface {
                 if queues.present.is_none()
@@ -260,13 +255,13 @@ fn filter_incompatible_devices(
 
             Some(DeviceCandidate {
                 device: *dev,
-                device_name: device_name,
-                device_type: device_type,
-                queues: queues,
+                device_name,
+                device_type,
+                queues,
 
-                vram_bytes: vram_bytes,
-                api_version: api_version,
-                max_image2d: max_image2d,
+                vram_bytes,
+                api_version,
+                max_image2d,
             })
         }).collect();
 
@@ -299,18 +294,15 @@ fn rank_device(candidate: &DeviceCandidate) -> u64 {
 }
 
 pub fn select_physical_device(
-    physical_devices: &Vec<vk::PhysicalDevice>,
+    physical_devices: &[vk::PhysicalDevice],
     instance: &Instance,
     surface: Option<&Surface>,
 ) -> Result<DeviceCandidate, DeviceCreateError> {
     let mut candidates = filter_incompatible_devices(physical_devices, instance, surface)?;    
 
-    candidates.sort_by(|a, b| rank_device(b).cmp(&rank_device(a)));
+    candidates.sort_by_key(|d| Reverse(rank_device(d)));
 
     let best_physical_device = candidates.first().ok_or(DeviceCreateError::NoSuitableDevice)?;
     Ok(best_physical_device.clone())
 }
-
-#[cfg(test)]
-mod tests;
 

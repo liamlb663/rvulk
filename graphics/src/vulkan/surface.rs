@@ -28,15 +28,15 @@ impl Surface {
 
         let vk = unsafe {
             let pwindow = &window.pwindow;
-            let display_handle = pwindow.display_handle().map_err(|e| SurfaceCreateError::WindowHandleError(e))?;
-            let window_handle = pwindow.window_handle().map_err(|e| SurfaceCreateError::WindowHandleError(e))?;
+            let display_handle = pwindow.display_handle().map_err(SurfaceCreateError::WindowHandleError)?;
+            let window_handle = pwindow.window_handle().map_err(SurfaceCreateError::WindowHandleError)?;
 
             ash_window::create_surface(&instance.entry, &instance.vk, display_handle.as_raw(), window_handle.as_raw(), None)
         }.map_err(SurfaceCreateError::CreateError)?;
 
         Ok(Self {
-            loader: loader,
-            vk: vk,
+            loader,
+            vk,
             _instance: instance
         })
     }

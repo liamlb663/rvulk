@@ -36,14 +36,18 @@ pub fn collect_layers_and_extensions(entry: &Entry, cfg: &InstanceCreateInfo) ->
         .map_err(InstanceCreateError::Create)?;
     let available_layer_names: HashSet<Vec<u8>> = available_layers
         .iter()
-        .map(|lp| unsafe { CStr::from_ptr(lp.layer_name.as_ptr()) }.to_bytes().to_vec())
+        .map(|lp| unsafe { CStr::from_ptr(lp.layer_name.as_ptr()) }
+        .to_bytes()
+        .to_vec())
         .collect();
 
     let available_exts = unsafe { entry.enumerate_instance_extension_properties(None) }
         .map_err(InstanceCreateError::Create)?;
     let available_ext_names: HashSet<Vec<u8>> = available_exts
         .iter()
-        .map(|ep| unsafe { CStr::from_ptr(ep.extension_name.as_ptr()) }.to_bytes().to_vec())
+        .map(|ep| unsafe { CStr::from_ptr(ep.extension_name.as_ptr()) }
+        .to_bytes()
+        .to_vec())
         .collect();
 
     // Start with caller’s requested lists
@@ -51,11 +55,11 @@ pub fn collect_layers_and_extensions(entry: &Entry, cfg: &InstanceCreateInfo) ->
     let mut exts: Vec<CString> = cfg.requested_extensions.clone();
 
     // If validation: ensure the validation layer is present and add debug utils extension
-    const VALIDATION_LAYER: &CStr = unsafe { CStr::from_bytes_with_nul_unchecked(b"VK_LAYER_KHRONOS_validation\0") };
-    const EXT_VALIDATION_FEATURES: &CStr = unsafe { CStr::from_bytes_with_nul_unchecked(b"VK_EXT_validation_features\0") };
+    const VALIDATION_LAYER: &CStr = c"VK_LAYER_KHRONOS_validation";
+    const EXT_VALIDATION_FEATURES: &CStr = c"VK_EXT_validation_features";
 
     if cfg.validation {
-        let has_validation_available = available_layer_names.contains(&VALIDATION_LAYER.to_bytes().to_vec());
+        let has_validation_available = available_layer_names.contains(VALIDATION_LAYER.to_bytes());
         if !has_validation_available {
             return Err(InstanceCreateError::MissingLayer(VALIDATION_LAYER.to_owned()));
         }
@@ -72,7 +76,7 @@ pub fn collect_layers_and_extensions(entry: &Entry, cfg: &InstanceCreateInfo) ->
         }
 
         // Add validation features
-        let have_val_features = available_ext_names.contains(&EXT_VALIDATION_FEATURES.to_bytes().to_vec());
+        let have_val_features = available_ext_names.contains(EXT_VALIDATION_FEATURES.to_bytes());
         if have_val_features && exts.iter().all(|e| e.as_c_str() != EXT_VALIDATION_FEATURES) {
             exts.push(EXT_VALIDATION_FEATURES.to_owned());
         }

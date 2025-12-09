@@ -49,7 +49,7 @@ impl Instance {
             (None, None)
         };
 
-        Ok(Self { entry: entry, vk: instance, debug_utils: debug_utils, debug_messenger: debug_messenger })
+        Ok(Self { entry, vk: instance, debug_utils, debug_messenger })
     }
 }
 

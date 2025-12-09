@@ -38,7 +38,7 @@ pub struct Window {
 
 impl Window {
     pub fn new(cfg: &WindowCreateInfo) -> Result<Self, WindowCreateError> {
-        let mut glfw = glfw::init(glfw::fail_on_errors).map_err(|e| WindowCreateError::GlfwInitFail(e))?;
+        let mut glfw = glfw::init(glfw::fail_on_errors).map_err(WindowCreateError::GlfwInitFail)?;
         glfw.window_hint(glfw::WindowHint::ClientApi(glfw::ClientApiHint::NoApi));
         glfw.window_hint(glfw::WindowHint::Resizable(true));
 
@@ -52,11 +52,11 @@ impl Window {
         let framebuffer_size = window.get_framebuffer_size();
 
         Ok(Self {
-            glfw: glfw,
+            glfw,
             pwindow: window,
-            events: events,
+            events,
             logical_size: cfg.size,
-            framebuffer_size: framebuffer_size,
+            framebuffer_size,
         })
     }
 
@@ -64,11 +64,11 @@ impl Window {
     fn required_extensions_cstrs(&self) -> Result<&[*const i8], WindowQueryError> {
         let display = self.pwindow
             .display_handle()
-            .map_err(|e| WindowQueryError::WindowHandleError(e))?
+            .map_err(WindowQueryError::WindowHandleError)?
             .as_raw();
 
         ash_window::enumerate_required_extensions(display)
-            .map_err(|e| WindowQueryError::ExtensionError(e))
+            .map_err(WindowQueryError::ExtensionError)
     }
 
     pub(crate) fn get_required_extensions(&self) -> Result<Vec<CString>, WindowQueryError> {

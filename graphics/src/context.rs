@@ -28,7 +28,6 @@ pub enum ContextCreateError {
     DeviceCreateError(DeviceCreateError),
 }
 
-
 pub struct Context {
     pub instance: Arc<Instance>,
     pub surface: Option<Arc<Surface>>,
@@ -70,7 +69,7 @@ impl Context {
             }
         };
 
-        if let Some(_) = surface {
+        if surface.is_some() {
             gfx_debug!("Created Surface!");
         }
 

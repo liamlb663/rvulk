@@ -21,26 +21,29 @@ pub struct Queues {
 }
 
 fn add_queue_family(queue_create_infos: &mut Vec<vk::DeviceQueueCreateInfo>, priorities: &mut Vec<Vec<f32>>, queue_family_info: &Option<QueueFamilyInfo>) {
-    if let Some(queue_family) = queue_family_info {
-        let already_present = queue_create_infos.iter().any(|create_info| create_info.queue_family_index == queue_family.index);
-        if already_present {
-            return;
-        }
+    let queue_family = match queue_family_info {
+        Some(queue_family) => queue_family,
+        None => return,
+    };
 
-        let priorities_index = priorities.len();
-        priorities.push(vec![1.0; queue_family.usage_count as usize]);
-
-        let mut create_info = vk::DeviceQueueCreateInfo::default();
-
-        create_info.queue_family_index = queue_family.index;
-        create_info.queue_count = queue_family.usage_count;
-
-        let priorities_ref = &priorities[priorities_index];
-        create_info.p_queue_priorities = priorities_ref.as_ptr();
-
-        queue_create_infos.push(create_info);
+    if queue_create_infos.iter()
+            .any(|ci| ci.queue_family_index == queue_family.index) { 
+        return;
     }
 
+    priorities.push(vec![1.0; queue_family.usage_count as usize]);
+    let priorities_ref = priorities
+        .last()
+        .expect("Just pushed priorities, this cannot be None");
+
+    let create_info = vk::DeviceQueueCreateInfo {
+        queue_family_index: queue_family.index,
+        queue_count: queue_family.usage_count,
+        p_queue_priorities: priorities_ref.as_ptr(),
+        ..Default::default()
+    };
+
+    queue_create_infos.push(create_info);
 }
 
 fn build_queue_creation_infos(physical_device: &DeviceCandidate) -> (Vec<vk::DeviceQueueCreateInfo<'_>>, Vec<Vec<f32>>) {
@@ -71,7 +74,7 @@ fn get_single_queue(device: &ash::Device, indexes: &mut HashMap<u32, u32>, famil
         *indexes.get_mut(&family_info.index).unwrap() += 1;
     }
 
-    Some(Queue { queue: queue, family_info: family_info.clone() })
+    Some(Queue { queue, family_info: family_info.clone() })
 }
 
 fn get_queues(device: &ash::Device, families: &QueueFamilies) -> Queues {
