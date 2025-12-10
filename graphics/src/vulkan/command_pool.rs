@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use super::device::Device;
+use super::device::{Device, Queue};
+use crate::context::Context;
 
 pub struct CommandPoolCreateInfo {
-    queue_family_index: u32,
+    queue: Queue,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -22,9 +23,11 @@ pub struct CommandPool {
 }
 
 impl CommandPool {
-    pub fn new(device: Arc<Device>, cfg: &CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
+    pub fn new(context: &Context, cfg: &CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
         let create_info = vk::CommandPoolCreateInfo::default()
-            .queue_family_index(cfg.queue_family_index);
+            .queue_family_index(cfg.queue.family_info.index);
+
+        let device = context.device.clone();
 
         let command_pool = unsafe {
             device.vk.create_command_pool(&create_info, None).map_err(CommandPoolError::CreatePool)?
@@ -32,7 +35,7 @@ impl CommandPool {
 
         Ok(Self {
             vk: command_pool,
-            device: device
+            device
         })
     }
 

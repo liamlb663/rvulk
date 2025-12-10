@@ -1,11 +1,13 @@
 use std::cmp::Reverse;
-use std::ffi::{CStr, CString};
+use std::ffi::CStr;
 
 use ash::vk;
-use bitflags::bitflags;
 
+use crate::vulkan::device::QueueFamilyInfos;
 use crate::vulkan::{device::DeviceCreateError, instance::Instance};
 use crate::vulkan::surface::Surface;
+
+use super::{QueueCapabilities, QueueFamilyInfo, DeviceCandidate};
 
 pub fn get_physical_devices(instance: &Instance) -> Result<Vec<vk::PhysicalDevice>, DeviceCreateError> {
     let physical_devices = unsafe { 
@@ -19,19 +21,6 @@ pub fn get_physical_devices(instance: &Instance) -> Result<Vec<vk::PhysicalDevic
     }
 
     Ok(physical_devices)
-}
-
-bitflags! {
-    #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-    pub struct QueueCapabilities: u32 {
-        const NONE              = 0;
-        const GRAPHICS          = 1 << 0;
-        const PRESENT           = 1 << 1;
-        const COMPUTE           = 1 << 2;
-        const TRANSFER          = 1 << 3;
-        const SPARSE_BINDING    = 1 << 4;
-
-    }
 }
 
 fn get_queue_capabilities(
@@ -60,14 +49,6 @@ fn get_queue_capabilities(
     output
 }
 
-#[derive(Debug, Clone)]
-pub struct QueueFamilyInfo {
-    pub index: u32,
-    pub queue_count: u32,
-    pub usage_count: u32,
-    pub queue_capability: QueueCapabilities,
-}
-
 fn queue_families_to_internal_type(
     phys: vk::PhysicalDevice,
     surface: Option<&Surface>,
@@ -86,27 +67,6 @@ fn queue_families_to_internal_type(
             }
         })
         .collect()
-}
-
-
-#[derive(Debug, Clone)]
-pub struct QueueFamilies {
-    pub graphics: Option<QueueFamilyInfo>,
-    pub transfer: Option<QueueFamilyInfo>,
-    pub compute: Option<QueueFamilyInfo>,
-    pub present: Option<QueueFamilyInfo>,
-}
-
-#[derive(Debug, Clone)]
-pub struct DeviceCandidate {
-    pub device: vk::PhysicalDevice,
-    pub device_name: CString,
-    pub device_type: vk::PhysicalDeviceType,
-    pub queues: QueueFamilies,
-
-    pub vram_bytes: u64,
-    pub api_version: u32,
-    pub max_image2d: u32,
 }
 
 fn get_graphics_queue_family(families: &mut[QueueFamilyInfo]) -> Option<u32> {
@@ -171,21 +131,21 @@ fn queue_index_to_queue_info(families: &[QueueFamilyInfo], index: Option<u32>) -
     index.map(|x| families[x as usize].clone())
 }
 
-fn get_queues(families: &[QueueFamilyInfo]) -> QueueFamilies {
+fn get_queues(families: &[QueueFamilyInfo]) -> QueueFamilyInfos {
     let prefer_distinct = true; // TODO: configure
 
     let mut families = families.to_owned();
 
     let graphics_family_index = match get_graphics_queue_family(&mut families) {
         Some(family) => family,
-        None => return QueueFamilies { graphics: None, transfer: None, compute: None, present: None },
+        None => return QueueFamilyInfos { graphics: None, transfer: None, compute: None, present: None },
     };
 
     let transfer_queue_index = get_queue(prefer_distinct, QueueCapabilities::TRANSFER, &mut families, graphics_family_index);
     let compute_queue_index = get_queue(prefer_distinct, QueueCapabilities::COMPUTE, &mut families, graphics_family_index);
     let present_queue_index = get_queue(prefer_distinct, QueueCapabilities::PRESENT, &mut families, graphics_family_index);
 
-    QueueFamilies {
+    QueueFamilyInfos {
         graphics: queue_index_to_queue_info(&families, Some(graphics_family_index)),
         transfer: queue_index_to_queue_info(&families, transfer_queue_index),
         compute: queue_index_to_queue_info(&families, compute_queue_index),
@@ -219,13 +179,13 @@ fn filter_incompatible_devices(
                 queue_families_to_internal_type(*dev, surface, &vk_families)
             };
 
-            let queues = get_queues(&families);
+            let queue_families = get_queues(&families);
 
-            queues.graphics.as_ref()?;
+            queue_families.graphics.as_ref()?;
 
             if let Some(surface) = surface {
-                if queues.present.is_none()
-                && !queues.graphics
+                if queue_families.present.is_none()
+                && !queue_families.graphics
                     .as_ref()
                     .unwrap()
                     .queue_capability.contains(QueueCapabilities::PRESENT) {
@@ -257,7 +217,7 @@ fn filter_incompatible_devices(
                 device: *dev,
                 device_name,
                 device_type,
-                queues,
+                queue_families,
 
                 vram_bytes,
                 api_version,
@@ -280,8 +240,8 @@ fn rank_device(candidate: &DeviceCandidate) -> u64 {
     };
 
     score += candidate.vram_bytes / (1024 * 1024);
-    if candidate.queues.transfer.is_some() { score += 10_000; }
-    if candidate.queues.compute.is_some()  { score += 10_000; }
+    if candidate.queue_families.transfer.is_some() { score += 10_000; }
+    if candidate.queue_families.compute.is_some()  { score += 10_000; }
 
     score += (candidate.max_image2d as u64) * 10;
 
