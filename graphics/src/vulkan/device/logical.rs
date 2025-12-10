@@ -2,23 +2,10 @@ use std::collections::HashMap;
 
 use ash::vk;
 
-use super::selection::{QueueFamilies, QueueFamilyInfo};
-use super::{DeviceCreateInfo, DeviceCreateError, selection::DeviceCandidate};
-use crate::vulkan::instance::Instance;
+use super::{DeviceCreateInfo, DeviceCreateError};
+use super::super::instance::Instance;
 
-#[derive(Debug, Clone)]
-pub struct Queue {
-    pub(crate) queue: vk::Queue,
-    pub(crate) family_info: QueueFamilyInfo,
-}
-
-#[derive(Debug, Clone)]
-pub struct Queues {
-    pub(crate) graphics: Option<Queue>,
-    pub(crate) transfer: Option<Queue>,
-    pub(crate) compute: Option<Queue>,
-    pub(crate) present: Option<Queue>,
-}
+use super::{QueueFamilyInfo, QueueFamilyInfos, Queue, Queues, DeviceCandidate};
 
 fn add_queue_family(queue_create_infos: &mut Vec<vk::DeviceQueueCreateInfo>, priorities: &mut Vec<Vec<f32>>, queue_family_info: &Option<QueueFamilyInfo>) {
     let queue_family = match queue_family_info {
@@ -47,7 +34,7 @@ fn add_queue_family(queue_create_infos: &mut Vec<vk::DeviceQueueCreateInfo>, pri
 }
 
 fn build_queue_creation_infos(physical_device: &DeviceCandidate) -> (Vec<vk::DeviceQueueCreateInfo<'_>>, Vec<Vec<f32>>) {
-    let queues = &physical_device.queues;
+    let queues = &physical_device.queue_families;
     let mut queue_create_infos = Vec::new();
     let mut priorities = Vec::new();
 
@@ -77,7 +64,7 @@ fn get_single_queue(device: &ash::Device, indexes: &mut HashMap<u32, u32>, famil
     Some(Queue { queue, family_info: family_info.clone() })
 }
 
-fn get_queues(device: &ash::Device, families: &QueueFamilies) -> Queues {
+fn get_queues(device: &ash::Device, families: &QueueFamilyInfos) -> Queues {
     let mut family_indexes: HashMap<u32, u32> = HashMap::new();
 
     Queues {
@@ -106,7 +93,7 @@ pub fn build_logical_device(instance: &Instance, physical_device: &DeviceCandida
             .map_err(DeviceCreateError::CreateDevice)?
     };
 
-    let queues = get_queues(&logical_device, &physical_device.queues);
+    let queues = get_queues(&logical_device, &physical_device.queue_families);
 
 
     Ok((logical_device, queues))
