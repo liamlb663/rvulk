@@ -5,8 +5,8 @@ use ash::vk;
 use super::device::{Device, Queue};
 use crate::context::Context;
 
-pub struct CommandPoolCreateInfo {
-    queue: Queue,
+pub struct CommandPoolCreateInfo<'a> {
+    pub queue: &'a Queue,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -23,7 +23,7 @@ pub struct CommandPool {
 }
 
 impl CommandPool {
-    pub fn new(context: &Context, cfg: &CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
+    pub fn new(context: &Context, cfg: CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
         let create_info = vk::CommandPoolCreateInfo::default()
             .queue_family_index(cfg.queue.family_info.index);
 
@@ -48,6 +48,15 @@ impl CommandPool {
         unsafe {
             self.device.vk.allocate_command_buffers(&alloc_info)
                 .map_err(CommandPoolError::AllocateBuffers)
+        }
+    }
+
+    pub fn reset(&self) {
+        unsafe {
+            self.device
+                .vk
+                .reset_command_pool(self.vk, vk::CommandPoolResetFlags::empty())
+                .unwrap();
         }
     }
 }

@@ -79,16 +79,16 @@ pub struct Queue {
 
 #[derive(Debug, Clone)]
 pub struct Queues {
-    pub(crate) graphics: Option<Queue>,
-    pub(crate) transfer: Option<Queue>,
-    pub(crate) compute: Option<Queue>,
-    pub(crate) present: Option<Queue>,
+    pub graphics: Option<Queue>,
+    pub transfer: Option<Queue>,
+    pub compute: Option<Queue>,
+    pub present: Option<Queue>,
 }
 
 pub struct Device {
     pub(crate) _physical: vk::PhysicalDevice,
     pub(crate) vk: ash::Device,
-    pub(crate) queues: Queues,
+    pub queues: Queues,
     _instance: Arc<Instance>,    // Prevent child from outliving parent
 }
 
