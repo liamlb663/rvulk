@@ -1,4 +1,5 @@
 use ash::vk;
+use bitflags::bitflags;
 use vk_mem::{AllocationCreateInfo, AllocationCreateFlags};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,9 +11,8 @@ pub enum MemoryUsage {
 }
 
 impl MemoryUsage {
-    pub fn allocation_info(self) -> AllocationCreateInfo {
-
-        match self {
+    pub fn allocation_info(self, flags: MemoryFlags) -> AllocationCreateInfo {
+        let mut info = match self {
             // Device local, no CPU access
             MemoryUsage::GpuOnly => AllocationCreateInfo {
                 flags: AllocationCreateFlags::empty(),
@@ -47,7 +47,28 @@ impl MemoryUsage {
                 preferred_flags: vk::MemoryPropertyFlags::empty(),
                 ..Default::default()
             },
+        };
+
+        flags.apply_to_info(&mut info);
+        info
+    }
+}
+
+bitflags! {
+    #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct MemoryFlags: u32 {
+        const NONE      = 0;
+        const MAPPED    = 1 << 0;
+    }
+}
+
+impl MemoryFlags {
+    pub fn apply_to_info(self, info: &mut AllocationCreateInfo) {
+        if self.contains(MemoryFlags::MAPPED) {
+            info.flags |= AllocationCreateFlags::MAPPED;
         }
     }
 }
+
+
 

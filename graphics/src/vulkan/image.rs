@@ -1,22 +1,28 @@
+use std::sync::Arc;
+
 use ash::vk;
+use vk_mem::Alloc;
 
 use crate::context::Context;
 use crate::types::*;
 
+#[derive(Clone, Debug)]
 pub struct ImageDescription {
-    name: Option<String>,
+    pub name: Option<String>,
 
-    image_type: ImageType,
-    extent: [u32; 3],
-    mip_levels: u32,
-    array_layers: u32,
-    samples: SampleCount,
+    pub image_type: ImageType,
+    pub extent: [u32; 3],
+    pub mip_levels: u32,
+    pub array_layers: u32,
+    pub samples: SampleCount,
 
-    format: ImageFormat,
-    initial_state: ImageState,
+    pub format: ImageFormat,
+    pub tiling: ImageTiling,
+    pub initial_state: ImageState,
 
-    usage: ImageUsage,
-    tiling: ImageTiling,
+    pub image_usage: ImageUsage,
+    pub memory_usage: MemoryUsage,
+    pub memory_flags: MemoryFlags,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -34,14 +40,30 @@ pub enum ImageDescriptionError {
 #[derive(Debug, thiserror::Error)]
 pub enum ImageCreateError {
     #[error("Error with Image Description: {0}")]
-    ImageDescriptionError(ImageDescriptionError)
+    ImageDescriptionError(ImageDescriptionError),
+    #[error("Error with Image Allocation: {0}")]
+    AllocationError(vk::Result),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ImageMemoryInfo {
+    pub size: u64,
+    pub offset: u64,
+    pub is_mappable: bool,
+    pub is_mapped: bool,
+    pub(crate) mapped_ptr: Option<*mut std::ffi::c_void>,
 }
 
 pub struct Image {
+    pub(crate) vk: vk::Image,
+    pub(crate) allocation: vk_mem::Allocation,
+    context: Arc<Context>,
+    pub image_description: ImageDescription,
+    pub memory_description: ImageMemoryInfo,
 }
 
 impl Image {
-    pub fn new(context: &Context, cfg: &ImageDescription) -> Result<Self, ImageCreateError> {
+    pub fn new(context: Arc<Context>, cfg: &ImageDescription) -> Result<Self, ImageCreateError> {
         if cfg.extent.iter().any(|e| *e == 0) {
             return Err(
                 ImageCreateError::ImageDescriptionError(ImageDescriptionError::ExtentContainsZero)
@@ -70,7 +92,7 @@ impl Image {
             depth: cfg.extent[2],
         };
 
-        let mut image_info = vk::ImageCreateInfo::default()
+        let image_info = vk::ImageCreateInfo::default()
             .image_type(cfg.image_type.vk_image_type())
             .format(cfg.format.into())
             .extent(vk_extent)
@@ -78,22 +100,56 @@ impl Image {
             .array_layers(cfg.array_layers)
             .samples(cfg.samples.into())
             .tiling(cfg.tiling.into())
-            .usage(cfg.usage.into())
+            .usage(cfg.image_usage.into())
             .flags(cfg.image_type.vk_create_flags())
             .initial_layout(cfg.initial_state.into())
             .sharing_mode(ash::vk::SharingMode::EXCLUSIVE);
 
-        let mut alloc_info = vk_mem::AllocationCreateInfo {
-            usage: Memory
-            ..Default::default()
+        let alloc_create_info = cfg.memory_usage.allocation_info(cfg.memory_flags);
+
+        let (image, allocation): (vk::Image, vk_mem::Allocation) = unsafe {
+            context.allocator.vk.create_image(&image_info, &alloc_create_info)
+                .map_err(ImageCreateError::AllocationError)?
         };
 
-        Ok(Self {})
+        let alloc_info = context.allocator.vk.get_allocation_info(&allocation);
+
+        let mem_props = unsafe {
+            context.instance.vk.get_physical_device_memory_properties(context.device.physical)
+        };
+
+        let property_flags = mem_props.memory_types[alloc_info.memory_type as usize].property_flags;
+        let is_mappable = property_flags.contains(vk::MemoryPropertyFlags::HOST_VISIBLE);
+
+        let mapped_ptr = if alloc_info.mapped_data.is_null() {
+            None
+        } else {
+            Some(alloc_info.mapped_data)
+        };
+
+        let memory_description = ImageMemoryInfo {
+            size:          alloc_info.size,
+            offset:        alloc_info.offset,
+            is_mappable,
+            is_mapped: mapped_ptr.is_some(),
+            mapped_ptr
+        };
+
+        Ok(Self {
+            vk: image,
+            allocation,
+            context: context,
+            image_description: cfg.to_owned(),
+            memory_description,
+        })
     }
 }
 
 impl Drop for Image {
     fn drop(&mut self) {
+        unsafe {
+            self.context.allocator.vk.destroy_image(self.vk, &mut self.allocation);
+        }
     }
 }
 
