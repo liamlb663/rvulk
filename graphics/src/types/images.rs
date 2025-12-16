@@ -1,5 +1,6 @@
 use ash::vk;
 use bitflags::bitflags;
+use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageState {
@@ -244,5 +245,35 @@ impl From<ImageUsage> for vk::ImageUsageFlags {
         if u.contains(ImageUsage::TRANSIENT)        { out |= vk::ImageUsageFlags::TRANSIENT_ATTACHMENT; }
         out
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageDescription {
+    pub name: Option<String>,
+
+    pub image_type: ImageType,
+    pub extent: [u32; 3],
+    pub mip_levels: u32,
+    pub array_layers: u32,
+    pub samples: SampleCount,
+
+    pub format: ImageFormat,
+    pub tiling: ImageTiling,
+    pub initial_state: ImageState,
+
+    pub image_usage: ImageUsage,
+    pub memory_usage: MemoryUsage,
+    pub memory_flags: MemoryFlags,
+}
+
+
+#[derive(Clone, Copy, Debug)]
+pub struct ImageMemoryInfo {
+    pub size: u64,
+    pub offset: u64,
+    pub is_mapped: bool,
+    pub(crate) mapped_ptr: Option<*mut u8>,
+    pub is_mappable: bool,
+    pub is_coherent: bool,
 }
 

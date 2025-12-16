@@ -39,7 +39,6 @@ bitflags! {
         const COMPUTE           = 1 << 2;
         const TRANSFER          = 1 << 3;
         const SPARSE_BINDING    = 1 << 4;
-
     }
 }
 
@@ -102,8 +101,6 @@ impl Device {
         gfx_info!("GPU: {}", physical_device.device_name.to_string_lossy());
 
         let (logical_device, queues) = logical::build_logical_device(&instance, &physical_device, cfg)?;
-
-        dbg!(&queues);
 
         Ok(Self {
             physical: physical_device.device,

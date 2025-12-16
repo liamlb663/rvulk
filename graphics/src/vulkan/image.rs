@@ -6,25 +6,6 @@ use vk_mem::Alloc;
 use crate::context::Context;
 use crate::types::*;
 
-#[derive(Clone, Debug)]
-pub struct ImageDescription {
-    pub name: Option<String>,
-
-    pub image_type: ImageType,
-    pub extent: [u32; 3],
-    pub mip_levels: u32,
-    pub array_layers: u32,
-    pub samples: SampleCount,
-
-    pub format: ImageFormat,
-    pub tiling: ImageTiling,
-    pub initial_state: ImageState,
-
-    pub image_usage: ImageUsage,
-    pub memory_usage: MemoryUsage,
-    pub memory_flags: MemoryFlags,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum ImageDescriptionError {
     #[error("Image Extent must be non-zero")]
@@ -45,13 +26,20 @@ pub enum ImageCreateError {
     AllocationError(vk::Result),
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct ImageMemoryInfo {
-    pub size: u64,
-    pub offset: u64,
-    pub is_mappable: bool,
-    pub is_mapped: bool,
-    pub(crate) _mapped_ptr: Option<*mut std::ffi::c_void>,
+#[derive(Debug, thiserror::Error)]
+pub enum ImageMapError {
+    #[error("Image memory is not mappable (HOST_VISIBLE not set)")]
+    NotMappable,
+    #[error("Allocator failed to map memory: {0}")]
+    AllocationError(#[from] vk::Result),
+    #[error("Incorrect Size and/or Offset given: ({0},{1})")]
+    InvalidDataSize(u64,u64),
+    #[error("Mapped pointer is not properly aligned for typed access: required alignment {0}")]
+    InvalidAlignment(usize),
+    #[error("Zero-sized types are not supported for typed mapped access")]
+    ZeroSizedType,
+    #[error("Buffer size {0} is not a multiple of element size {1}")]
+    InvalidElementCount(usize, usize),
 }
 
 pub struct Image {
@@ -120,19 +108,21 @@ impl Image {
 
         let property_flags = mem_props.memory_types[alloc_info.memory_type as usize].property_flags;
         let is_mappable = property_flags.contains(vk::MemoryPropertyFlags::HOST_VISIBLE);
+        let is_coherent = property_flags.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
 
         let mapped_ptr = if alloc_info.mapped_data.is_null() {
             None
         } else {
-            Some(alloc_info.mapped_data)
+            Some(alloc_info.mapped_data as *mut u8)
         };
 
         let memory_description = ImageMemoryInfo {
             size:          alloc_info.size,
             offset:        alloc_info.offset,
-            is_mappable,
             is_mapped: mapped_ptr.is_some(),
-            _mapped_ptr: mapped_ptr,
+            mapped_ptr: mapped_ptr,
+            is_mappable,
+            is_coherent,
         };
 
         Ok(Self {
@@ -142,6 +132,167 @@ impl Image {
             image_description: cfg.to_owned(),
             memory_description,
         })
+    }
+
+    pub fn map(&mut self) -> Result<(), ImageMapError> {
+        if !self.memory_description.is_mappable {
+            return Err(ImageMapError::NotMappable);
+        }
+
+        let ptr = unsafe {
+            self.context
+                .allocator
+                .vk
+                .map_memory(&mut self.allocation)
+                .map_err(ImageMapError::AllocationError)?
+        };
+
+        self.memory_description.mapped_ptr = Some(ptr);
+        self.memory_description.is_mapped = true;
+
+        Ok(())
+    }
+
+    pub fn unmap(&mut self) {
+        unsafe {
+            self.context.allocator.vk.unmap_memory(&mut self.allocation);
+        }
+
+        self.memory_description.mapped_ptr = None;
+        self.memory_description.is_mapped = false;
+    }
+
+    /// Go right ahead dummy
+    pub unsafe fn mapped_ptr(&mut self) -> Option<*mut u8> {
+        return self.memory_description.mapped_ptr
+    }
+
+    pub fn flush_mapped_range(
+        &self,
+        size: u64,
+        offset: u64,
+    ) -> Result<(), ImageMapError> {
+        if !self.memory_description.is_mappable {
+            return Err(ImageMapError::NotMappable);
+        }
+
+        if self.memory_description.is_coherent {
+            return Ok(());
+        }
+
+        // validate range
+        let alloc_size = self.memory_description.size;
+        let end = offset.checked_add(size).ok_or(ImageMapError::InvalidDataSize(size, offset))?;
+        if end > alloc_size {
+            return Err(ImageMapError::InvalidDataSize(size, offset));
+        }
+
+        self.context
+            .allocator
+            .vk
+            .flush_allocation(&self.allocation, offset, size)
+            .map_err(ImageMapError::AllocationError)?;
+
+        Ok(())
+    }
+
+    pub fn invalidate_mapped_range(
+        &self,
+        size: u64,
+        offset: u64,
+    ) -> Result<(), ImageMapError> {
+        if !self.memory_description.is_mappable {
+            return Err(ImageMapError::NotMappable);
+        }
+
+        if self.memory_description.is_coherent {
+            return Ok(());
+        }
+
+        let alloc_size = self.memory_description.size;
+        let end = offset.checked_add(size).ok_or(ImageMapError::InvalidDataSize(size, offset))?;
+        if end > alloc_size {
+            return Err(ImageMapError::InvalidDataSize(size, offset));
+        }
+
+        self.context
+            .allocator
+            .vk
+            .invalidate_allocation(&self.allocation, offset, size)
+            .map_err(ImageMapError::AllocationError)?;
+
+        Ok(())
+    }
+
+    fn with_mapped_raw<R>(
+        &mut self,
+        f: impl FnOnce(*mut u8, usize) -> R,
+    ) -> Result<R, ImageMapError> {
+        if !self.memory_description.is_mappable {
+            return Err(ImageMapError::NotMappable);
+        }
+
+        let already_mapped = self.memory_description.is_mapped;
+        if !already_mapped {
+            self.map()?;
+        }
+
+        let ptr = self.memory_description
+            .mapped_ptr
+            .expect("mapped_ptr must be Some when is_mapped == true");
+
+        let len = self.memory_description.size as usize;
+
+        let result = f(ptr, len);
+
+        if !already_mapped {
+            self.unmap();
+        }
+
+        Ok(result)
+    }
+
+    pub fn with_mapped_bytes<R>(
+        &mut self,
+        f: impl FnOnce(&mut [u8]) -> R,
+    ) -> Result<R, ImageMapError> {
+        self.with_mapped_raw(|ptr, len| {
+            let slice = unsafe { std::slice::from_raw_parts_mut(ptr, len) };
+            f(slice)
+        })
+    }
+
+    pub fn with_mapped_typed<T, R>(
+        &mut self,
+        f: impl FnOnce(&mut [T]) -> R,
+    ) -> Result<R, ImageMapError> {
+        self.with_mapped_raw(|ptr_u8, byte_len| {
+            use core::mem::{align_of, size_of};
+
+            let align = align_of::<T>();
+            let elem_size = size_of::<T>();
+
+            if elem_size == 0 {
+                // ZSTs don't make sense here.
+                return Err(ImageMapError::ZeroSizedType);
+            }
+
+            if (ptr_u8 as usize) % align != 0 {
+                return Err(ImageMapError::InvalidAlignment(align));
+            }
+
+            if byte_len % elem_size != 0 {
+                return Err(ImageMapError::InvalidElementCount(byte_len, elem_size));
+            }
+
+            let elem_count = byte_len / elem_size;
+
+            let typed_slice: &mut [T] = unsafe {
+                std::slice::from_raw_parts_mut(ptr_u8 as *mut T, elem_count)
+            };
+
+            Ok(f(typed_slice))
+        })?
     }
 }
 
