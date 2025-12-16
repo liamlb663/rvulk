@@ -7,11 +7,13 @@ use crate::vulkan::features::*;
 use crate::vulkan::instance::*;
 use crate::vulkan::device::*;
 use crate::vulkan::surface::*;
+use crate::vulkan::allocator::*;
 
 use crate::window::*;
 
 use crate::util::logging::*;
 
+#[derive(Clone, Debug)]
 pub struct ContextCreateInfo {
     pub features: Features,
 }
@@ -26,12 +28,15 @@ pub enum ContextCreateError {
     SurfaceCreateError(SurfaceCreateError),
     #[error("Failed to create device: {0}")]
     DeviceCreateError(DeviceCreateError),
+    #[error("Failed to create allocator: {0}")]
+    AllocatorCreateError(AllocatorCreateError),
 }
 
 pub struct Context {
     pub instance: Arc<Instance>,
     pub surface: Option<Arc<Surface>>,
     pub device: Arc<Device>,
+    pub allocator: Arc<Allocator>,
 }
 
 impl Context {
@@ -90,7 +95,18 @@ impl Context {
 
         gfx_debug!("Created Device!");
 
-        Ok(Self { instance, device, surface })
+        let allocator = {
+            Arc::new(
+                Allocator::new(
+                    Arc::clone(&instance),
+                    Arc::clone(&device),
+                ).map_err(ContextCreateError::AllocatorCreateError)?
+            )
+        };
+
+        gfx_debug!("Created Allocator!");
+
+        Ok(Self { instance, device, surface, allocator })
     }
 }
 

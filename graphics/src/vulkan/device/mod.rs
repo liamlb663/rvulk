@@ -39,7 +39,6 @@ bitflags! {
         const COMPUTE           = 1 << 2;
         const TRANSFER          = 1 << 3;
         const SPARSE_BINDING    = 1 << 4;
-
     }
 }
 
@@ -86,7 +85,7 @@ pub struct Queues {
 }
 
 pub struct Device {
-    pub(crate) _physical: vk::PhysicalDevice,
+    pub(crate) physical: vk::PhysicalDevice,
     pub(crate) vk: ash::Device,
     pub queues: Queues,
     _instance: Arc<Instance>,    // Prevent child from outliving parent
@@ -103,10 +102,8 @@ impl Device {
 
         let (logical_device, queues) = logical::build_logical_device(&instance, &physical_device, cfg)?;
 
-        dbg!(&queues);
-
         Ok(Self {
-            _physical: physical_device.device,
+            physical: physical_device.device,
             vk: logical_device,
             queues,
             _instance: instance

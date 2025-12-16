@@ -25,5 +25,6 @@ glfw = { version = "0.61", default-features = false, features = [
 tracing = { workspace = true }
 thiserror = "2.0.17"
 bitflags = "2.10.0"
+vk-mem = "0.5.0"
 
 
