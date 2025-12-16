@@ -51,7 +51,7 @@ pub struct ImageMemoryInfo {
     pub offset: u64,
     pub is_mappable: bool,
     pub is_mapped: bool,
-    pub(crate) mapped_ptr: Option<*mut std::ffi::c_void>,
+    pub(crate) _mapped_ptr: Option<*mut std::ffi::c_void>,
 }
 
 pub struct Image {
@@ -132,7 +132,7 @@ impl Image {
             offset:        alloc_info.offset,
             is_mappable,
             is_mapped: mapped_ptr.is_some(),
-            mapped_ptr
+            _mapped_ptr: mapped_ptr,
         };
 
         Ok(Self {

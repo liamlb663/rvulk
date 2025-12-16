@@ -97,8 +97,8 @@ impl Context {
         let allocator = {
             Arc::new(
                 Allocator::new(
-                    instance.clone(),
-                    device.clone(),
+                    Arc::clone(&instance),
+                    Arc::clone(&device),
                 ).map_err(ContextCreateError::AllocatorCreateError)?
             )
         };
