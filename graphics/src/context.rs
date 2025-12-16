@@ -61,7 +61,7 @@ impl Context {
         let surface = {
             if let Some(w) = window {
                 Some(Arc::new(
-                    Surface::new(instance.clone(), w)
+                    Surface::new(Arc::clone(&instance), w)
                         .map_err(ContextCreateError::SurfaceCreateError)?
                 ))
             } else {
@@ -81,8 +81,8 @@ impl Context {
 
             Arc::new(
                 Device::new(
-                    instance.clone(),
-                    surface.as_ref().cloned(),
+                    Arc::clone(&instance),
+                    surface.as_ref().map(Arc::clone),
                     &cfg
                 ).map_err(ContextCreateError::DeviceCreateError)?
             )

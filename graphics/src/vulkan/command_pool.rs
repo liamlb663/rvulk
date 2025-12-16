@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use super::device::{Device, Queue};
+use super::device::Queue;
 use crate::context::Context;
 
 pub struct CommandPoolCreateInfo<'a> {
@@ -19,23 +19,22 @@ pub enum CommandPoolError {
 
 pub struct CommandPool {
     pub(crate) vk: vk::CommandPool,
-    device: Arc<Device>,    // Prevent child from outliving parent
+    context: Arc<Context>,    // Prevent child from outliving parent
 }
 
 impl CommandPool {
-    pub fn new(context: &Context, cfg: CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
+    pub fn new(context: Arc<Context>, cfg: CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
         let create_info = vk::CommandPoolCreateInfo::default()
             .queue_family_index(cfg.queue.family_info.index);
 
-        let device = context.device.clone();
-
         let command_pool = unsafe {
-            device.vk.create_command_pool(&create_info, None).map_err(CommandPoolError::CreatePool)?
+            context.device.vk.create_command_pool(&create_info, None)
+                .map_err(CommandPoolError::CreatePool)?
         };
 
         Ok(Self {
             vk: command_pool,
-            device
+            context
         })
     }
 
@@ -46,14 +45,15 @@ impl CommandPool {
             .command_buffer_count(count);
 
         unsafe {
-            self.device.vk.allocate_command_buffers(&alloc_info)
+            self.context.device.vk.allocate_command_buffers(&alloc_info)
                 .map_err(CommandPoolError::AllocateBuffers)
         }
     }
 
     pub fn reset(&self) {
         unsafe {
-            self.device
+            self.context
+                .device
                 .vk
                 .reset_command_pool(self.vk, vk::CommandPoolResetFlags::empty())
                 .unwrap();
@@ -64,7 +64,7 @@ impl CommandPool {
 impl Drop for CommandPool {
     fn drop(&mut self) {
         unsafe {
-            self.device.vk.destroy_command_pool(self.vk, None);
+            self.context.device.vk.destroy_command_pool(self.vk, None);
         }
     }
 }
