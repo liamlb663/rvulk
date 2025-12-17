@@ -11,7 +11,7 @@ pub enum MemoryUsage {
 }
 
 impl MemoryUsage {
-    pub fn allocation_info(self, flags: MemoryFlags) -> AllocationCreateInfo {
+    pub(crate) fn allocation_info(self, flags: MemoryFlags) -> AllocationCreateInfo {
         let mut info = match self {
             // Device local, no CPU access
             MemoryUsage::GpuOnly => AllocationCreateInfo {
@@ -63,7 +63,7 @@ bitflags! {
 }
 
 impl MemoryFlags {
-    pub fn apply_to_info(self, info: &mut AllocationCreateInfo) {
+    pub(crate) fn apply_to_info(self, info: &mut AllocationCreateInfo) {
         if self.contains(MemoryFlags::MAPPED) {
             info.flags |= AllocationCreateFlags::MAPPED;
         }
