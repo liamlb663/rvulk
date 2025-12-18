@@ -57,7 +57,7 @@ pub struct Image {
 
 impl Image {
     pub fn new(context: Arc<Context>, cfg: &ImageDescription) -> Result<Self, ImageCreateError> {
-        if cfg.extent.iter().any(|e| *e == 0) {
+        if cfg.extent.contains(&0) {
             return Err(
                 ImageCreateError::ImageDescriptionError(ImageDescriptionError::ExtentContainsZero)
             )
@@ -125,7 +125,7 @@ impl Image {
             size:          alloc_info.size,
             offset:        alloc_info.offset,
             is_mapped: mapped_ptr.is_some(),
-            mapped_ptr: mapped_ptr,
+            mapped_ptr,
             is_mappable,
             is_coherent,
         };
@@ -134,7 +134,7 @@ impl Image {
 
         Ok(Self {
             vk: image,
-            context: context,
+            context,
             image_description: cfg.to_owned(),
             backing,
         })
@@ -187,9 +187,9 @@ impl Image {
     }
 
     /// Go right ahead dummy
-    pub unsafe fn mapped_ptr(&mut self) -> Result<Option<*mut u8>, ImageMapError> {
+    pub fn mapped_ptr(&mut self) -> Result<Option<*mut u8>, ImageMapError> {
         let backing = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
-        return Ok(backing.memory_description.mapped_ptr);
+        Ok(backing.memory_description.mapped_ptr)
     }
 
     pub fn flush_mapped_range(
@@ -313,7 +313,7 @@ impl Image {
                 return Err(ImageMapError::ZeroSizedType);
             }
 
-            if (ptr_u8 as usize) % align != 0 {
+            if !(ptr_u8 as usize).is_multiple_of(align) {
                 return Err(ImageMapError::InvalidAlignment(align));
             }
 
