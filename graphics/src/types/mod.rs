@@ -10,3 +10,6 @@ pub use memory::*;
 pub mod resources;
 pub use resources::*;
 
+pub mod device;
+pub use device::*;
+

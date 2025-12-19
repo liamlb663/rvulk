@@ -70,5 +70,20 @@ impl MemoryFlags {
     }
 }
 
+bitflags! {
+    #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct RequiredQueues: u32 {
+        const NONE              = 0;
+        const GRAPHICS          = 1 << 0;
+        const TRANSFER          = 1 << 1;
+        const COMPUTE           = 1 << 2;
+        const PRESENT           = 1 << 3;
+    }
+}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SharingMode {
+    Exclusive,
+    Concurrent(RequiredQueues),
+}
 

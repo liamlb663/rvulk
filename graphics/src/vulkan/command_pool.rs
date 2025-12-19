@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use super::device::Queue;
+use crate::types::Queue;
 use crate::context::Context;
 
 pub struct CommandPoolCreateInfo<'a> {

@@ -6,6 +6,7 @@ use ash::vk;
 
 use crate::resource_store::ResourceStore;
 use crate::vulkan::debug_utils::DebugUtils;
+use crate::types::QueueAllocationPolicy;
 use crate::vulkan::features::*;
 use crate::vulkan::instance::*;
 use crate::vulkan::device::*;
@@ -89,6 +90,7 @@ impl Context {
                 api_version: vk::make_api_version(0, 1, 3, 0),
                 features: cfg.features.with_mandatory(),
                 requested_extensions: vec![],
+                queue_policy: QueueAllocationPolicy::SingleQueue,
             };
 
             Arc::new(

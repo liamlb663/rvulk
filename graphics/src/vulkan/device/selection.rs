@@ -3,6 +3,7 @@ use std::ffi::CStr;
 
 use ash::vk;
 
+use crate::types::QueueAllocationPolicy;
 use crate::vulkan::device::QueueFamilyInfos;
 use crate::vulkan::{device::DeviceCreateError, instance::Instance};
 use crate::vulkan::surface::Surface;
@@ -131,15 +132,27 @@ fn queue_index_to_queue_info(families: &[QueueFamilyInfo], index: Option<u32>) -
     index.map(|x| families[x as usize].clone())
 }
 
-fn get_queues(families: &[QueueFamilyInfo]) -> QueueFamilyInfos {
-    let prefer_distinct = true; // TODO: configure
-
+fn get_queues(
+    families: &[QueueFamilyInfo],
+    queue_policy: QueueAllocationPolicy,
+) -> QueueFamilyInfos {
     let mut families = families.to_owned();
 
     let graphics_family_index = match get_graphics_queue_family(&mut families) {
         Some(family) => family,
         None => return QueueFamilyInfos { graphics: None, transfer: None, compute: None, present: None },
     };
+
+    if queue_policy == QueueAllocationPolicy::SingleQueue {
+        return QueueFamilyInfos {
+            graphics: queue_index_to_queue_info(&families, Some(graphics_family_index)),
+            transfer: None,
+            compute: None,
+            present: None,
+        };
+    }
+
+    let prefer_distinct = queue_policy == QueueAllocationPolicy::PreferDistinct;
 
     let transfer_queue_index = get_queue(prefer_distinct, QueueCapabilities::TRANSFER, &mut families, graphics_family_index);
     let compute_queue_index = get_queue(prefer_distinct, QueueCapabilities::COMPUTE, &mut families, graphics_family_index);
@@ -167,6 +180,7 @@ fn filter_incompatible_devices(
     physical_devices: &[vk::PhysicalDevice],
     instance: &Instance,
     surface: Option<&Surface>,
+    queue_policy: QueueAllocationPolicy,
 ) -> Result<Vec<DeviceCandidate>, DeviceCreateError> {
     let compatible: Vec<DeviceCandidate> = physical_devices.iter()
         .filter_map(|dev| {
@@ -179,7 +193,7 @@ fn filter_incompatible_devices(
                 queue_families_to_internal_type(*dev, surface, &vk_families)
             };
 
-            let queue_families = get_queues(&families);
+            let queue_families = get_queues(&families, queue_policy);
 
             queue_families.graphics.as_ref()?;
 
@@ -257,8 +271,9 @@ pub fn select_physical_device(
     physical_devices: &[vk::PhysicalDevice],
     instance: &Instance,
     surface: Option<&Surface>,
+    queue_policy: QueueAllocationPolicy,
 ) -> Result<DeviceCandidate, DeviceCreateError> {
-    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface)?;
+    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface, queue_policy)?;
 
     candidates.sort_by_key(|d| Reverse(rank_device(d)));
 
