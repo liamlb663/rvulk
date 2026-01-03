@@ -34,9 +34,11 @@ fn swapchain_sharing(
     context: &Context,
     requested: SwapchainSharingMode,
 ) -> (SwapchainSharingMode, Vec<u32>) {
-    let graphics_family = context.device.queues.graphics.as_ref().map(|q| q.family_info.index)
+    let graphics_family = context.device.queues.graphics.as_ref()
+        .map(|q| q.family_info.index)
         .expect("Graphics queue not present!");
-    let present_family = context.device.queues.present.as_ref().map(|q| q.family_info.index);
+    let present_family = context.device.queues.present.as_ref()
+        .map(|q| q.family_info.index);
 
 
     let needs_two_families = match present_family {
@@ -50,7 +52,10 @@ fn swapchain_sharing(
 
     match requested {
         SwapchainSharingMode::Concurrent => {
-            (SwapchainSharingMode::Concurrent, vec![graphics_family, present_family.unwrap()])
+            (SwapchainSharingMode::Concurrent, vec![
+                graphics_family,
+                present_family.unwrap()
+            ])
         }
         SwapchainSharingMode::Exclusive => (SwapchainSharingMode::Exclusive, Vec::new()),
     }
@@ -90,7 +95,10 @@ impl SwapchainColorMode {
     }
 }
 
-fn get_surface_capabilities(context: &Context, surface: &Surface) -> Result<vk::SurfaceCapabilitiesKHR, SwapchainCreateError> {
+fn get_surface_capabilities(
+    context: &Context,
+    surface: &Surface
+) -> Result<vk::SurfaceCapabilitiesKHR, SwapchainCreateError> {
     unsafe {
         surface.loader.get_physical_device_surface_capabilities(
             context.device.physical,
@@ -99,7 +107,10 @@ fn get_surface_capabilities(context: &Context, surface: &Surface) -> Result<vk::
     }.map_err(SwapchainCreateError::SurfaceQuery)
 }
 
-fn get_formats(context: &Context, surface: &Surface) -> Result<Vec<vk::SurfaceFormatKHR>, SwapchainCreateError> {
+fn get_formats(
+    context: &Context,
+    surface: &Surface
+) -> Result<Vec<vk::SurfaceFormatKHR>, SwapchainCreateError> {
     unsafe {
         surface.loader.get_physical_device_surface_formats(
             context.device.physical,
@@ -108,7 +119,10 @@ fn get_formats(context: &Context, surface: &Surface) -> Result<Vec<vk::SurfaceFo
     }.map_err(SwapchainCreateError::SurfaceQuery)
 }
 
-fn get_present_modes(context: &Context, surface: &Surface) -> Result<Vec<vk::PresentModeKHR>, SwapchainCreateError> {
+fn get_present_modes(
+    context: &Context,
+    surface: &Surface
+) -> Result<Vec<vk::PresentModeKHR>, SwapchainCreateError> {
     unsafe {
         surface.loader.get_physical_device_surface_present_modes(
             context.device.physical,
@@ -139,8 +153,11 @@ fn pick_swapchain_color_mode(
     }
 }
 
-fn pick_min_image_count(caps: &vk::SurfaceCapabilitiesKHR, frames_in_flight: u32) -> u32 {
-    let desired = frames_in_flight.max(0).saturating_add(1);
+fn pick_min_image_count(caps: &vk::SurfaceCapabilitiesKHR, desired_image_count: Option<u32>) -> u32 {
+    let desired = match desired_image_count {
+        Some(count) => count.max(1),
+        None => caps.min_image_count, // conservative default
+    };
 
     let mut count = desired.max(caps.min_image_count);
 
@@ -217,6 +234,53 @@ fn require_color_attachment_usage(
     Ok(vk::ImageUsageFlags::COLOR_ATTACHMENT)
 }
 
+fn create_swapchain(
+    context: &Arc<Context>,
+    swapchain_loader: &ash::khr::swapchain::Device,
+    cfg: &SwapchainCreateInfo,
+    old_swapchain: Option<vk::SwapchainKHR>,
+) -> Result<(vk::SwapchainKHR, SwapchainSharingMode), SwapchainCreateError> {
+    let surface = context
+        .surface
+        .as_ref()
+        .ok_or(SwapchainCreateError::NoSurface)?;
+
+    let caps = get_surface_capabilities(context, surface)?;
+    let formats = get_formats(context, surface)?;
+    let present_modes = get_present_modes(context, surface)?;
+
+    let (sharing_mode, family_indices) = swapchain_sharing(context, cfg.sharing_mode);
+    let image_usage = require_color_attachment_usage(&caps)?;
+    let (image_format, image_color_space) =
+        pick_swapchain_color_mode(&formats, cfg.color_mode).preferred_surface_format();
+
+    let mut swapchain_info = vk::SwapchainCreateInfoKHR::default()
+        .flags(vk::SwapchainCreateFlagsKHR::empty())
+        .surface(surface.vk)
+        .min_image_count(pick_min_image_count(&caps, cfg.desired_image_count))
+        .image_format(image_format)
+        .image_color_space(image_color_space)
+        .image_extent(pick_swapchain_extent(&caps, cfg.extent))
+        .image_array_layers(1)
+        .image_usage(image_usage)
+        .image_sharing_mode(sharing_mode.into())
+        .queue_family_indices(family_indices.as_slice())
+        .pre_transform(caps.current_transform)
+        .composite_alpha(pick_composite_alpha(&caps.supported_composite_alpha))
+        .present_mode(pick_present_mode(&present_modes, cfg.present_mode))
+        .clipped(true);
+
+    // Important for recreation
+    if let Some(old) = old_swapchain {
+        swapchain_info = swapchain_info.old_swapchain(old);
+    }
+
+    let swapchain = unsafe { swapchain_loader.create_swapchain(&swapchain_info, None) }
+        .map_err(SwapchainCreateError::ErrorCreatingSwapchain)?;
+
+    Ok((swapchain, sharing_mode))
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SwapchainCreateError {
     #[error("Error creating swapchain: {0}")]
@@ -227,63 +291,156 @@ pub enum SwapchainCreateError {
     SurfaceQuery(vk::Result),
     #[error("Surface does not support swapchain COLOR_ATTACHMENT usage: {0:?}")]
     MissingColorAttachmentUsage(vk::ImageUsageFlags),
+    #[error("Error getting the swapchain images")]
+    SwapchainImages(vk::Result),
+    #[error("Error creating the swapchain image views")]
+    ImageViewCreate(vk::Result),
 }
 
 pub struct SwapchainCreateInfo {
     pub sharing_mode: SwapchainSharingMode,
     pub color_mode: SwapchainColorMode,
-    pub frames_in_flight: u32,
+    pub desired_image_count: Option<u32>,
     pub extent: [u32; 2],
     pub present_mode: SwapchainPresentMode,
 }
 
+pub struct SwapchainBundle {
+    pub swapchain: vk::SwapchainKHR,
+    pub format: vk::Format,
+    pub extent: vk::Extent2D,
+    pub images: Vec<vk::Image>,
+    pub image_views: Vec<vk::ImageView>,
+    swapchain_loader: ash::khr::swapchain::Device,
+    context: Arc<Context>,
+}
+
+impl SwapchainBundle {
+    pub fn new(
+        context: Arc<Context>,
+        swapchain_loader: ash::khr::swapchain::Device,
+        cfg: SwapchainCreateInfo,
+        old_swapchain: Option<vk::SwapchainKHR>,
+    ) -> Result<(Self, SwapchainSharingMode), SwapchainCreateError> {
+        let (swapchain, sharing_mode) =
+            create_swapchain(&context, &swapchain_loader, &cfg, old_swapchain)?;
+
+        let surface = context
+            .surface
+            .as_ref()
+            .ok_or(SwapchainCreateError::NoSurface)?;
+
+        let caps = get_surface_capabilities(&context, surface)?;
+        let formats = get_formats(&context, surface)?;
+
+        let (format, _color_space) =
+            pick_swapchain_color_mode(&formats, cfg.color_mode).preferred_surface_format();
+
+        let extent = pick_swapchain_extent(&caps, cfg.extent);
+
+        let images = unsafe {
+            swapchain_loader
+                .get_swapchain_images(swapchain)
+                .map_err(SwapchainCreateError::SwapchainImages)?
+        };
+
+        let device = &context.device.vk;
+        let mut image_views = Vec::with_capacity(images.len());
+
+        for &image in &images {
+            let view_info = vk::ImageViewCreateInfo::default()
+                .image(image)
+                .view_type(vk::ImageViewType::TYPE_2D)
+                .format(format)
+                .components(vk::ComponentMapping::default())
+                .subresource_range(
+                    vk::ImageSubresourceRange::default()
+                        .aspect_mask(vk::ImageAspectFlags::COLOR)
+                        .base_mip_level(0)
+                        .level_count(1)
+                        .base_array_layer(0)
+                        .layer_count(1),
+                );
+
+            let view = unsafe {
+                device
+                    .create_image_view(&view_info, None)
+                    .map_err(SwapchainCreateError::ImageViewCreate)?
+            };
+
+            image_views.push(view);
+        }
+
+        Ok((
+            Self {
+                swapchain,
+                format,
+                extent,
+                images,
+                image_views,
+                swapchain_loader,
+                context,
+            },
+            sharing_mode,
+        ))
+    }
+
+    pub fn recreate(
+        &mut self,
+        cfg: SwapchainCreateInfo,
+    ) -> Result<SwapchainSharingMode, SwapchainCreateError> {
+        let (new_bundle, sharing_mode) = Self::new(
+            Arc::clone(&self.context),
+            self.swapchain_loader.clone(),
+            cfg,
+            Some(self.swapchain),
+        )?;
+
+        *self = new_bundle;
+
+        Ok(sharing_mode)
+    }
+}
+
+impl Drop for SwapchainBundle {
+    fn drop(&mut self) {
+        unsafe {
+            let device = &self.context.device.vk;
+
+            for &view in &self.image_views {
+                device.destroy_image_view(view, None);
+            }
+            self.image_views.clear();
+
+            if self.swapchain != vk::SwapchainKHR::null() {
+                self.swapchain_loader.destroy_swapchain(self.swapchain, None);
+                self.swapchain = vk::SwapchainKHR::null();
+            }
+
+            self.images.clear();
+        }
+    }
+}
+
 pub struct Swapchain {
-    pub(crate) _vk: vk::SwapchainKHR,
-    _sharing_mode: SharingMode,
-    _context: Arc<Context>,
+    pub bundle: SwapchainBundle,
+    pub sharing_mode: SharingMode,
 }
 
 impl Swapchain {
     pub fn new(context: Arc<Context>, cfg: SwapchainCreateInfo) -> Result<Self, SwapchainCreateError> {
         let swapchain_loader = ash::khr::swapchain::Device::new(
             &context.instance.vk,
-            &context.device.vk
+            &context.device.vk,
         );
 
-        let surface = context.surface.as_ref().ok_or(SwapchainCreateError::NoSurface)?;
-        let caps = get_surface_capabilities(&context, &surface)?;
-        let formats = get_formats(&context, &surface)?;
-        let present_modes = get_present_modes(&context, &surface)?;
+        let (bundle, sharing_mode) =
+            SwapchainBundle::new(context, swapchain_loader, cfg, None)?;
 
-        let (sharing_mode, family_indices) = swapchain_sharing(&context, cfg.sharing_mode);
-        let (image_format, image_color_space) = pick_swapchain_color_mode(&formats, cfg.color_mode).preferred_surface_format();
-        let image_usage = require_color_attachment_usage(&caps)?;
-
-        let swapchain_info = vk::SwapchainCreateInfoKHR::default()
-            .image_format(image_format)
-            .flags(vk::SwapchainCreateFlagsKHR::empty())
-            .image_color_space(image_color_space)
-            .image_sharing_mode(sharing_mode.into())
-            .queue_family_indices(family_indices.as_slice())
-            .image_array_layers(1)
-            .min_image_count(pick_min_image_count(&caps, cfg.frames_in_flight))
-            .pre_transform(caps.current_transform)
-            .composite_alpha(pick_composite_alpha(&caps.supported_composite_alpha))
-            .image_extent(pick_swapchain_extent(&caps, cfg.extent))
-            .present_mode(pick_present_mode(&present_modes, cfg.present_mode))
-            .image_usage(image_usage)
-            .clipped(true)
-            .surface(surface.vk);
-
-        let swapchain = unsafe {
-            swapchain_loader.create_swapchain(&swapchain_info, None)
-        }.map_err(SwapchainCreateError::ErrorCreatingSwapchain)?;
-
-
-        Ok(Self{
-            _vk: swapchain,
-            _sharing_mode: sharing_mode.into(),
-            _context: context,
+        Ok(Self {
+            bundle,
+            sharing_mode: sharing_mode.into(),
         })
     }
 }
+
