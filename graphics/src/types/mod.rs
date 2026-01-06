@@ -13,3 +13,6 @@ pub use resources::*;
 pub mod device;
 pub use device::*;
 
+pub mod swapchain;
+pub use swapchain::*;
+

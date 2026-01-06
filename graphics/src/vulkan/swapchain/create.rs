@@ -1,0 +1,257 @@
+use super::*;
+
+use crate::{context::Context, vulkan::surface::Surface};
+
+fn swapchain_sharing(
+    context: &Context,
+    requested: SwapchainSharingMode,
+) -> (SwapchainSharingMode, Vec<u32>) {
+    let graphics_family = context.device.queues.graphics.as_ref()
+        .map(|q| q.family_info.index)
+        .expect("Graphics queue not present!");
+    let present_family = context.device.queues.present.as_ref()
+        .map(|q| q.family_info.index);
+
+
+    let needs_two_families = match present_family {
+        Some(p) => p != graphics_family,
+        None => false,
+    };
+
+    if !needs_two_families {
+        return (SwapchainSharingMode::Exclusive, Vec::new());
+    }
+
+    match requested {
+        SwapchainSharingMode::Concurrent => {
+            (SwapchainSharingMode::Concurrent, vec![
+                graphics_family,
+                present_family.unwrap()
+            ])
+        }
+        SwapchainSharingMode::Exclusive => (SwapchainSharingMode::Exclusive, Vec::new()),
+    }
+}
+
+fn pick_composite_alpha(supported: &vk::CompositeAlphaFlagsKHR) -> vk::CompositeAlphaFlagsKHR {
+    if supported.contains(vk::CompositeAlphaFlagsKHR::OPAQUE) {
+        vk::CompositeAlphaFlagsKHR::OPAQUE
+    } else if supported.contains(vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED) {
+
+        vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED
+    } else if supported.contains(vk::CompositeAlphaFlagsKHR::POST_MULTIPLIED) {
+        vk::CompositeAlphaFlagsKHR::POST_MULTIPLIED
+    } else {
+        vk::CompositeAlphaFlagsKHR::INHERIT
+    }
+}
+
+fn get_surface_capabilities(
+    context: &Context,
+    surface: &Surface
+) -> Result<vk::SurfaceCapabilitiesKHR, SwapchainCreateError> {
+    unsafe {
+        surface.loader.get_physical_device_surface_capabilities(
+            context.device.physical,
+            surface.vk,
+        )
+    }.map_err(SwapchainCreateError::SurfaceQuery)
+}
+
+fn get_formats(
+    context: &Context,
+    surface: &Surface
+) -> Result<Vec<vk::SurfaceFormatKHR>, SwapchainCreateError> {
+    unsafe {
+        surface.loader.get_physical_device_surface_formats(
+            context.device.physical,
+            surface.vk,
+        )
+    }.map_err(SwapchainCreateError::SurfaceQuery)
+}
+
+fn get_present_modes(
+    context: &Context,
+    surface: &Surface
+) -> Result<Vec<vk::PresentModeKHR>, SwapchainCreateError> {
+    unsafe {
+        surface.loader.get_physical_device_surface_present_modes(
+            context.device.physical,
+            surface.vk,
+        )
+    }.map_err(SwapchainCreateError::SurfaceQuery)
+}
+
+fn pick_swapchain_color_mode(
+    formats: &[vk::SurfaceFormatKHR],
+    preference: SwapchainColorMode,
+) -> SwapchainColorMode {
+    // Vulkan special-case: a single UNDEFINED entry means "you can pick whatever you want".
+    if formats.len() == 1 && formats[0].format == vk::Format::UNDEFINED {
+        return preference;
+    }
+
+    let supports = |mode: SwapchainColorMode| {
+        let (fmt, cs) = mode.preferred_surface_format();
+        formats.iter().any(|sf| sf.format == fmt && sf.color_space == cs)
+    };
+
+    // Try preference first, then fall back to SDR8.
+    if supports(preference) {
+        preference
+    } else {
+        SwapchainColorMode::Sdr8
+    }
+}
+
+fn pick_min_image_count(caps: &vk::SurfaceCapabilitiesKHR, desired_image_count: Option<u32>) -> u32 {
+    let desired = match desired_image_count {
+        Some(count) => count.max(1),
+        None => caps.min_image_count, // conservative default
+    };
+
+    let mut count = desired.max(caps.min_image_count);
+
+    // max_image_count == 0 means "no maximum"
+    if caps.max_image_count != 0 {
+        count = count.min(caps.max_image_count);
+    }
+
+    count
+}
+
+// For extent
+fn slice_to_extent(value: [u32; 2]) -> vk::Extent2D {
+    vk::Extent2D {
+        width: value[0],
+        height: value[1],
+
+    }
+}
+
+fn extent_to_slice(value: vk::Extent2D) -> [u32; 2] {
+    [value.width, value.height]
+}
+
+fn pick_swapchain_extent(
+    caps: &vk::SurfaceCapabilitiesKHR,
+    requested: [u32; 2],
+) -> [u32; 2] {
+    if caps.current_extent.width != u32::MAX {
+        return extent_to_slice(caps.current_extent);
+    }
+
+    [
+        requested[0].clamp(
+            caps.min_image_extent.width,
+            caps.max_image_extent.width,
+        ),
+        requested[1].clamp(
+            caps.min_image_extent.height,
+            caps.max_image_extent.height,
+        ),
+    ]
+}
+
+fn pick_present_mode(
+    available: &[vk::PresentModeKHR],
+    preferred: SwapchainPresentMode,
+) -> vk::PresentModeKHR {
+    let preferred_vk: vk::PresentModeKHR = preferred.into();
+
+    if available.contains(&preferred_vk) {
+        preferred_vk
+    } else {
+        vk::PresentModeKHR::FIFO
+    }
+}
+
+fn require_color_attachment_usage(
+    caps: &vk::SurfaceCapabilitiesKHR,
+) -> Result<vk::ImageUsageFlags, SwapchainCreateError> {
+    let supported = caps.supported_usage_flags;
+
+    if !supported.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
+        return Err(SwapchainCreateError::MissingColorAttachmentUsage(supported));
+    }
+
+    // Request exactly what we need for the present pass.
+    Ok(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+}
+
+pub fn pick_swapchain_description(cfg: &SwapchainCreateInfo, context: &Context) -> Result<SwapchainDescription, SwapchainCreateError> {
+    let surface = context
+        .surface
+        .as_ref()
+        .ok_or(SwapchainCreateError::NoSurface)?;
+
+    let formats = get_formats(context, surface)?;
+    let (format, color_space) = {
+        let (format, color_space) = pick_swapchain_color_mode(&formats, cfg.color_mode)
+            .preferred_surface_format();
+
+        let format = ImageFormat::try_from(format)
+            .map_err(|_| SwapchainCreateError::ImageFormatNotSupported(format))?;
+        let color_space = ColorSpace::try_from(color_space)
+            .map_err(|_| SwapchainCreateError::ImageColorSpaceNotSupported(color_space))?;
+
+        Ok((format, color_space))
+    }?;
+
+    let caps = get_surface_capabilities(context, surface)?;
+    let extent = pick_swapchain_extent(&caps, cfg.extent);
+
+    let image_count = pick_min_image_count(&caps, cfg.desired_image_count);
+
+    let (sharing_mode, family_indices) = swapchain_sharing(context, cfg.sharing_mode);
+
+    let present_mode = {
+        let present_modes = get_present_modes(context, surface)?;
+        let present_mode = pick_present_mode(&present_modes, cfg.present_mode);
+        SwapchainPresentMode::try_from(present_mode).map_err(|_| SwapchainCreateError::PresentModeNotSupported(present_mode))?
+    };
+
+    Ok(SwapchainDescription { format, color_space, extent, image_count, sharing_mode, family_indices, present_mode })
+}
+
+pub fn create_swapchain(
+    desc: &SwapchainDescription,
+    context: &Context,
+    swapchain_loader: &ash::khr::swapchain::Device,
+    old_swapchain: Option<vk::SwapchainKHR>,
+) -> Result<vk::SwapchainKHR, SwapchainCreateError> {
+    let surface = context
+        .surface
+        .as_ref()
+        .ok_or(SwapchainCreateError::NoSurface)?;
+
+    let caps = get_surface_capabilities(context, surface)?;
+    let image_usage = require_color_attachment_usage(&caps)?;
+
+    let mut swapchain_info = vk::SwapchainCreateInfoKHR::default()
+        .flags(vk::SwapchainCreateFlagsKHR::empty())
+        .surface(surface.vk)
+        .min_image_count(desc.image_count)
+        .image_format(desc.format.into())
+        .image_color_space(desc.color_space.into())
+        .image_extent(slice_to_extent(desc.extent))
+        .image_array_layers(1)
+        .image_usage(image_usage)
+        .image_sharing_mode(desc.sharing_mode.into())
+        .queue_family_indices(desc.family_indices.as_slice())
+        .pre_transform(caps.current_transform)
+        .composite_alpha(pick_composite_alpha(&caps.supported_composite_alpha))
+        .present_mode(desc.present_mode.into())
+        .clipped(true);
+
+    // Important for recreation
+    if let Some(old) = old_swapchain {
+        swapchain_info = swapchain_info.old_swapchain(old);
+    }
+
+    let swapchain = unsafe { swapchain_loader.create_swapchain(&swapchain_info, None) }
+        .map_err(SwapchainCreateError::ErrorCreatingSwapchain)?;
+
+    Ok(swapchain)
+}
+

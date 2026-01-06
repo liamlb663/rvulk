@@ -70,15 +70,15 @@ impl From<ImageFormat> for vk::Format {
             ImageFormat::R8G8B8A8Srgb => vk::Format::R8G8B8A8_SRGB,
             ImageFormat::B8G8R8A8Unorm => vk::Format::B8G8R8A8_UNORM,
             ImageFormat::B8G8R8A8Srgb => vk::Format::B8G8R8A8_SRGB,
-
+ 
             ImageFormat::R16G16B16A16Sfloat => vk::Format::R16G16B16A16_SFLOAT,
             ImageFormat::R32G32B32A32Sfloat => vk::Format::R32G32B32A32_SFLOAT,
-
+ 
             ImageFormat::D16Unorm => vk::Format::D16_UNORM,
             ImageFormat::D32Sfloat => vk::Format::D32_SFLOAT,
             ImageFormat::D24UnormS8Uint => vk::Format::D24_UNORM_S8_UINT,
             ImageFormat::D32SfloatS8Uint => vk::Format::D32_SFLOAT_S8_UINT,
-
+ 
             ImageFormat::Bc1RgbaUnorm => vk::Format::BC1_RGBA_UNORM_BLOCK,
             ImageFormat::Bc1RgbaSrgb => vk::Format::BC1_RGBA_SRGB_BLOCK,
             ImageFormat::Bc3Unorm => vk::Format::BC3_UNORM_BLOCK,
@@ -87,7 +87,7 @@ impl From<ImageFormat> for vk::Format {
             ImageFormat::Bc7Srgb => vk::Format::BC7_SRGB_BLOCK,
         }
     }
-}
+} 
 
 impl ImageFormat {
     pub(crate) fn vk_aspect_flags(self) -> vk::ImageAspectFlags {
@@ -118,6 +118,39 @@ impl ImageFormat {
             | ImageFormat::D32SfloatS8Uint => {
                 vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
             }
+        }
+    }
+}
+
+impl TryFrom<vk::Format> for ImageFormat {
+    type Error = ();
+
+    fn try_from(f: vk::Format) -> Result<Self, Self::Error> {
+        match f {
+            vk::Format::R8_UNORM => Ok(ImageFormat::R8Unorm),
+            vk::Format::R8G8_UNORM => Ok(ImageFormat::R8G8Unorm),
+            vk::Format::R8G8B8A8_UNORM => Ok(ImageFormat::R8G8B8A8Unorm),
+            vk::Format::R8G8B8A8_SRGB => Ok(ImageFormat::R8G8B8A8Srgb),
+            vk::Format::B8G8R8A8_UNORM => Ok(ImageFormat::B8G8R8A8Unorm),
+            vk::Format::B8G8R8A8_SRGB => Ok(ImageFormat::B8G8R8A8Srgb),
+
+            vk::Format::R16G16B16A16_SFLOAT => Ok(ImageFormat::R16G16B16A16Sfloat),
+            vk::Format::R32G32B32A32_SFLOAT => Ok(ImageFormat::R32G32B32A32Sfloat),
+
+            vk::Format::D16_UNORM => Ok(ImageFormat::D16Unorm),
+            vk::Format::D32_SFLOAT => Ok(ImageFormat::D32Sfloat),
+            vk::Format::D24_UNORM_S8_UINT => Ok(ImageFormat::D24UnormS8Uint),
+            vk::Format::D32_SFLOAT_S8_UINT => Ok(ImageFormat::D32SfloatS8Uint),
+
+
+            vk::Format::BC1_RGBA_UNORM_BLOCK => Ok(ImageFormat::Bc1RgbaUnorm),
+            vk::Format::BC1_RGBA_SRGB_BLOCK => Ok(ImageFormat::Bc1RgbaSrgb),
+            vk::Format::BC3_UNORM_BLOCK => Ok(ImageFormat::Bc3Unorm),
+            vk::Format::BC3_SRGB_BLOCK => Ok(ImageFormat::Bc3Srgb),
+            vk::Format::BC7_UNORM_BLOCK => Ok(ImageFormat::Bc7Unorm),
+            vk::Format::BC7_SRGB_BLOCK => Ok(ImageFormat::Bc7Srgb),
+
+            _ => Err(()),
         }
     }
 }
