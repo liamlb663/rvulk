@@ -1,0 +1,96 @@
+use std::sync::Arc;
+
+use ash::vk;
+
+use crate::context::Context;
+
+#[derive(Debug, thiserror::Error)]
+pub enum SemaphoreError {
+    #[error("Error creating semaphore: {0}")]
+    Create(vk::Result),
+}
+
+pub struct BinarySemaphore {
+    pub vk: vk::Semaphore,
+    context: Arc<Context>,
+}
+
+impl BinarySemaphore {
+    pub fn new(context: Arc<Context>) -> Result<Self, SemaphoreError> {
+        let info = vk::SemaphoreCreateInfo::default();
+
+        let sema = unsafe {
+            context.device.vk.create_semaphore(&info, None)
+                .map_err(SemaphoreError::Create)?
+        };
+
+        Ok(BinarySemaphore {
+            vk: sema,
+            context
+        })
+    }
+}
+
+impl Drop for BinarySemaphore {
+    fn drop(&mut self) {
+        unsafe { self.context.device.vk.destroy_semaphore(self.vk, None); }
+    }
+
+}
+
+pub struct TimelineSemaphore {
+    pub vk: vk::Semaphore,
+    context: Arc<Context>,
+}
+
+impl TimelineSemaphore {
+    pub fn new(initial_value: u64, context: Arc<Context>) -> Result<Self, SemaphoreError> {
+        let mut type_info = vk::SemaphoreTypeCreateInfo::default()
+            .semaphore_type(vk::SemaphoreType::TIMELINE)
+            .initial_value(initial_value);
+
+        let info = vk::SemaphoreCreateInfo::default()
+            .push_next(&mut type_info);
+
+        let sema = unsafe {
+            context.device.vk.create_semaphore(&info, None)
+                .map_err(SemaphoreError::Create)?
+        };
+
+        Ok(TimelineSemaphore {
+            vk: sema,
+            context
+        })
+    }
+
+    pub fn counter_value(&self) -> Result<u64, vk::Result> {
+        unsafe { self.context.device.vk.get_semaphore_counter_value(self.vk) }
+    }
+
+    pub fn signal(&self, value: u64) -> Result<(), vk::Result> {
+        let info = vk::SemaphoreSignalInfo::default()
+            .semaphore(self.vk)
+            .value(value);
+
+        unsafe { self.context.device.vk.signal_semaphore(&info) }
+    }
+
+    pub fn wait(&self, value: u64, timeout_ns: u64) -> Result<(), vk::Result> {
+        let semaphores = &[self.vk];
+        let values = &[value];
+
+        let info = vk::SemaphoreWaitInfo::default()
+            .semaphores(semaphores)
+            .values(values);
+
+        unsafe { self.context.device.vk.wait_semaphores(&info, timeout_ns) }
+    }
+}
+
+impl Drop for TimelineSemaphore {
+    fn drop(&mut self) {
+        unsafe { self.context.device.vk.destroy_semaphore(self.vk, None); }
+    }
+
+}
+
