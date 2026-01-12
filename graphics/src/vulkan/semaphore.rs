@@ -10,6 +10,8 @@ pub enum SemaphoreError {
     Create(vk::Result),
 }
 
+// ---------- BinarySemaphore ----------
+
 pub struct BinarySemaphore {
     pub vk: vk::Semaphore,
     context: Arc<Context>,
@@ -37,6 +39,8 @@ impl Drop for BinarySemaphore {
     }
 
 }
+
+// ---------- TimelineSemaphore ----------
 
 pub struct TimelineSemaphore {
     pub vk: vk::Semaphore,
