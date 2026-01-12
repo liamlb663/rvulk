@@ -1,4 +1,7 @@
 use ash::vk;
+use bitflags::bitflags;
+
+use crate::types::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadOp {
@@ -57,5 +60,102 @@ impl From<ClearValue> for vk::ClearValue {
             },
         }
     }
+}
+
+pub struct Rect2D {
+    pub offset: [i32; 2],
+    pub extent: [u32; 2],
+}
+
+impl Rect2D {
+    pub fn from_slices(offset: [i32; 2], extent: [u32; 2]) -> Self {
+        Self { offset, extent }
+    }
+
+    pub fn from_individual(offset_x: i32, offset_y: i32, extent_x: u32, extent_y: u32) -> Self {
+        Self {
+            offset: [offset_x, offset_y],
+            extent: [extent_x, extent_y]
+        }
+    }
+}
+
+bitflags! {
+    #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct ResolveMode: u32 {
+        const NONE          = 0;
+        const ZEROTH_SAMPLE = 1 << 0;
+        const AVERAGE       = 1 << 1;
+        const MINIMUM       = 1 << 2;
+        const MAXIMUM       = 1 << 3;
+    }
+}
+
+pub struct ResolveDesc {
+    pub mode: ResolveMode,
+    pub view: ImageHandle,
+    pub state: ImageState,
+}
+
+pub struct ColorAttachmentDesc {
+    pub format: ImageFormat,
+    pub samples: SampleCount,
+
+    pub load_op: LoadOp,
+    pub store_op: StoreOp,
+
+    pub state: ImageState,
+    pub final_state: Option<ImageState>,
+
+    pub clear_value: Option<ClearValue>,
+    pub resolve: Option<ResolveDesc>,
+}
+
+pub struct DepthStencilAttachmentDesc {
+    pub format: ImageFormat,
+    pub samples: SampleCount,
+
+    pub depth_load_op: LoadOp,
+    pub depth_store_op: StoreOp,
+
+    pub stencil_load_op: LoadOp,
+    pub stencil_store_op: StoreOp,
+
+    pub state: ImageState,
+    pub final_state: Option<ImageState>,
+
+    pub clear_value: Option<ClearValue>,
+    pub resolve: Option<ResolveDesc>,
+}
+
+pub struct RenderTargetDesc {
+    pub render_area: Rect2D,
+    pub layer_count: u32,
+
+    pub view_mask: u32,
+
+    pub colors: Vec<ColorAttachmentDesc>,
+    pub depth_stencil: Option<DepthStencilAttachmentDesc>,
+}
+
+pub struct AttachmentView {
+    pub image: ImageHandle,
+    pub view: ImageViewHandle,
+}
+
+pub struct ColorAttachment {
+    pub main: AttachmentView,
+    pub resolve: Option<AttachmentView>,
+}
+
+pub struct DepthStencilAttachment {
+    pub main: AttachmentView,
+    pub resolve: Option<AttachmentView>,
+}
+
+pub struct RenderTarget {
+    pub desc: RenderTargetDesc,
+    pub colors: Vec<ColorAttachment>,
+    pub depth_stencil: Option<DepthStencilAttachment>,
 }
 
