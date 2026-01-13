@@ -89,6 +89,39 @@ impl From<ImageFormat> for vk::Format {
     }
 }
 
+impl ImageFormat {
+    pub(crate) fn vk_aspect_flags(self) -> vk::ImageAspectFlags {
+        match self {
+            // ----- Color formats -----
+            ImageFormat::R8Unorm
+            | ImageFormat::R8G8Unorm
+            | ImageFormat::R8G8B8A8Unorm
+            | ImageFormat::R8G8B8A8Srgb
+            | ImageFormat::B8G8R8A8Unorm
+            | ImageFormat::B8G8R8A8Srgb
+            | ImageFormat::R16G16B16A16Sfloat
+            | ImageFormat::R32G32B32A32Sfloat
+            | ImageFormat::Bc1RgbaUnorm
+            | ImageFormat::Bc1RgbaSrgb
+            | ImageFormat::Bc3Unorm
+            | ImageFormat::Bc3Srgb
+            | ImageFormat::Bc7Unorm
+
+            | ImageFormat::Bc7Srgb => vk::ImageAspectFlags::COLOR,
+
+            // ----- Depth-only -----
+            ImageFormat::D16Unorm
+            | ImageFormat::D32Sfloat => vk::ImageAspectFlags::DEPTH,
+
+            // ----- Depth + stencil -----
+            ImageFormat::D24UnormS8Uint
+            | ImageFormat::D32SfloatS8Uint => {
+                vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SampleCount {
     X1,
@@ -115,49 +148,56 @@ impl From<SampleCount> for vk::SampleCountFlags {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ImageType {
+pub enum ImageDimension {
     D1,
     D2,
     D3,
     Cube,
-    D2Array,
-    CubeArray,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ImageType {
+    pub dimension: ImageDimension,
+    pub size: u32,
 }
 
 impl ImageType {
-    pub fn vk_image_type(self) -> vk::ImageType {
-        match self {
-            ImageType::D1 => vk::ImageType::TYPE_1D,
-            ImageType::D2 | ImageType::Cube | ImageType::D2Array | ImageType::CubeArray => {
+    pub(crate) fn vk_image_type(self) -> vk::ImageType {
+        match self.dimension {
+            ImageDimension::D1 => vk::ImageType::TYPE_1D,
+            ImageDimension::D2 | ImageDimension::Cube => {
                 vk::ImageType::TYPE_2D
             }
-            ImageType::D3 => vk::ImageType::TYPE_3D,
+            ImageDimension::D3 => vk::ImageType::TYPE_3D,
         }
     }
 
-    pub fn vk_default_view_type(self) -> vk::ImageViewType {
-        match self {
-            ImageType::D1 => vk::ImageViewType::TYPE_1D,
-            ImageType::D2 => vk::ImageViewType::TYPE_2D,
-            ImageType::D3 => vk::ImageViewType::TYPE_3D,
-            ImageType::Cube => vk::ImageViewType::CUBE,
-            ImageType::D2Array => vk::ImageViewType::TYPE_2D_ARRAY,
-            ImageType::CubeArray => vk::ImageViewType::CUBE_ARRAY,
+    pub(crate) fn vk_default_view_type(self) -> vk::ImageViewType {
+        match (self.dimension, self.size) {
+            (ImageDimension::D1, 1) => vk::ImageViewType::TYPE_1D,
+            (ImageDimension::D1, _) => vk::ImageViewType::TYPE_1D_ARRAY,
+
+            (ImageDimension::D2, 1) => vk::ImageViewType::TYPE_2D,
+            (ImageDimension::D2, _) => vk::ImageViewType::TYPE_2D_ARRAY,
+
+            (ImageDimension::D3, _) => vk::ImageViewType::TYPE_3D,
+
+            (ImageDimension::Cube, 1) => vk::ImageViewType::CUBE,
+            (ImageDimension::Cube, _) => vk::ImageViewType::CUBE_ARRAY,
         }
     }
 
-    pub fn vk_create_flags(self) -> vk::ImageCreateFlags {
-        match self {
-            ImageType::Cube | ImageType::CubeArray => vk::ImageCreateFlags::CUBE_COMPATIBLE,
+    pub(crate) fn vk_create_flags(self) -> vk::ImageCreateFlags {
+        match self.dimension {
+            ImageDimension::Cube => vk::ImageCreateFlags::CUBE_COMPATIBLE,
             _ => vk::ImageCreateFlags::empty(),
         }
     }
 
-    pub fn min_array_layers(self) -> u32 {
-        match self {
-            ImageType::Cube => 6,
-            ImageType::CubeArray => 6, // multiple of 6 is typical; validate separately
-            _ => 1,
+    pub fn num_layers(self) -> u32 {
+        match self.dimension {
+            ImageDimension::Cube => 6 * self.size,
+            _ => 1 * self.size,
         }
     }
 }
@@ -173,29 +213,6 @@ impl From<ImageTiling> for vk::ImageTiling {
         match t {
             ImageTiling::Optimal => vk::ImageTiling::OPTIMAL,
             ImageTiling::Linear => vk::ImageTiling::LINEAR,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ViewType {
-    D1,
-    D2,
-    D3,
-    D2Array,
-    Cube,
-    CubeArray,
-}
-
-impl From<ViewType> for vk::ImageViewType {
-    fn from(v: ViewType) -> Self {
-        match v {
-            ViewType::D1 => vk::ImageViewType::TYPE_1D,
-            ViewType::D2 => vk::ImageViewType::TYPE_2D,
-            ViewType::D3 => vk::ImageViewType::TYPE_3D,
-            ViewType::D2Array => vk::ImageViewType::TYPE_2D_ARRAY,
-            ViewType::Cube => vk::ImageViewType::CUBE,
-            ViewType::CubeArray => vk::ImageViewType::CUBE_ARRAY,
         }
     }
 }
@@ -256,7 +273,6 @@ pub struct ImageDescription {
     pub image_type: ImageType,
     pub extent: [u32; 3],
     pub mip_levels: u32,
-    pub array_layers: u32,
     pub samples: SampleCount,
 
     pub format: ImageFormat,

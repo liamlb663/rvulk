@@ -1,0 +1,71 @@
+use std::sync::Arc;
+
+use ash::vk;
+use crate::{
+    context::Context,
+    vulkan::image::Image,
+    types::*
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum ImageViewError {
+    #[error("Error with Image View creation: {0}")]
+    CreationError(vk::Result),
+}
+
+pub struct ImageViewCreateInfo {
+    pub image: Image,
+    pub image_type_override: Option<ImageType>,
+    pub base_mip: u32,
+    pub mip_count: Option<u32>,     // None = “all remaining”
+    pub base_layer: u32,
+    pub layer_count: Option<u32>,   // None = “all remaining”
+}
+
+pub struct ImageView {
+    pub vk: vk::ImageView,
+}
+
+impl ImageView {
+    pub fn new(context: Arc<Context>, cfg: &ImageViewCreateInfo) -> Result<Self, ImageViewError> {
+        let image = &cfg.image;
+        let desc = &cfg.image.image_description;
+
+        let view_type = match cfg.image_type_override {
+            Some(image_type) => image_type ,
+            None => desc.image_type,
+        };
+
+        let component_mapping = vk::ComponentMapping::default()
+            .r(vk::ComponentSwizzle::IDENTITY)
+            .g(vk::ComponentSwizzle::IDENTITY)
+            .b(vk::ComponentSwizzle::IDENTITY)
+            .a(vk::ComponentSwizzle::IDENTITY);
+
+        let mip_count = cfg.mip_count.unwrap_or(desc.mip_levels - cfg.base_mip);
+        let layer_count = cfg.layer_count.unwrap_or(desc.image_type.num_layers() - cfg.base_layer);
+
+        let subresource_range = vk::ImageSubresourceRange::default()
+            .base_array_layer(cfg.base_layer)
+            .layer_count(layer_count)
+            .base_mip_level(cfg.base_mip)
+            .level_count(mip_count)
+            .aspect_mask(desc.format.vk_aspect_flags());
+
+        let info = vk::ImageViewCreateInfo::default()
+            .image(image.vk)
+            .view_type(view_type.vk_default_view_type())
+            .format(image.image_description.format.into())
+            .subresource_range(subresource_range)
+            .components(component_mapping);
+
+        let image_view = unsafe {
+            context.device.vk.create_image_view(&info, None)
+        }.map_err(ImageViewError::CreationError)?;
+
+        Ok(Self {
+            vk: image_view
+        })
+    }
+}
+
