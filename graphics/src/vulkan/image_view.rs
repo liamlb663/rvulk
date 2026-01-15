@@ -14,7 +14,6 @@ pub enum ImageViewError {
 }
 
 pub struct ImageViewCreateInfo {
-    pub image: Image,
     pub image_type_override: Option<ImageType>,
     pub base_mip: u32,
     pub mip_count: Option<u32>,     // None = “all remaining”
@@ -24,12 +23,13 @@ pub struct ImageViewCreateInfo {
 
 pub struct ImageView {
     pub vk: vk::ImageView,
+    image: Arc<Image>,
+    context: Arc<Context>,
 }
 
 impl ImageView {
-    pub fn new(context: Arc<Context>, cfg: &ImageViewCreateInfo) -> Result<Self, ImageViewError> {
-        let image = &cfg.image;
-        let desc = &cfg.image.image_description;
+    pub fn new(image: Arc<Image>, context: Arc<Context>, cfg: &ImageViewCreateInfo) -> Result<Self, ImageViewError> {
+        let desc = &image.image_description;
 
         let view_type = match cfg.image_type_override {
             Some(image_type) => image_type ,
@@ -64,8 +64,16 @@ impl ImageView {
         }.map_err(ImageViewError::CreationError)?;
 
         Ok(Self {
-            vk: image_view
+            vk: image_view,
+            image,
+            context,
         })
+    }
+}
+
+impl Drop for ImageView {
+    fn drop(&mut self) {
+        unsafe { self.context.device.vk.destroy_image_view(self.vk, None) }
     }
 }
 
