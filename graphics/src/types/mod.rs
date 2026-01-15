@@ -7,3 +7,6 @@ pub use render_targets::*;
 pub mod memory;
 pub use memory::*;
 
+pub mod resources;
+pub use resources::*;
+
