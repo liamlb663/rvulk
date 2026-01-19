@@ -1,8 +1,12 @@
 use std::sync::Arc;
 
+use slotmap::new_key_type;
+
 use crate::types::*;
 use crate::context::Context;
 use crate::vulkan::image::Image;
+
+new_key_type! { pub struct ImageKey; }
 
 pub struct ResourceStore {
     images: Arena<ImageKey, Image>,
@@ -13,7 +17,13 @@ impl ResourceStore {
     pub fn new(context: Arc<Context>) -> Self {
         Self {
             images: Arena::new(),
-            context,
+            context: context,
+        }
+    }
+
+    pub fn collect_ready(&self, completed: u64) {
+        for img in self.images.collect_ready(completed) {
+            drop(img);
         }
     }
 }

@@ -1,59 +1,122 @@
-use std::sync::{
-    Arc,
-    RwLock,
-    atomic::AtomicU32
-};
+use std::{marker::PhantomData, sync::{Mutex, RwLock}};
 
-use slotmap::{
-    SlotMap,
-    Key,
-    new_key_type,
-};
+use slotmap::{Key, SlotMap};
 
-pub struct Entry<V> {
-    value: Arc<RwLock<V>>,
-    ref_count: AtomicU32,
-}
-
-struct ArenaInner<K: Key, V> {
-    map: RwLock<SlotMap<K, Entry<V>>>,
-}
-
-pub struct Arena<K: Key, V> {
-    inner: Arc<ArenaInner<K, V>>,
-}
-
+#[derive(Clone, Eq, PartialEq, Hash, Debug)]
 pub struct Handle<K: Key, V> {
     key: K,
-    arena: Arc<ArenaInner<K, V>>,
+    _marker: PhantomData<fn() -> V>,
 }
 
-impl<K: Key, V> Arena<K, V> {
-    pub fn new() -> Self {
-        let inner = Arc::new(ArenaInner {
-            map: RwLock::new(SlotMap::with_key()),
-        });
+#[derive(Debug)]
+struct Entry<V> {
+    value: V,
+}
 
-        Self { inner: inner.clone() }
+#[derive(Debug)]
+struct DestroyItem<V> {
+    timeline_value: u64,
+    value: V,
+}
+
+#[derive(Debug)]
+struct DestroyQueue<V> {
+    items: Vec<DestroyItem<V>>,
+}
+
+impl<V> DestroyQueue<V> {
+    fn new() -> Self {
+        Self { items: Vec::new() }
     }
 
-    pub fn insert(&mut self, value: V) -> Handle<K, V> {
-        let entry = Entry::<V>{
-            value: Arc::new(RwLock::new(value)),
-            ref_count: AtomicU32::new(0),
-        };
+    fn push(&mut self, timeline_value: u64, value: V) {
+        let idx = self.items.partition_point(|it| it.timeline_value <= timeline_value);
+        self.items.insert(idx, DestroyItem { timeline_value, value });
+    }
+}
 
-        let key = self.inner.map.write().unwrap().insert(entry);
+#[derive(thiserror::Error, Debug)]
+pub enum ArenaError {
+    #[error("Invalid or stale handle")]
+    InvalidHandle,
+}
 
-        Handle {
-            key,
-            arena: self.inner.clone(),
+/*
+* Multi-threaded Arena:
+*   Map behind RwLock
+*   Destruction Queue behind mutex
+*/
+pub struct Arena<K: Key, V: Send + Sync + 'static> {
+    map: RwLock<SlotMap<K, Entry<V>>>,
+    pending_free: Mutex<DestroyQueue<V>>,
+}
+
+impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
+    pub fn new() -> Self {
+        Self {
+            map: RwLock::new(SlotMap::with_key()),
+            pending_free: Mutex::new(DestroyQueue::new()),
         }
     }
+
+    pub fn insert(&self, value: V) -> Handle<K, V> {
+        let mut map = self.map.write().expect("RwLock write() to not panic!");
+        let key = map.insert(Entry { value });
+        Handle { key, _marker: PhantomData }
+    }
+
+    pub fn contains(&self, h: &Handle<K, V>) -> bool {
+        self.map.read().expect("RwLock read() to not panic!")
+            .contains_key(h.key)
+    }
+
+    /// Read-only access
+    pub fn with<R>(&self, h: &Handle<K, V>, f: impl FnOnce(&V) -> R) -> Result<R, ArenaError> {
+        let map = self.map.read().expect("RwLock read() to not panic!");
+        let v = map.get(h.key).ok_or(ArenaError::InvalidHandle)?;
+
+        Ok(f(&v.value))
+
+    }
+
+    /// Write access
+    pub fn with_mut<R>(
+        &self,
+        h: &Handle<K, V>,
+        f: impl FnOnce(&mut V) -> R,
+    ) -> Result<R, ArenaError> {
+        let mut map = self.map.write().expect("RwLock write() to not panic!");
+        let v = map.get_mut(h.key).ok_or(ArenaError::InvalidHandle)?;
+        Ok(f(&mut v.value))
+
+    }
+
+    /// Logical destroy now - physical destroy later
+    pub fn destroy(&self, h: Handle<K, V>, free_after: u64) -> Result<(), ArenaError> {
+        // Remove under map write lock
+        let entry = {
+            let mut map = self.map.write().expect("RwLock write() to not panic!");
+            map.remove(h.key).ok_or(ArenaError::InvalidHandle)?
+        };
+
+        // Push into destroy queue under mutex
+        self.pending_free.lock().expect("Mutex to lock!")
+            .push(free_after, entry.value);
+        Ok(())
+    }
+
+    /// Gather pending resources for destruction
+    pub fn collect_ready(&self, free_before: u64) -> Vec<V> {
+        let mut pending_free = self.pending_free.lock().expect("Mutex");
+
+        let split = pending_free
+            .items
+            .partition_point(|it| it.timeline_value <= free_before);
+
+        pending_free.items
+            .drain(..split)
+            .map(|it| it.value)
+            .collect()
+    }
 }
 
-impl<K: Key, V> Handle<K, V> {
-    
-}
-
-new_key_type! { pub struct ImageKey; }
