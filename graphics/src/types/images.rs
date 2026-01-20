@@ -1,3 +1,5 @@
+use std::ptr::NonNull;
+
 use ash::vk;
 use bitflags::bitflags;
 use super::*;
@@ -274,7 +276,7 @@ pub struct ImageMemoryInfo {
     pub is_mapped: bool,
     pub is_mappable: bool,
     pub is_coherent: bool,
-    pub(crate) mapped_ptr: Option<*mut u8>,
+    pub(crate) mapped_ptr: Option<NonNull<u8>>,
 }
 
 pub struct OwnedImageBacking {
@@ -289,11 +291,9 @@ pub struct SwapchainImageBacking {
 pub enum ImageBacking {
     Owned(OwnedImageBacking),
     Swapchain(SwapchainImageBacking),
-
 }
 
 #[derive(Debug)]
-
 pub enum ImageBackingError {
     NotOwned,
     NotSwapchain,

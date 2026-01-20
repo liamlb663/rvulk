@@ -1,3 +1,4 @@
+use std::ptr::NonNull;
 use std::sync::Arc;
 
 use ash::vk;
@@ -115,11 +116,7 @@ impl Image {
         let is_mappable = property_flags.contains(vk::MemoryPropertyFlags::HOST_VISIBLE);
         let is_coherent = property_flags.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
 
-        let mapped_ptr = if alloc_info.mapped_data.is_null() {
-            None
-        } else {
-            Some(alloc_info.mapped_data as *mut u8)
-        };
+        let mapped_ptr = NonNull::new(alloc_info.mapped_data.cast());
 
         let memory_description = ImageMemoryInfo {
             size:          alloc_info.size,
@@ -151,15 +148,19 @@ impl Image {
             return Err(ImageMapError::AlreadyMapped);
         }
 
-        let ptr = unsafe {
-            self.context
-                .allocator
-                .vk
-                .map_memory(&mut backing.allocation)
-                .map_err(ImageMapError::AllocationError)?
+        let ptr = {
+            let raw_ptr = unsafe {
+                self.context
+                    .allocator
+                    .vk
+                    .map_memory(&mut backing.allocation)
+                    .map_err(ImageMapError::AllocationError)?
+            };
+
+            NonNull::new(raw_ptr.cast::<u8>())
         };
 
-        backing.memory_description.mapped_ptr = Some(ptr);
+        backing.memory_description.mapped_ptr = ptr;
         backing.memory_description.is_mapped = true;
 
         Ok(())
@@ -187,7 +188,7 @@ impl Image {
     }
 
     /// Go right ahead dummy
-    pub fn mapped_ptr(&mut self) -> Result<Option<*mut u8>, ImageMapError> {
+    pub fn mapped_ptr(&mut self) -> Result<Option<NonNull<u8>>, ImageMapError> {
         let backing = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
         Ok(backing.memory_description.mapped_ptr)
     }
@@ -255,7 +256,7 @@ impl Image {
 
     fn with_mapped_raw<R>(
         &mut self,
-        f: impl FnOnce(*mut u8, usize) -> R,
+        f: impl FnOnce(NonNull<u8>, usize) -> R,
     ) -> Result<R, ImageMapError> {
         let (need_map, is_mappable) = {
             let owned = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
@@ -293,7 +294,7 @@ impl Image {
         f: impl FnOnce(&mut [u8]) -> R,
     ) -> Result<R, ImageMapError> {
         self.with_mapped_raw(|ptr, len| {
-            let slice = unsafe { std::slice::from_raw_parts_mut(ptr, len) };
+            let slice = unsafe { std::slice::from_raw_parts_mut(ptr.as_ptr(), len) };
             f(slice)
         })
     }
@@ -313,7 +314,7 @@ impl Image {
                 return Err(ImageMapError::ZeroSizedType);
             }
 
-            if !(ptr_u8 as usize).is_multiple_of(align) {
+            if !(ptr_u8.as_ptr() as usize).is_multiple_of(align) {
                 return Err(ImageMapError::InvalidAlignment(align));
             }
 
@@ -324,7 +325,7 @@ impl Image {
             let elem_count = byte_len / elem_size;
 
             let typed_slice: &mut [T] = unsafe {
-                std::slice::from_raw_parts_mut(ptr_u8 as *mut T, elem_count)
+                std::slice::from_raw_parts_mut(ptr_u8.as_ptr() as *mut T, elem_count)
             };
 
             Ok(f(typed_slice))
