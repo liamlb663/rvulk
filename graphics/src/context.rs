@@ -5,6 +5,7 @@ use std::sync::Arc;
 use ash::vk;
 
 use crate::resource_store::ResourceStore;
+use crate::vulkan::debug_utils::DebugUtils;
 use crate::vulkan::features::*;
 use crate::vulkan::instance::*;
 use crate::vulkan::device::*;
@@ -40,6 +41,7 @@ pub struct Context {
     pub device: Arc<Device>,
     pub allocator: Arc<Allocator>,
     pub resources: ManuallyDrop<ResourceStore>,
+    pub debug_utils: DebugUtils,
 }
 
 impl Context {
@@ -113,7 +115,9 @@ impl Context {
 
         gfx_debug!("Created Resource Store!");
 
-        Ok(Self { instance, device, surface, allocator, resources })
+        let debug_utils = DebugUtils::new(&instance, &device);
+
+        Ok(Self { instance, device, surface, allocator, resources, debug_utils })
     }
 }
 

@@ -5,7 +5,7 @@ use tracing_subscriber::{fmt, EnvFilter};
 
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| "warn,gfx=debug,vulkan=trace".into());
+        .unwrap_or_else(|_| "warn,gfx=trace,vulkan=trace".into());
 
     fmt()
         .with_env_filter(filter)
@@ -42,7 +42,7 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
         format: ImageFormat::R8G8B8A8Srgb,
         tiling: ImageTiling::Linear,
         initial_state: ImageState::Undefined,
-        image_usage: ImageUsage::COPY_SRC,
+        image_usage: ImageUsage::COPY_SRC | ImageUsage::SAMPLED,
         memory_usage: MemoryUsage::CpuOnly,
         memory_flags: MemoryFlags::NONE,
     };
@@ -70,12 +70,26 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
     ctx.resources.free_ready(1);
     assert!(ctx.resources.images.contains(&image1) == false);
 
-    cfg.name = Some("Test Too".into());
+    cfg.name = Some("Test Too".into()); // Will leak and drop a warning
     let image2 = graphics::vulkan::image::Image::new(&ctx, &cfg)?;
     assert!(ctx.resources.images.contains(&image1) == false);
     assert!(ctx.resources.images.contains(&image2) == true);
-    //ctx.resources.images.destroy(image2.clone(), 1)?;
-    //ctx.resources.free_ready(1);
+
+    let view_cfg = graphics::vulkan::image_view::ImageViewCreateInfo {
+        name_override: None,
+        image_type_override: None,
+        base_mip: 0,
+        mip_count: None,
+        base_layer: 0,
+        layer_count: None,
+    };
+
+    let image2_view = graphics::vulkan::image_view::ImageView::new(image2.clone(), &ctx, &view_cfg)?;
+    ctx.resources.images.destroy(image2, 0)?;
+    ctx.resources.free_ready(1);
+
+    ctx.resources.image_views.destroy(image2_view, 0)?;
+    ctx.resources.free_ready(1);
 
     Ok(())
 }

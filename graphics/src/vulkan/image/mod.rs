@@ -6,6 +6,7 @@ use vk_mem::Alloc;
 
 use crate::context::Context;
 use crate::types::*;
+use crate::util::logging::gfx_trace;
 
 mod storage;
 use storage::*;
@@ -169,6 +170,10 @@ impl Image {
             memory,
         };
 
+        if let Some(name) = &cfg.name {
+            context.debug_utils.name_image(&image, name.as_str());
+        }
+
         Ok(context.resources.images.insert(image))
     }
 
@@ -180,6 +185,8 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
+        gfx_trace!("Dropped Image");
+
         let mut memory_guard = self.memory_guard();
 
         match &mut **memory_guard.inner_mut() {

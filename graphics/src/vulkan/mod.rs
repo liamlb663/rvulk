@@ -7,4 +7,5 @@ pub mod image;
 pub mod image_view;
 pub mod allocator;
 pub mod semaphore;
+pub mod debug_utils;
 

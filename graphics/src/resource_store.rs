@@ -1,16 +1,22 @@
 use crate::types::*;
 use crate::util::logging::gfx_warn;
-use crate::vulkan::image::Image;
+
+use crate::vulkan::{
+    image::Image,
+    image_view::ImageView,
+};
 
 // Key Types
 pub struct ResourceStore {
     pub images: Arena<ImageKey, Image>,
+    pub image_views: Arena<ImageViewKey, ImageView>,
 }
 
 impl ResourceStore {
     pub fn new() -> Self {
         Self {
             images: Arena::new(),
+            image_views: Arena::new(),
         }
     }
 

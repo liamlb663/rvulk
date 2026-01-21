@@ -6,3 +6,7 @@ use crate::vulkan::image::Image;
 new_key_type! { pub struct ImageKey; }
 pub type ImageHandle = Handle<ImageKey, Image>;
 
+// Image View Handle
+use crate::vulkan::image_view::ImageView;
+new_key_type! { pub struct ImageViewKey; }
+pub type ImageViewHandle = Handle<ImageViewKey, ImageView>;

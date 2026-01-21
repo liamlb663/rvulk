@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 use crate::{
-    context::Context, types::*, vulkan::device::Device
+    context::Context, types::*, util::logging::gfx_trace, vulkan::device::Device
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -14,6 +14,7 @@ pub enum ImageViewError {
 }
 
 pub struct ImageViewCreateInfo {
+    pub name_override: Option<String>,
     pub image_type_override: Option<ImageType>,
     pub base_mip: u32,
     pub mip_count: Option<u32>,     // None = “all remaining”
@@ -28,8 +29,8 @@ pub struct ImageView {
 }
 
 impl ImageView {
-    pub fn new(image_handle: ImageHandle, context: &Context, cfg: &ImageViewCreateInfo) -> Result<Self, ImageViewError> {
-        let image_view = context.resources.images.with(&image_handle, |image| -> Result<vk::ImageView, ImageViewError> {
+    pub fn new(image_handle: ImageHandle, context: &Context, cfg: &ImageViewCreateInfo) -> Result<ImageViewHandle, ImageViewError> {
+        let (image_view, image_name) = context.resources.images.with(&image_handle, |image| -> Result<(vk::ImageView, Option<String>), ImageViewError> {
             let desc = &image.image_description;
 
             let view_type = match cfg.image_type_override {
@@ -64,19 +65,30 @@ impl ImageView {
                 context.device.vk.create_image_view(&info, None)
             }.map_err(ImageViewError::CreationError);
 
-            image_view
+            Ok((image_view?, image.image_description.name.clone()))
         }).map_err(ImageViewError::InvalidHandle)??;
 
-        Ok(Self {
+        let image_view = Self {
             vk: image_view,
             device: Arc::clone(&context.device),
             _image_handle: image_handle,
-        })
+        };
+
+        if let Some(name) = &cfg.name_override {
+            context.debug_utils.name_image_view(&image_view, name.as_str());
+        } else if let Some(name) = image_name {
+            let view_name = format!("{}'s Image View", name);
+            context.debug_utils.name_image_view(&image_view, view_name.as_str());
+        }
+
+        Ok(context.resources.image_views.insert(image_view))
     }
 }
 
 impl Drop for ImageView {
     fn drop(&mut self) {
+        gfx_trace!("Dropped Image View");
+
         unsafe { self.device.vk.destroy_image_view(self.vk, None) }
     }
 }
