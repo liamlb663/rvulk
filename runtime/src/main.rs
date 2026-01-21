@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use graphics::types::*;
 use graphics::vulkan::features::Features;
 use tracing_subscriber::{fmt, EnvFilter};
 
@@ -33,7 +34,34 @@ fn headless_init(
 }
 
 fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Context>) -> anyhow::Result<()> {
-    graphics::resource_store::ResourceStore::new(Arc::clone(&ctx));
+    let store = graphics::resource_store::ResourceStore::new(Arc::clone(&ctx));
+
+    let cfg = ImageDescription {
+        name: Some("test image".into()),
+        image_type: ImageType::D2,
+        extent: [2,2,1],
+        mip_levels: 1,
+        array_layers: 1,
+        samples: SampleCount::X1,
+        format: ImageFormat::R8G8B8A8Srgb,
+        tiling: ImageTiling::Linear,
+        initial_state: ImageState::Undefined,
+        image_usage: ImageUsage::COPY_SRC,
+        memory_usage: MemoryUsage::CpuOnly,
+        memory_flags: MemoryFlags::NONE,
+    };
+
+    let image = graphics::vulkan::image::Image::new(Arc::clone(&ctx), &cfg)?;
+
+    let image_handle = store.images.insert(image);
+
+    store.images.with_mut(&image_handle, |img| {
+        img.map().unwrap();
+    })?;
+
+    store.images.with_mut(&image_handle, |img| {
+        img.unmap().unwrap();
+    })?;
 
     Ok(())
 }

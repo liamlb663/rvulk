@@ -9,15 +9,15 @@ use crate::vulkan::image::Image;
 new_key_type! { pub struct ImageKey; }
 
 pub struct ResourceStore {
-    images: Arena<ImageKey, Image>,
-    context: Arc<Context>,
+    pub images: Arena<ImageKey, Image>,
+    _context: Arc<Context>,
 }
 
 impl ResourceStore {
     pub fn new(context: Arc<Context>) -> Self {
         Self {
             images: Arena::new(),
-            context: context,
+            _context: context,
         }
     }
 
