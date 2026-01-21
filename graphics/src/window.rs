@@ -74,7 +74,7 @@ impl Window {
     pub(crate) fn get_required_extensions(&self) -> Result<Vec<CString>, WindowQueryError> {
         let exts = self.required_extensions_cstrs()?;
 
-        let v = unsafe { 
+        let v = unsafe {
             exts
                 .iter()
                 .map(|&p| CStr::from_ptr(p).to_owned())

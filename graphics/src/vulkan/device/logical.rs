@@ -14,7 +14,7 @@ fn add_queue_family(queue_create_infos: &mut Vec<vk::DeviceQueueCreateInfo>, pri
     };
 
     if queue_create_infos.iter()
-            .any(|ci| ci.queue_family_index == queue_family.index) { 
+            .any(|ci| ci.queue_family_index == queue_family.index) {
         return;
     }
 

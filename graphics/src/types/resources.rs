@@ -2,10 +2,19 @@ use std::{marker::PhantomData, sync::{Mutex, RwLock}};
 
 use slotmap::{Key, SlotMap};
 
-#[derive(Clone, Eq, PartialEq, Hash, Debug)]
+#[derive(Eq, PartialEq, Hash, Debug)]
 pub struct Handle<K: Key, V> {
     key: K,
     _marker: PhantomData<fn() -> V>,
+}
+
+impl<K: Key + Clone, V> Clone for Handle<K, V> {
+    fn clone(&self) -> Self {
+        Self {
+            key: self.key.clone(),
+            _marker: PhantomData,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -14,24 +23,24 @@ struct Entry<V> {
 }
 
 #[derive(Debug)]
-struct DestroyItem<V> {
+struct DestroyItem<K> {
     timeline_value: u64,
-    value: V,
+    key: K,
 }
 
 #[derive(Debug)]
-struct DestroyQueue<V> {
-    items: Vec<DestroyItem<V>>,
+struct DestroyQueue<K> {
+    items: Vec<DestroyItem<K>>,
 }
 
-impl<V> DestroyQueue<V> {
+impl<K> DestroyQueue<K> {
     fn new() -> Self {
         Self { items: Vec::new() }
     }
 
-    fn push(&mut self, timeline_value: u64, value: V) {
+    fn push(&mut self, timeline_value: u64, key: K) {
         let idx = self.items.partition_point(|it| it.timeline_value <= timeline_value);
-        self.items.insert(idx, DestroyItem { timeline_value, value });
+        self.items.insert(idx, DestroyItem { timeline_value, key });
     }
 }
 
@@ -48,7 +57,7 @@ pub enum ArenaError {
 */
 pub struct Arena<K: Key, V: Send + Sync + 'static> {
     map: RwLock<SlotMap<K, Entry<V>>>,
-    pending_free: Mutex<DestroyQueue<V>>,
+    pending_free: Mutex<DestroyQueue<K>>,
 }
 
 impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
@@ -93,30 +102,31 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
 
     /// Logical destroy now - physical destroy later
     pub fn destroy(&self, h: Handle<K, V>, free_after: u64) -> Result<(), ArenaError> {
-        // Remove under map write lock
-        let entry = {
-            let mut map = self.map.write().expect("RwLock write() to not panic!");
-            map.remove(h.key).ok_or(ArenaError::InvalidHandle)?
-        };
-
-        // Push into destroy queue under mutex
         self.pending_free.lock().expect("Mutex to lock!")
-            .push(free_after, entry.value);
+            .push(free_after, h.key);
         Ok(())
     }
 
     /// Gather pending resources for destruction
     pub fn collect_ready(&self, free_before: u64) -> Vec<V> {
-        let mut pending_free = self.pending_free.lock().expect("Mutex");
+        // take ready keys
+        let keys: Vec<K> = {
+            let mut q = self.pending_free.lock().expect("Mutex to lock!");
+            let split = q.items.partition_point(|it| it.timeline_value <= free_before);
+            q.items.drain(..split).map(|it| it.key).collect()
+        };
 
-        let split = pending_free
-            .items
-            .partition_point(|it| it.timeline_value <= free_before);
+        // remove from map and extract values
+        let mut map = self.map.write().expect("RwLock write() to not panic");
+        let mut out = Vec::with_capacity(keys.len());
 
-        pending_free.items
-            .drain(..split)
-            .map(|it| it.value)
-            .collect()
+        for k in keys {
+            if let Some(entry) = map.remove(k) {
+                out.push(entry.value);
+            }
+        }
+
+        out
     }
 }
 

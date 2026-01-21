@@ -148,7 +148,6 @@ impl Image {
         let lock = self.memory.lock().expect("Mutex to lock!");
         ImageMemorySourceGuard::from_lock(lock)
     }
-
 }
 
 impl Drop for Image {

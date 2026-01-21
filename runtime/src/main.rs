@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use graphics::types::*;
-use graphics::vulkan::features::Features;
 use tracing_subscriber::{fmt, EnvFilter};
 
 fn init_tracing() {
@@ -34,7 +33,7 @@ fn headless_init(
 }
 
 fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Context>) -> anyhow::Result<()> {
-    let store = graphics::resource_store::ResourceStore::new(Arc::clone(&ctx));
+    let store = graphics::resource_store::ResourceStore::new();
 
     let cfg = ImageDescription {
         name: Some("test image".into()),
@@ -52,7 +51,6 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
     };
 
     let image = graphics::vulkan::image::Image::new(Arc::clone(&ctx), &cfg)?;
-
     let image_handle = store.images.insert(image);
 
     store.images.with_mut(&image_handle, |img| {
@@ -61,12 +59,26 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
         mem_lock
             .as_owned_mut().unwrap()
             .map().unwrap();
+
+        mem_lock.as_owned_mut().unwrap().with_mapped_bytes(|_f| {
+            255
+        }).unwrap();
     })?;
 
-    store.images.destroy(image_handle, 1)?;
-    for img in store.images.collect_ready(1) {
-        drop(img);
-    }
+    store.images.destroy(image_handle.clone(), 1)?;
+
+    assert!(store.images.contains(&image_handle) == true);
+
+    store.free_ready(0);
+    assert!(store.images.contains(&image_handle) == true);
+
+    store.free_ready(1);
+    assert!(store.images.contains(&image_handle) == false);
+
+    let image = graphics::vulkan::image::Image::new(Arc::clone(&ctx), &cfg)?;
+    let image_handle2 = store.images.insert(image);
+    assert!(store.images.contains(&image_handle) == false);
+    assert!(store.images.contains(&image_handle2) == true);
 
     Ok(())
 }
@@ -80,7 +92,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let context_cfg = graphics::context::ContextCreateInfo {
-        features: Features::empty()
+        features: graphics::vulkan::features::Features::empty()
     };
 
     {
