@@ -5,7 +5,7 @@ use tracing_subscriber::{fmt, EnvFilter};
 
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| "warn,gfx=debug,vulkan=trace".into());
+        .unwrap_or_else(|_| "warn,gfx=trace,vulkan=trace".into());
 
     fmt()
         .with_env_filter(filter)
@@ -33,27 +33,23 @@ fn headless_init(
 }
 
 fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Context>) -> anyhow::Result<()> {
-    let store = graphics::resource_store::ResourceStore::new();
-
-    let cfg = ImageDescription {
+    let mut cfg = ImageDescription {
         name: Some("test image".into()),
-        image_type: ImageType::D2,
+        image_type: ImageType::new(ImageDimension::D2, 1),
         extent: [2,2,1],
         mip_levels: 1,
-        array_layers: 1,
         samples: SampleCount::X1,
         format: ImageFormat::R8G8B8A8Srgb,
         tiling: ImageTiling::Linear,
         initial_state: ImageState::Undefined,
-        image_usage: ImageUsage::COPY_SRC,
+        image_usage: ImageUsage::COPY_SRC | ImageUsage::SAMPLED,
         memory_usage: MemoryUsage::CpuOnly,
         memory_flags: MemoryFlags::NONE,
     };
 
-    let image = graphics::vulkan::image::Image::new(Arc::clone(&ctx), &cfg)?;
-    let image_handle = store.images.insert(image);
+    let image1 = graphics::vulkan::image::Image::new(&ctx, &cfg)?;
 
-    store.images.with_mut(&image_handle, |img| {
+    ctx.resources.images.with_mut(&image1, |img| {
         let mut mem_lock = img.memory_guard();
 
         mem_lock
@@ -65,20 +61,35 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
         }).unwrap();
     })?;
 
-    store.images.destroy(image_handle.clone(), 1)?;
+    ctx.resources.images.destroy(image1.clone(), 1)?;
+    assert!(ctx.resources.images.contains(&image1) == true);
 
-    assert!(store.images.contains(&image_handle) == true);
+    ctx.resources.free_ready(0);
+    assert!(ctx.resources.images.contains(&image1) == true);
 
-    store.free_ready(0);
-    assert!(store.images.contains(&image_handle) == true);
+    ctx.resources.free_ready(1);
+    assert!(ctx.resources.images.contains(&image1) == false);
 
-    store.free_ready(1);
-    assert!(store.images.contains(&image_handle) == false);
+    cfg.name = Some("Test Too".into()); // Will leak and drop a warning
+    let image2 = graphics::vulkan::image::Image::new(&ctx, &cfg)?;
+    assert!(ctx.resources.images.contains(&image1) == false);
+    assert!(ctx.resources.images.contains(&image2) == true);
 
-    let image = graphics::vulkan::image::Image::new(Arc::clone(&ctx), &cfg)?;
-    let image_handle2 = store.images.insert(image);
-    assert!(store.images.contains(&image_handle) == false);
-    assert!(store.images.contains(&image_handle2) == true);
+    let view_cfg = graphics::vulkan::image_view::ImageViewCreateInfo {
+        name_override: None,
+        image_type_override: None,
+        base_mip: 0,
+        mip_count: None,
+        base_layer: 0,
+        layer_count: None,
+    };
+
+    let image2_view = graphics::vulkan::image_view::ImageView::new(image2.clone(), &ctx, &view_cfg)?;
+    ctx.resources.images.destroy(image2, 0)?;
+    ctx.resources.free_ready(1);
+
+    ctx.resources.image_views.destroy(image2_view, 0)?;
+    ctx.resources.free_ready(1);
 
     Ok(())
 }

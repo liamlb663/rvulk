@@ -6,14 +6,17 @@ use vk_mem::Alloc;
 
 use crate::context::Context;
 use crate::types::*;
+use crate::util::logging::gfx_trace;
 
 mod storage;
 use storage::*;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImageDescriptionError {
-    #[error("Image Extent must be non-zero")]
-    ExtentContainsZero,
+    #[error("Image Extent invalid")]
+    InvalidExtent([u32; 3]),
+    #[error("Cubemap Extent not square")]
+    CubeNotSquare([u32; 3]),
     #[error("Mip Levels must be non-zero: {0}")]
     ZeroMipLevels(u32),
     #[error("Array Layers must be non-zero: {0}")]
@@ -58,11 +61,44 @@ pub struct Image {
     memory: Arc<Mutex<ImageMemorySource>>,
 }
 
+impl ImageType {
+    pub fn validate(&self, extent: [u32; 3]) -> Result<(), ImageDescriptionError> {
+        if self.size <= 0 { return Err(ImageDescriptionError::InvalidArrayLayers(self.size)) }
+
+        match self.dimension {
+            ImageDimension::D1 => {
+                if extent[1] != 1 || extent[2] != 1 {
+                    return Err(ImageDescriptionError::InvalidExtent(extent));
+
+                }
+            }
+            ImageDimension::D2 => {
+                if extent[2] != 1 {
+                    return Err(ImageDescriptionError::InvalidExtent(extent));
+                }
+            }
+            ImageDimension::D3 => {
+                if self.size != 1 {
+                    return Err(ImageDescriptionError::InvalidArrayLayers(self.size));
+                }
+            }
+            ImageDimension::Cube => {
+                if extent[0] != extent[1] {
+                    return Err(ImageDescriptionError::CubeNotSquare(extent));
+
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
 impl Image {
-    pub fn new(context: Arc<Context>, cfg: &ImageDescription) -> Result<Self, ImageCreateError> {
+    pub fn new(context: &Context, cfg: &ImageDescription) -> Result<ImageHandle, ImageCreateError> {
         if cfg.extent.contains(&0) {
             return Err(
-                ImageCreateError::ImageDescriptionError(ImageDescriptionError::ExtentContainsZero)
+                ImageCreateError::ImageDescriptionError(ImageDescriptionError::InvalidExtent(cfg.extent))
             )
         }
         if cfg.mip_levels == 0 {
@@ -70,17 +106,8 @@ impl Image {
                 ImageCreateError::ImageDescriptionError(ImageDescriptionError::ZeroMipLevels(cfg.mip_levels))
             );
         }
-        if cfg.array_layers == 0 {
-            return Err(
-                ImageCreateError::ImageDescriptionError(ImageDescriptionError::ZeroArrayLayers(cfg.array_layers))
-            );
-        }
 
-        if cfg.array_layers < cfg.image_type.min_array_layers() {
-            return Err(
-                ImageCreateError::ImageDescriptionError(ImageDescriptionError::InvalidArrayLayers(cfg.array_layers))
-            );
-        }
+        cfg.image_type.validate(cfg.extent).map_err(ImageCreateError::ImageDescriptionError)?;
 
         let vk_extent = vk::Extent3D {
             width: cfg.extent[0],
@@ -93,7 +120,7 @@ impl Image {
             .format(cfg.format.into())
             .extent(vk_extent)
             .mip_levels(cfg.mip_levels)
-            .array_layers(cfg.array_layers)
+            .array_layers(cfg.image_type.num_layers())
             .samples(cfg.samples.into())
             .tiling(cfg.tiling.into())
             .usage(cfg.image_usage.into())
@@ -133,15 +160,21 @@ impl Image {
             OwnedImageSource {
                 allocation,
                 memory_description,
-                context,
+                allocator: Arc::clone(&context.allocator),
             }
         )));
 
-        Ok(Self {
+        let image = Self {
             vk: image,
             image_description: cfg.to_owned(),
             memory,
-        })
+        };
+
+        if let Some(name) = &cfg.name {
+            context.debug_utils.name_image(&image, name.as_str());
+        }
+
+        Ok(context.resources.images.insert(image))
     }
 
     pub fn memory_guard(&self) -> ImageMemorySourceGuard<'_> {
@@ -152,6 +185,8 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
+        gfx_trace!("Dropped Image");
+
         let mut memory_guard = self.memory_guard();
 
         match &mut **memory_guard.inner_mut() {
@@ -161,7 +196,7 @@ impl Drop for Image {
                 }
 
                 unsafe {
-                    owned.context.allocator.vk.destroy_image(self.vk, &mut owned.allocation);
+                    owned.allocator.vk.destroy_image(self.vk, &mut owned.allocation);
                 }
             },
             ImageMemorySource::Swapchain(_swapchain) => {},

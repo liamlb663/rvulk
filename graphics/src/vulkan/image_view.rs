@@ -1,0 +1,95 @@
+use std::sync::Arc;
+
+use ash::vk;
+use crate::{
+    context::Context, types::*, util::logging::gfx_trace, vulkan::device::Device
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum ImageViewError {
+    #[error("Invalid Image Handle")]
+    InvalidHandle(ArenaError),
+    #[error("Error with Image View creation: {0}")]
+    CreationError(vk::Result),
+}
+
+pub struct ImageViewCreateInfo {
+    pub name_override: Option<String>,
+    pub image_type_override: Option<ImageType>,
+    pub base_mip: u32,
+    pub mip_count: Option<u32>,     // None = “all remaining”
+    pub base_layer: u32,
+    pub layer_count: Option<u32>,   // None = “all remaining”
+}
+
+pub struct ImageView {
+    pub vk: vk::ImageView,
+    device: Arc<Device>,
+    _image_handle: ImageHandle,
+}
+
+impl ImageView {
+    pub fn new(image_handle: ImageHandle, context: &Context, cfg: &ImageViewCreateInfo) -> Result<ImageViewHandle, ImageViewError> {
+        let (image_view, image_name) = context.resources.images.with(&image_handle, |image| -> Result<(vk::ImageView, Option<String>), ImageViewError> {
+            let desc = &image.image_description;
+
+            let view_type = match cfg.image_type_override {
+                Some(image_type) => image_type,
+                None => desc.image_type,
+            };
+
+            let component_mapping = vk::ComponentMapping::default()
+                .r(vk::ComponentSwizzle::IDENTITY)
+                .g(vk::ComponentSwizzle::IDENTITY)
+                .b(vk::ComponentSwizzle::IDENTITY)
+                .a(vk::ComponentSwizzle::IDENTITY);
+
+            let mip_count = cfg.mip_count.unwrap_or(desc.mip_levels - cfg.base_mip);
+            let layer_count = cfg.layer_count.unwrap_or(desc.image_type.num_layers() - cfg.base_layer);
+
+            let subresource_range = vk::ImageSubresourceRange::default()
+                .base_array_layer(cfg.base_layer)
+                .layer_count(layer_count)
+                .base_mip_level(cfg.base_mip)
+                .level_count(mip_count)
+                .aspect_mask(desc.format.vk_aspect_flags());
+
+            let info = vk::ImageViewCreateInfo::default()
+                .image(image.vk)
+                .view_type(view_type.vk_default_view_type())
+                .format(image.image_description.format.into())
+                .subresource_range(subresource_range)
+                .components(component_mapping);
+
+            let image_view = unsafe {
+                context.device.vk.create_image_view(&info, None)
+            }.map_err(ImageViewError::CreationError);
+
+            Ok((image_view?, image.image_description.name.clone()))
+        }).map_err(ImageViewError::InvalidHandle)??;
+
+        let image_view = Self {
+            vk: image_view,
+            device: Arc::clone(&context.device),
+            _image_handle: image_handle,
+        };
+
+        if let Some(name) = &cfg.name_override {
+            context.debug_utils.name_image_view(&image_view, name.as_str());
+        } else if let Some(name) = image_name {
+            let view_name = format!("{}'s Image View", name);
+            context.debug_utils.name_image_view(&image_view, view_name.as_str());
+        }
+
+        Ok(context.resources.image_views.insert(image_view))
+    }
+}
+
+impl Drop for ImageView {
+    fn drop(&mut self) {
+        gfx_trace!("Dropped Image View");
+
+        unsafe { self.device.vk.destroy_image_view(self.vk, None) }
+    }
+}
+
