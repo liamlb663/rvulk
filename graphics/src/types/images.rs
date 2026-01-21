@@ -293,6 +293,9 @@ pub enum ImageBacking {
     Swapchain(SwapchainImageBacking),
 }
 
+unsafe impl Send for ImageBacking {}
+unsafe impl Sync for ImageBacking {}
+
 #[derive(Debug)]
 pub enum ImageBackingError {
     NotOwned,

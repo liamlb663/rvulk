@@ -1,5 +1,5 @@
 use std::ptr::NonNull;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ash::vk;
 use vk_mem::Alloc;
@@ -50,10 +50,10 @@ pub enum ImageMapError {
 }
 
 pub struct Image {
+    pub image_description: ImageDescription,
     pub(crate) vk: vk::Image,
     context: Arc<Context>,
-    pub image_description: ImageDescription,
-    pub backing: ImageBacking,
+    backing: Arc<Mutex<ImageBacking>>,
 }
 
 impl Image {
@@ -119,15 +119,20 @@ impl Image {
         let mapped_ptr = NonNull::new(alloc_info.mapped_data.cast());
 
         let memory_description = ImageMemoryInfo {
-            size:          alloc_info.size,
-            offset:        alloc_info.offset,
+            size:      alloc_info.size,
+            offset:    alloc_info.offset,
             is_mapped: mapped_ptr.is_some(),
             mapped_ptr,
             is_mappable,
             is_coherent,
         };
 
-        let backing = ImageBacking::Owned(OwnedImageBacking { allocation, memory_description });
+        let backing = Arc::new(Mutex::new(ImageBacking::Owned(
+            OwnedImageBacking {
+                allocation,
+                memory_description,
+            }
+        )));
 
         Ok(Self {
             vk: image,
@@ -137,8 +142,18 @@ impl Image {
         })
     }
 
+    fn backing(&self) -> MutexGuard<'_, ImageBacking> {
+        self.backing.lock().expect("Mutex to lock!")
+    }
+
+    /// FIX: This might technically be passing but is not thread safe
+    /// thread 1: map();
+    /// thread 2: unmap();
+    /// thread 1: with_mapped_raw();
+    /// FAIL!
     pub fn map(&mut self) -> Result<(), ImageMapError> {
-        let backing = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
+        let mut backing_guard = self.backing();
+        let backing = backing_guard.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
 
         if !backing.memory_description.is_mappable {
             return Err(ImageMapError::NotMappable);
@@ -167,7 +182,8 @@ impl Image {
     }
 
     pub fn unmap(&mut self) -> Result<(), ImageMapError> {
-        let backing = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
+        let mut backing_guard = self.backing();
+        let backing = backing_guard.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
 
         if !backing.memory_description.is_mappable {
             return Err(ImageMapError::NotMappable);
@@ -187,18 +203,28 @@ impl Image {
         Ok(())
     }
 
+    /* TODO:
+    *   This is an unsafe bad bad function that is not needed
+    *   This branch isn't the place to make the change but this should be deleted or changed when
+    *   it becomes time to alter data inside images (via CPU)
+    */
+
+    /*
     /// Go right ahead dummy
     pub fn mapped_ptr(&mut self) -> Result<Option<NonNull<u8>>, ImageMapError> {
-        let backing = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
+        let mut backing_guard = self.backing();
+        let backing = backing_guard.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
         Ok(backing.memory_description.mapped_ptr)
     }
+    */
 
     pub fn flush_mapped_range(
         &mut self,
         size: u64,
         offset: u64,
     ) -> Result<(), ImageMapError> {
-        let backing = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
+        let mut backing_guard = self.backing();
+        let backing = backing_guard.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
 
         if !backing.memory_description.is_mappable {
             return Err(ImageMapError::NotMappable);
@@ -229,7 +255,8 @@ impl Image {
         size: u64,
         offset: u64,
     ) -> Result<(), ImageMapError> {
-        let backing = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
+        let mut backing_guard = self.backing();
+        let backing = backing_guard.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
 
         if !backing.memory_description.is_mappable {
             return Err(ImageMapError::NotMappable);
@@ -259,7 +286,8 @@ impl Image {
         f: impl FnOnce(NonNull<u8>, usize) -> R,
     ) -> Result<R, ImageMapError> {
         let (need_map, is_mappable) = {
-            let owned = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
+            let mut backing_guard = self.backing();
+            let owned = backing_guard.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
             ( !owned.memory_description.is_mapped, owned.memory_description.is_mappable )
         };
 
@@ -272,7 +300,8 @@ impl Image {
         }
 
         let (ptr, len) = {
-            let owned = self.backing.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
+            let mut backing_guard = self.backing();
+            let owned = backing_guard.as_owned_mut().map_err(|_| ImageMapError::NotOwned)?;
             let ptr = owned.memory_description.mapped_ptr.expect(
                 "mapped_ptr must be Some when is_mapped == true"
             );
@@ -335,7 +364,7 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
-        match &mut self.backing {
+        match &mut *self.backing() {
             ImageBacking::Owned(backing) => {
                 unsafe {
                     self.context.allocator.vk.destroy_image(self.vk, &mut backing.allocation);
