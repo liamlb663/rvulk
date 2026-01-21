@@ -56,12 +56,17 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
     let image_handle = store.images.insert(image);
 
     store.images.with_mut(&image_handle, |img| {
-        img.map().unwrap();
+        let mut mem_lock = img.memory_guard();
+
+        mem_lock
+            .as_owned_mut().unwrap()
+            .map().unwrap();
     })?;
 
-    store.images.with_mut(&image_handle, |img| {
-        img.unmap().unwrap();
-    })?;
+    store.images.destroy(image_handle, 1)?;
+    for img in store.images.collect_ready(1) {
+        drop(img);
+    }
 
     Ok(())
 }
@@ -85,7 +90,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     {
-        println!("\n\nHeadless Mode");
+        println!("\nHeadless Mode");
         let (window, ctx) = headless_init(&context_cfg);
         run(window, ctx)?;
     }
