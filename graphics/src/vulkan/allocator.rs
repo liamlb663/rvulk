@@ -7,9 +7,6 @@ use vk_mem::{Allocator as VmaAllocator, AllocatorCreateInfo};
 use crate::vulkan::device::Device;
 use crate::vulkan::instance::Instance;
 
-pub struct AllocatorCreateInfoEx {
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum AllocatorCreateError {
     #[error("Failed to create VMA allocator: {0}")]
@@ -27,7 +24,7 @@ impl Allocator {
         let create_info = AllocatorCreateInfo::new(
             &instance.vk,
             &device.vk,
-            device.physical
+            device.physical,
         );
 
         // TODO: Flags should be added with `Features` Update

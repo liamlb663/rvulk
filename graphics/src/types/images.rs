@@ -1,3 +1,5 @@
+use std::ptr::NonNull;
+
 use ash::vk;
 use bitflags::bitflags;
 use super::*;
@@ -266,7 +268,6 @@ pub struct ImageDescription {
     pub memory_flags: MemoryFlags,
 }
 
-
 #[derive(Clone, Copy, Debug)]
 pub struct ImageMemoryInfo {
     pub size: u64,
@@ -274,51 +275,6 @@ pub struct ImageMemoryInfo {
     pub is_mapped: bool,
     pub is_mappable: bool,
     pub is_coherent: bool,
-    pub(crate) mapped_ptr: Option<*mut u8>,
-}
-
-pub struct OwnedImageBacking {
-    pub(crate) allocation: vk_mem::Allocation,
-    pub(crate) memory_description: ImageMemoryInfo,
-}
-
-pub struct SwapchainImageBacking {
-    pub image_index: u32,
-}
-
-pub enum ImageBacking {
-    Owned(OwnedImageBacking),
-    Swapchain(SwapchainImageBacking),
-
-}
-
-#[derive(Debug)]
-
-pub enum ImageBackingError {
-    NotOwned,
-    NotSwapchain,
-}
-
-impl ImageBacking {
-    pub fn as_owned(&self) -> Result<&OwnedImageBacking, ImageBackingError> {
-        match self {
-            ImageBacking::Owned(owned) => Ok(owned),
-            _ => Err(ImageBackingError::NotOwned),
-        }
-    }
-
-    pub fn as_owned_mut(&mut self) -> Result<&mut OwnedImageBacking, ImageBackingError> {
-        match self {
-            ImageBacking::Owned(owned) => Ok(owned),
-            _ => Err(ImageBackingError::NotOwned),
-        }
-    }
-
-    pub fn as_swapchain(&self) -> Result<&SwapchainImageBacking, ImageBackingError> {
-        match self {
-            ImageBacking::Swapchain(sc) => Ok(sc),
-            _ => Err(ImageBackingError::NotSwapchain),
-        }
-    }
+    pub(crate) mapped_ptr: Option<NonNull<u8>>,
 }
 

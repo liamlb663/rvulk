@@ -10,7 +10,7 @@ use crate::vulkan::surface::Surface;
 use super::{QueueCapabilities, QueueFamilyInfo, DeviceCandidate};
 
 pub fn get_physical_devices(instance: &Instance) -> Result<Vec<vk::PhysicalDevice>, DeviceCreateError> {
-    let physical_devices = unsafe { 
+    let physical_devices = unsafe {
         instance.vk
             .enumerate_physical_devices()
             .map_err(DeviceCreateError::EnumeratePhysical)?
@@ -258,7 +258,7 @@ pub fn select_physical_device(
     instance: &Instance,
     surface: Option<&Surface>,
 ) -> Result<DeviceCandidate, DeviceCreateError> {
-    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface)?;    
+    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface)?;
 
     candidates.sort_by_key(|d| Reverse(rank_device(d)));
 
