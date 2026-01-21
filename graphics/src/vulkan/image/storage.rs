@@ -1,15 +1,15 @@
 use std::ptr::NonNull;
 use std::sync::{Arc, MutexGuard};
 
-use crate::context::Context;
 use crate::types::*;
+use crate::vulkan::allocator::Allocator;
 
 use super::ImageMapError;
 
 pub struct OwnedImageSource {
     pub(crate) allocation: vk_mem::Allocation,
     pub(crate) memory_description: ImageMemoryInfo,
-    pub(crate) context: Arc<Context>,
+    pub(crate) allocator: Arc<Allocator>,
 }
 
 impl OwnedImageSource {
@@ -24,8 +24,7 @@ impl OwnedImageSource {
 
         let ptr = {
             let raw_ptr = unsafe {
-                self.context
-                    .allocator
+                self.allocator
                     .vk
                     .map_memory(&mut self.allocation)
                     .map_err(ImageMapError::AllocationError)?
@@ -50,7 +49,7 @@ impl OwnedImageSource {
         }
 
         unsafe {
-            self.context.allocator.vk.unmap_memory(&mut self.allocation);
+            self.allocator.vk.unmap_memory(&mut self.allocation);
         }
 
         self.memory_description.mapped_ptr = None;
@@ -79,8 +78,7 @@ impl OwnedImageSource {
             return Err(ImageMapError::InvalidDataSize(size, offset));
         }
 
-        self.context
-            .allocator
+        self.allocator
             .vk
             .flush_allocation(&self.allocation, offset, size)
             .map_err(ImageMapError::AllocationError)?;
@@ -107,8 +105,7 @@ impl OwnedImageSource {
             return Err(ImageMapError::InvalidDataSize(size, offset));
         }
 
-        self.context
-            .allocator
+        self.allocator
             .vk
             .invalidate_allocation(&self.allocation, offset, size)
             .map_err(ImageMapError::AllocationError)?;

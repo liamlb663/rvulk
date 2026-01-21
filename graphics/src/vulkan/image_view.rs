@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use ash::vk;
 use crate::{
-    context::Context,
-    vulkan::image::Image,
-    types::*
+    context::Context, types::*, vulkan::device::Device
 };
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImageViewError {
+    #[error("Invalid Image Handle")]
+    InvalidHandle(ArenaError),
     #[error("Error with Image View creation: {0}")]
     CreationError(vk::Result),
 }
@@ -23,57 +23,61 @@ pub struct ImageViewCreateInfo {
 
 pub struct ImageView {
     pub vk: vk::ImageView,
-    image: Arc<Image>,
-    context: Arc<Context>,
+    device: Arc<Device>,
+    _image_handle: ImageHandle,
 }
 
 impl ImageView {
-    pub fn new(image: Arc<Image>, context: Arc<Context>, cfg: &ImageViewCreateInfo) -> Result<Self, ImageViewError> {
-        let desc = &image.image_description;
+    pub fn new(image_handle: ImageHandle, context: &Context, cfg: &ImageViewCreateInfo) -> Result<Self, ImageViewError> {
+        let image_view = context.resources.images.with(&image_handle, |image| -> Result<vk::ImageView, ImageViewError> {
+            let desc = &image.image_description;
 
-        let view_type = match cfg.image_type_override {
-            Some(image_type) => image_type ,
-            None => desc.image_type,
-        };
+            let view_type = match cfg.image_type_override {
+                Some(image_type) => image_type,
+                None => desc.image_type,
+            };
 
-        let component_mapping = vk::ComponentMapping::default()
-            .r(vk::ComponentSwizzle::IDENTITY)
-            .g(vk::ComponentSwizzle::IDENTITY)
-            .b(vk::ComponentSwizzle::IDENTITY)
-            .a(vk::ComponentSwizzle::IDENTITY);
+            let component_mapping = vk::ComponentMapping::default()
+                .r(vk::ComponentSwizzle::IDENTITY)
+                .g(vk::ComponentSwizzle::IDENTITY)
+                .b(vk::ComponentSwizzle::IDENTITY)
+                .a(vk::ComponentSwizzle::IDENTITY);
 
-        let mip_count = cfg.mip_count.unwrap_or(desc.mip_levels - cfg.base_mip);
-        let layer_count = cfg.layer_count.unwrap_or(desc.image_type.num_layers() - cfg.base_layer);
+            let mip_count = cfg.mip_count.unwrap_or(desc.mip_levels - cfg.base_mip);
+            let layer_count = cfg.layer_count.unwrap_or(desc.image_type.num_layers() - cfg.base_layer);
 
-        let subresource_range = vk::ImageSubresourceRange::default()
-            .base_array_layer(cfg.base_layer)
-            .layer_count(layer_count)
-            .base_mip_level(cfg.base_mip)
-            .level_count(mip_count)
-            .aspect_mask(desc.format.vk_aspect_flags());
+            let subresource_range = vk::ImageSubresourceRange::default()
+                .base_array_layer(cfg.base_layer)
+                .layer_count(layer_count)
+                .base_mip_level(cfg.base_mip)
+                .level_count(mip_count)
+                .aspect_mask(desc.format.vk_aspect_flags());
 
-        let info = vk::ImageViewCreateInfo::default()
-            .image(image.vk)
-            .view_type(view_type.vk_default_view_type())
-            .format(image.image_description.format.into())
-            .subresource_range(subresource_range)
-            .components(component_mapping);
+            let info = vk::ImageViewCreateInfo::default()
+                .image(image.vk)
+                .view_type(view_type.vk_default_view_type())
+                .format(image.image_description.format.into())
+                .subresource_range(subresource_range)
+                .components(component_mapping);
 
-        let image_view = unsafe {
-            context.device.vk.create_image_view(&info, None)
-        }.map_err(ImageViewError::CreationError)?;
+            let image_view = unsafe {
+                context.device.vk.create_image_view(&info, None)
+            }.map_err(ImageViewError::CreationError);
+
+            image_view
+        }).map_err(ImageViewError::InvalidHandle)??;
 
         Ok(Self {
             vk: image_view,
-            image,
-            context,
+            device: Arc::clone(&context.device),
+            _image_handle: image_handle,
         })
     }
 }
 
 impl Drop for ImageView {
     fn drop(&mut self) {
-        unsafe { self.context.device.vk.destroy_image_view(self.vk, None) }
+        unsafe { self.device.vk.destroy_image_view(self.vk, None) }
     }
 }
 

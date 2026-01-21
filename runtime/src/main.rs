@@ -33,14 +33,11 @@ fn headless_init(
 }
 
 fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Context>) -> anyhow::Result<()> {
-    let store = graphics::resource_store::ResourceStore::new();
-
-    let cfg = ImageDescription {
+    let mut cfg = ImageDescription {
         name: Some("test image".into()),
-        image_type: ImageType::D2,
+        image_type: ImageType::new(ImageDimension::D2, 1),
         extent: [2,2,1],
         mip_levels: 1,
-        array_layers: 1,
         samples: SampleCount::X1,
         format: ImageFormat::R8G8B8A8Srgb,
         tiling: ImageTiling::Linear,
@@ -50,10 +47,9 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
         memory_flags: MemoryFlags::NONE,
     };
 
-    let image = graphics::vulkan::image::Image::new(Arc::clone(&ctx), &cfg)?;
-    let image_handle = store.images.insert(image);
+    let image1 = graphics::vulkan::image::Image::new(&ctx, &cfg)?;
 
-    store.images.with_mut(&image_handle, |img| {
+    ctx.resources.images.with_mut(&image1, |img| {
         let mut mem_lock = img.memory_guard();
 
         mem_lock
@@ -65,20 +61,21 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
         }).unwrap();
     })?;
 
-    store.images.destroy(image_handle.clone(), 1)?;
+    ctx.resources.images.destroy(image1.clone(), 1)?;
+    assert!(ctx.resources.images.contains(&image1) == true);
 
-    assert!(store.images.contains(&image_handle) == true);
+    ctx.resources.free_ready(0);
+    assert!(ctx.resources.images.contains(&image1) == true);
 
-    store.free_ready(0);
-    assert!(store.images.contains(&image_handle) == true);
+    ctx.resources.free_ready(1);
+    assert!(ctx.resources.images.contains(&image1) == false);
 
-    store.free_ready(1);
-    assert!(store.images.contains(&image_handle) == false);
-
-    let image = graphics::vulkan::image::Image::new(Arc::clone(&ctx), &cfg)?;
-    let image_handle2 = store.images.insert(image);
-    assert!(store.images.contains(&image_handle) == false);
-    assert!(store.images.contains(&image_handle2) == true);
+    cfg.name = Some("Test Too".into());
+    let image2 = graphics::vulkan::image::Image::new(&ctx, &cfg)?;
+    assert!(ctx.resources.images.contains(&image1) == false);
+    assert!(ctx.resources.images.contains(&image2) == true);
+    //ctx.resources.images.destroy(image2.clone(), 1)?;
+    //ctx.resources.free_ready(1);
 
     Ok(())
 }

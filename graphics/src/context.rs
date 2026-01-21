@@ -1,8 +1,10 @@
 use std::ffi::CString;
+use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
 use ash::vk;
 
+use crate::resource_store::ResourceStore;
 use crate::vulkan::features::*;
 use crate::vulkan::instance::*;
 use crate::vulkan::device::*;
@@ -37,6 +39,7 @@ pub struct Context {
     pub surface: Option<Arc<Surface>>,
     pub device: Arc<Device>,
     pub allocator: Arc<Allocator>,
+    pub resources: ManuallyDrop<ResourceStore>,
 }
 
 impl Context {
@@ -106,7 +109,18 @@ impl Context {
 
         gfx_debug!("Created Allocator!");
 
-        Ok(Self { instance, device, surface, allocator })
+        let resources = ManuallyDrop::new(ResourceStore::new());
+
+        gfx_debug!("Created Resource Store!");
+
+        Ok(Self { instance, device, surface, allocator, resources })
+    }
+}
+
+impl Drop for Context {
+    fn drop(&mut self) {
+        unsafe { ManuallyDrop::drop(&mut self.resources); }
+        gfx_debug!("Dropped Context!");
     }
 }
 

@@ -162,6 +162,13 @@ pub struct ImageType {
 }
 
 impl ImageType {
+    pub fn new(dimension: ImageDimension, size: u32) -> Self {
+        Self {
+            dimension,
+            size,
+        }
+    }
+
     pub(crate) fn vk_image_type(self) -> vk::ImageType {
         match self.dimension {
             ImageDimension::D1 => vk::ImageType::TYPE_1D,

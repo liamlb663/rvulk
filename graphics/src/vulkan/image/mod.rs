@@ -94,7 +94,7 @@ impl ImageType {
 }
 
 impl Image {
-    pub fn new(context: Arc<Context>, cfg: &ImageDescription) -> Result<Self, ImageCreateError> {
+    pub fn new(context: &Context, cfg: &ImageDescription) -> Result<ImageHandle, ImageCreateError> {
         if cfg.extent.contains(&0) {
             return Err(
                 ImageCreateError::ImageDescriptionError(ImageDescriptionError::InvalidExtent(cfg.extent))
@@ -159,15 +159,17 @@ impl Image {
             OwnedImageSource {
                 allocation,
                 memory_description,
-                context,
+                allocator: Arc::clone(&context.allocator),
             }
         )));
 
-        Ok(Self {
+        let image = Self {
             vk: image,
             image_description: cfg.to_owned(),
             memory,
-        })
+        };
+
+        Ok(context.resources.images.insert(image))
     }
 
     pub fn memory_guard(&self) -> ImageMemorySourceGuard<'_> {
@@ -187,7 +189,7 @@ impl Drop for Image {
                 }
 
                 unsafe {
-                    owned.context.allocator.vk.destroy_image(self.vk, &mut owned.allocation);
+                    owned.allocator.vk.destroy_image(self.vk, &mut owned.allocation);
                 }
             },
             ImageMemorySource::Swapchain(_swapchain) => {},

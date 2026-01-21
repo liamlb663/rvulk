@@ -1,11 +1,8 @@
 use crate::types::*;
+use crate::util::logging::gfx_warn;
 use crate::vulkan::image::Image;
 
-use slotmap::new_key_type;
-
 // Key Types
-new_key_type! { pub struct ImageKey; }
-
 pub struct ResourceStore {
     pub images: Arena<ImageKey, Image>,
 }
@@ -20,6 +17,18 @@ impl ResourceStore {
     pub fn free_ready(&self, completed: u64) {
         for img in self.images.collect_ready(completed) {
             drop(img);
+        }
+    }
+}
+
+impl Drop for ResourceStore {
+    fn drop(&mut self) {
+        let images_left = self.images.collect_all();
+        for image in images_left {
+            gfx_warn!("Image: {:?} not properly destroyed!",
+                image.image_description.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(image);
         }
     }
 }

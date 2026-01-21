@@ -2,6 +2,9 @@ use std::{marker::PhantomData, sync::{Mutex, RwLock}};
 
 use slotmap::{Key, SlotMap};
 
+pub mod keys;
+pub use keys::*;
+
 #[derive(Eq, PartialEq, Hash, Debug)]
 pub struct Handle<K: Key, V> {
     key: K,
@@ -122,6 +125,20 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
 
         for k in keys {
             if let Some(entry) = map.remove(k) {
+                out.push(entry.value);
+            }
+        }
+
+        out
+    }
+
+    pub fn collect_all(&self) -> Vec<V> {
+        let mut lock = self.map.write().expect("RwLock write() to not panic!");
+        let keys: Vec<K> = lock.keys().collect();
+
+        let mut out = Vec::with_capacity(keys.len());
+        for k in keys {
+            if let Some(entry) = lock.remove(k) {
                 out.push(entry.value);
             }
         }
