@@ -216,6 +216,7 @@ dependencies = [
  "glfw",
  "raw-window-handle",
  "slotmap",
+ "smallvec",
  "thiserror",
  "tracing",
  "vk-mem",

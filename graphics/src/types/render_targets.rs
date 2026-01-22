@@ -1,39 +1,10 @@
+use std::marker::PhantomData;
+
 use ash::vk;
 use bitflags::bitflags;
+use smallvec::SmallVec;
 
 use crate::types::*;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LoadOp {
-    Load,
-    Clear,
-    DontCare,
-}
-
-impl From<LoadOp> for vk::AttachmentLoadOp {
-    fn from(op: LoadOp) -> Self {
-        match op {
-            LoadOp::Load => vk::AttachmentLoadOp::LOAD,
-            LoadOp::Clear => vk::AttachmentLoadOp::CLEAR,
-            LoadOp::DontCare => vk::AttachmentLoadOp::DONT_CARE,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StoreOp {
-    Store,
-    DontCare,
-}
-
-impl From<StoreOp> for vk::AttachmentStoreOp {
-    fn from(op: StoreOp) -> Self {
-        match op {
-            StoreOp::Store => vk::AttachmentStoreOp::STORE,
-            StoreOp::DontCare => vk::AttachmentStoreOp::DONT_CARE,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClearValue {
@@ -62,6 +33,39 @@ impl From<ClearValue> for vk::ClearValue {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LoadOp {
+    Load,
+    Clear(ClearValue),
+    DontCare,
+}
+
+impl From<LoadOp> for vk::AttachmentLoadOp {
+    fn from(op: LoadOp) -> Self {
+        match op {
+            LoadOp::Load => vk::AttachmentLoadOp::LOAD,
+            LoadOp::Clear(_) => vk::AttachmentLoadOp::CLEAR,
+            LoadOp::DontCare => vk::AttachmentLoadOp::DONT_CARE,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StoreOp {
+    Store,
+    DontCare,
+}
+
+impl From<StoreOp> for vk::AttachmentStoreOp {
+    fn from(op: StoreOp) -> Self {
+        match op {
+            StoreOp::Store => vk::AttachmentStoreOp::STORE,
+            StoreOp::DontCare => vk::AttachmentStoreOp::DONT_CARE,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect2D {
     pub offset: [i32; 2],
     pub extent: [u32; 2],
@@ -91,71 +95,89 @@ bitflags! {
     }
 }
 
-pub struct ResolveDesc {
-    pub mode: ResolveMode,
-    pub view: ImageHandle,
-    pub state: ImageState,
-}
+/// Attachment Descriptors
 
-pub struct ColorAttachmentDesc {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AttachmentDesc<K> {
     pub format: ImageFormat,
-    pub samples: SampleCount,
-
     pub load_op: LoadOp,
     pub store_op: StoreOp,
-
-    pub state: ImageState,
-    pub final_state: Option<ImageState>,
-
-    pub clear_value: Option<ClearValue>,
-    pub resolve: Option<ResolveDesc>,
+    _kind: PhantomData<K>
 }
 
-pub struct DepthStencilAttachmentDesc {
-    pub format: ImageFormat,
-    pub samples: SampleCount,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ColorKind {}
 
-    pub depth_load_op: LoadOp,
-    pub depth_store_op: StoreOp,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DepthKind {}
 
-    pub stencil_load_op: LoadOp,
-    pub stencil_store_op: StoreOp,
+pub type ColorAttachmentDesc = AttachmentDesc<ColorKind>;
+pub type DepthAttachmentDesc = AttachmentDesc<DepthKind>;
 
-    pub state: ImageState,
-    pub final_state: Option<ImageState>,
+impl<K> AttachmentDesc<K> {
+    pub fn new(format: ImageFormat) -> Self {
+        Self { format, load_op: LoadOp::DontCare, store_op: StoreOp::Store, _kind: PhantomData }
+    }
 
-    pub clear_value: Option<ClearValue>,
-    pub resolve: Option<ResolveDesc>,
+    pub fn load_store(mut self, load: LoadOp) -> Self {
+        self.load_op = load;
+        self
+    }
+
+    pub fn store(mut self, store: StoreOp) -> Self {
+        self.store_op = store;
+        self
+    }
 }
 
+impl AttachmentDesc<DepthKind> {
+    pub fn clear(mut self, clear: ClearValue) -> Self {
+        debug_assert!(matches!(clear, ClearValue::DepthStencil { .. }));
+        self.load_op = LoadOp::Clear(clear);
+        self
+    }
+}
+
+impl AttachmentDesc<ColorKind> {
+    pub fn clear(mut self, clear: ClearValue) -> Self {
+        debug_assert!(!matches!(clear, ClearValue::DepthStencil { .. }));
+        self.load_op = LoadOp::Clear(clear);
+        self
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct RenderTargetDesc {
-    pub render_area: Rect2D,
-    pub layer_count: u32,
-
-    pub view_mask: u32,
-
-    pub colors: Vec<ColorAttachmentDesc>,
-    pub depth_stencil: Option<DepthStencilAttachmentDesc>,
+    pub colors: SmallVec<[ColorAttachmentDesc; 4]>,
+    pub depth: Option<DepthAttachmentDesc>,
+    pub samples: SampleCount,
 }
 
-pub struct AttachmentView {
-    pub image: ImageHandle,
-    pub view: ImageViewHandle,
+impl RenderTargetDesc {
+    pub fn new() -> Self {
+        Self {
+            colors: SmallVec::new(),
+            depth: None,
+            samples: SampleCount::X1,
+        }
+    }
+
+    pub fn samples(mut self, samples: SampleCount) -> Self {
+        self.samples = samples;
+        self
+    }
+
+    pub fn color(mut self, desc: ColorAttachmentDesc) -> Self {
+        self.colors.push(desc);
+        self
+    }
+
+    pub fn depth(mut self, desc: DepthAttachmentDesc) -> Self {
+        self.depth = Some(desc);
+        self
+    }
 }
 
-pub struct ColorAttachment {
-    pub main: AttachmentView,
-    pub resolve: Option<AttachmentView>,
-}
+/// Attachments
 
-pub struct DepthStencilAttachment {
-    pub main: AttachmentView,
-    pub resolve: Option<AttachmentView>,
-}
-
-pub struct RenderTarget {
-    pub desc: RenderTargetDesc,
-    pub colors: Vec<ColorAttachment>,
-    pub depth_stencil: Option<DepthStencilAttachment>,
-}
 
