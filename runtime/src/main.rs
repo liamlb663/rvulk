@@ -41,7 +41,7 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
         samples: SampleCount::X1,
         format: ImageFormat::R8G8B8A8Srgb,
         tiling: ImageTiling::Linear,
-        initial_state: ImageState::Undefined,
+        initial_layout: ImageLayout::Undefined,
         image_usage: ImageUsage::COPY_SRC | ImageUsage::SAMPLED,
         memory_usage: MemoryUsage::CpuOnly,
         memory_flags: MemoryFlags::NONE,

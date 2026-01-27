@@ -125,7 +125,7 @@ impl Image {
             .tiling(cfg.tiling.into())
             .usage(cfg.image_usage.into())
             .flags(cfg.image_type.vk_create_flags())
-            .initial_layout(cfg.initial_state.into())
+            .initial_layout(cfg.initial_layout.into())
             .sharing_mode(ash::vk::SharingMode::EXCLUSIVE);
 
         let alloc_create_info = cfg.memory_usage.allocation_info(cfg.memory_flags);
