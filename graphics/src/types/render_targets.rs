@@ -96,6 +96,15 @@ impl RenderArea {
     }
 }
 
+impl From<RenderArea> for vk::Rect2D {
+    fn from(value: RenderArea) -> Self {
+        Self {
+            offset: vk::Offset2D { x: value.offset[0], y: value.offset[1] },
+            extent: vk::Extent2D { width: value.extent[0], height: value.extent[1] },
+        }
+    }
+}
+
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct MsaaResolveMode: u32 {
@@ -104,6 +113,20 @@ bitflags! {
         const AVERAGE       = 1 << 1;
         const MINIMUM       = 1 << 2;
         const MAXIMUM       = 1 << 3;
+    }
+}
+
+impl From<MsaaResolveMode> for vk::ResolveModeFlags {
+    fn from(value: MsaaResolveMode) -> Self {
+        let mut output = Self::empty();
+
+        if value.contains(MsaaResolveMode::NONE)            { output |= Self::NONE }
+        if value.contains(MsaaResolveMode::ZEROTH_SAMPLE)   { output |= Self::SAMPLE_ZERO }
+        if value.contains(MsaaResolveMode::AVERAGE)         { output |= Self::AVERAGE }
+        if value.contains(MsaaResolveMode::MINIMUM)         { output |= Self::MIN }
+        if value.contains(MsaaResolveMode::MAXIMUM)         { output |= Self::MAX }
+
+        output
     }
 }
 
@@ -136,7 +159,7 @@ impl ColorAttachmentConfig {
     }
 
     pub fn discard_store(format: ImageFormat, samples: SampleCount, resolve: Option<MsaaResolveMode>) -> Self {
-        Self::new(format, samples, LoadOp::Preserve, StoreOp::Store, resolve)
+        Self::new(format, samples, LoadOp::Discard, StoreOp::Store, resolve)
     }
 
     pub fn default(format: ImageFormat, load: LoadOp) -> Self {
@@ -370,21 +393,26 @@ impl DepthStencilTargetBinding {
 }
 
 
-pub struct RenderTargets<'a> {
-    pub colors: &'a [ColorTargetBinding],
+pub struct RenderTargets<> {
+    pub render_config: RenderConfig,
+    pub colors: SmallVec<[ColorTargetBinding; 4]>,
     pub depth_stencil: Option<DepthStencilTargetBinding>,
 }
 
-impl<'a> RenderTargets<'a> {
+impl RenderTargets {
     pub fn new(
-        colors: &'a [ColorTargetBinding],
+        render_config: RenderConfig,
+        colors: SmallVec<[ColorTargetBinding; 4]>,
         depth_stencil: Option<DepthStencilTargetBinding>,
     ) -> Self {
-        Self { colors, depth_stencil }
+        Self { render_config, colors, depth_stencil }
     }
 
-    pub fn colors_only(colors: &'a [ColorTargetBinding]) -> Self {
-        Self { colors, depth_stencil: None }
+    pub fn colors_only(
+        render_config: RenderConfig,
+        colors: SmallVec<[ColorTargetBinding; 4]>,
+    ) -> Self {
+        Self { render_config, colors, depth_stencil: None }
     }
 
     pub fn with_depth_stencil(mut self, ds: DepthStencilTargetBinding) -> Self {
