@@ -7,18 +7,18 @@ use crate::resource_store::ResourceStore;
 use crate::vulkan::command_buffer::{CommandBuffer, CommandBufferError};
 use crate::vulkan::device::Device;
 
-pub struct ActiveRenderingPass<'a> {
-    device: Arc<Device>,
-    command_buffer: &'a mut CommandBuffer,
+pub struct ActiveRenderingPass<'cb, 'dev> {
+    device: &'dev Arc<Device>,
+    command_buffer: &'cb mut CommandBuffer<'dev>,
 }
 
-impl<'a> ActiveRenderingPass<'a> {
-    pub(crate) fn new(device: Arc<Device>, command_buffer: &'a mut CommandBuffer) -> Self {
+impl<'cb, 'dev> ActiveRenderingPass<'cb, 'dev> {
+    pub(crate) fn new(device: &'dev Arc<Device>, command_buffer: &'cb mut CommandBuffer<'dev>) -> Self {
         Self { device, command_buffer }
     }
 }
 
-impl<'a> Drop for ActiveRenderingPass<'a> {
+impl<'cb, 'dev> Drop for ActiveRenderingPass<'cb, 'dev> {
     fn drop(&mut self) {
         unsafe { self.device.vk.cmd_end_rendering(self.command_buffer.vk); }
     }

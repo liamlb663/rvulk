@@ -91,6 +91,20 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
     ctx.resources.image_views.destroy(image2_view, 0)?;
     ctx.resources.free_ready(1);
 
+    // Command Pool / Buffer
+    let command_info = graphics::vulkan::command_pool::CommandPoolCreateInfo {
+        queue: ctx.device.queues.graphics.as_ref().unwrap(),
+        transient: true,
+    };
+    let mut command_pool = graphics::vulkan::command_pool::CommandPool::new(Arc::clone(&ctx), command_info)?;
+    command_pool.allocate_primary_buffers(5)?;
+    let mut bufs = command_pool.buffers_mut();
+    let mut buf = bufs.get(0);
+    buf.begin()?;
+    buf.end()?;
+
+
+
     Ok(())
 }
 

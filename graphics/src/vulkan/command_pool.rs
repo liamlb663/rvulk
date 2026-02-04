@@ -4,9 +4,12 @@ use ash::vk;
 
 use super::device::Queue;
 use crate::context::Context;
+use crate::vulkan::device::Device;
+use crate::vulkan::command_buffer::CommandBuffer;
 
 pub struct CommandPoolCreateInfo<'a> {
     pub queue: &'a Queue,
+    pub transient: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -15,17 +18,48 @@ pub enum CommandPoolError {
     CreatePool(vk::Result),
     #[error("Failed to allocate command buffers: {0}")]
     AllocateBuffers(vk::Result),
+    #[error("Failed to reset command pool: {0}")]
+    ResetPool(vk::Result),
+}
+
+pub struct CommandBuffersMut<'a> {
+    device: &'a Arc<Device>,
+    bufs: &'a mut [vk::CommandBuffer],
+}
+
+impl<'a> CommandBuffersMut<'a> {
+    pub fn len(&self) -> usize {
+        self.bufs.len()
+    }
+
+    pub fn get(&'a mut self, index: usize) -> CommandBuffer<'a> {
+        let cb = self.bufs[index];
+        CommandBuffer::new(self.device, cb)
+    }
+
+    pub fn iter_mut(&'a mut self) -> impl Iterator<Item = CommandBuffer<'a>> {
+        self.bufs
+            .iter()
+            .copied()
+            .map(|cb| CommandBuffer::new(self.device, cb))
+    }
+
 }
 
 pub struct CommandPool {
     pub(crate) vk: vk::CommandPool,
     context: Arc<Context>,    // Prevent child from outliving parent
+
+    buffers: Vec<vk::CommandBuffer>,
+    queue_family_index: u32,
 }
 
 impl CommandPool {
     pub fn new(context: Arc<Context>, cfg: CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
-        let create_info = vk::CommandPoolCreateInfo::default()
+        let mut create_info = vk::CommandPoolCreateInfo::default()
             .queue_family_index(cfg.queue.family_info.index);
+
+        if cfg.transient { create_info = create_info.flags(vk::CommandPoolCreateFlags::TRANSIENT); }
 
         let command_pool = unsafe {
             context.device.vk.create_command_pool(&create_info, None)
@@ -34,38 +68,61 @@ impl CommandPool {
 
         Ok(Self {
             vk: command_pool,
-            context
+            context,
+            buffers: Vec::new(),
+            queue_family_index: cfg.queue.family_info.index,
         })
     }
 
-    pub fn allocate_command_buffers(&self, count: u32) -> Result<Vec<vk::CommandBuffer>, CommandPoolError> {
-        let alloc_info = vk::CommandBufferAllocateInfo::default()
+    pub fn allocate_primary_buffers(&mut self, count: u32) -> Result<(), CommandPoolError> {
+        if count == 0 {
+            return Ok(());
+        }
+
+        let alloc = vk::CommandBufferAllocateInfo::default()
             .command_pool(self.vk)
             .level(vk::CommandBufferLevel::PRIMARY)
             .command_buffer_count(count);
 
-        unsafe {
-            self.context.device.vk.allocate_command_buffers(&alloc_info)
-                .map_err(CommandPoolError::AllocateBuffers)
-        }
+        let new_bufs = unsafe { self.context.device.vk.allocate_command_buffers(&alloc) }
+            .map_err(CommandPoolError::AllocateBuffers)?;
+
+        self.buffers.extend(new_bufs);
+        Ok(())
     }
 
-    pub fn reset(&self) {
+    pub fn reset(&mut self) -> Result<(), CommandPoolError> {
         unsafe {
             self.context
                 .device
                 .vk
                 .reset_command_pool(self.vk, vk::CommandPoolResetFlags::empty())
-                .unwrap();
+                .map_err(CommandPoolError::ResetPool)
+        }
+    }
+
+    pub fn free_all_buffers(&mut self) {
+        if !self.buffers.is_empty() {
+            unsafe {
+                self.context.device.vk.free_command_buffers(self.vk, self.buffers.as_slice());
+            }
+            self.buffers.clear();
+        }
+    }
+
+    pub fn buffers_mut(&mut self) -> CommandBuffersMut<'_> {
+        CommandBuffersMut {
+            device: &self.context.device,
+            bufs: &mut self.buffers,
         }
     }
 }
 
 impl Drop for CommandPool {
     fn drop(&mut self) {
+        self.free_all_buffers();
         unsafe {
             self.context.device.vk.destroy_command_pool(self.vk, None);
         }
     }
 }
-

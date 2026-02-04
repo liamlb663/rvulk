@@ -26,17 +26,37 @@ pub enum CommandBufferError {
     InvalidDepthStencilResolve,
 }
 
-pub struct CommandBuffer {
-    device: Arc<Device>,
-    vk: vk::CommandBuffer,
+pub struct CommandBuffer<'a> {
+    device: &'a Arc<Device>,
+    pub(crate) vk: vk::CommandBuffer,
 }
 
-impl CommandBuffer {
-    pub fn begin_rendering<'a>(
-        &'a mut self,
+impl<'a> CommandBuffer<'a> {
+    pub(crate) fn new(device: &'a Arc<Device>, vk: vk::CommandBuffer) -> Self {
+        Self { device, vk }
+    }
+
+    pub fn begin(
+        &mut self,
+        //flags: vk::CommandBufferUsageFlags,
+        //inheritance: Option<&vk::CommandBufferInheritanceInfo>,
+    ) -> Result<(), vk::Result> {
+        let info = vk::CommandBufferBeginInfo::default();//.flags(flags);
+        //if let Some(inh) = inheritance {
+        //    info = info.inheritance_info(inh);
+        //}
+        unsafe { self.device.vk.begin_command_buffer(self.vk, &info) }
+    }
+
+    pub fn end(&mut self) -> Result<(), vk::Result> {
+        unsafe { self.device.vk.end_command_buffer(self.vk) }
+    }
+
+    pub fn begin_rendering<'b>(
+        &'b mut self,
         context: &Context,
         rt: &RenderTargets,
-    ) -> Result<ActiveRenderingPass<'a>, CommandBufferError> {
+    ) -> Result<ActiveRenderingPass<'b, 'a>, CommandBufferError> {
         let color_attachments =
             active_render_pass::get_color_attachments(&context.resources, rt)?;
         let (depth_attachment, stencil_attachment) =
@@ -60,7 +80,7 @@ impl CommandBuffer {
             self.device.vk.cmd_begin_rendering(self.vk, &rendering_info);
         }
 
-        Ok(ActiveRenderingPass::new(Arc::clone(&self.device), self))
+        Ok(ActiveRenderingPass::new(&self.device, self))
     }
 }
 
