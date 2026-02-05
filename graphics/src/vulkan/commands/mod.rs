@@ -1,4 +1,5 @@
 pub mod pool;
 pub mod buffer;
-pub mod active_render_pass;
+pub mod recording;
+pub mod render_pass;
 

@@ -4,32 +4,81 @@ use ash::vk;
 
 use crate::types::*;
 use crate::resource_store::ResourceStore;
-use super::buffer::{CommandBuffer, CommandBufferError};
+use super::buffer::CommandError;
+use super::recording::Recording;
 use crate::vulkan::device::Device;
 
-pub struct ActiveRenderingPass<'cb, 'dev> {
+pub struct RenderPass<'rec, 'dev> {
     device: &'dev Arc<Device>,
-    command_buffer: &'cb mut CommandBuffer<'dev>,
+    recording: &'rec mut Recording<'dev>,
 }
 
-impl<'cb, 'dev> ActiveRenderingPass<'cb, 'dev> {
-    pub(crate) fn new(device: &'dev Arc<Device>, command_buffer: &'cb mut CommandBuffer<'dev>) -> Self {
-        Self { device, command_buffer }
+impl<'rec, 'dev> RenderPass<'rec, 'dev> {
+    pub(crate) fn new(device: &'dev Arc<Device>, recording: &'rec mut Recording<'dev>) -> Self {
+        Self { device, recording }
+    }
+
+    pub fn set_viewport(&mut self, viewport: Viewport) {
+        let vk_viewport: vk::Viewport = viewport.into();
+        unsafe {
+            self.device.vk.cmd_set_viewport(self.recording.vk, 0, &[vk_viewport]);
+        }
+    }
+
+    pub fn set_scissor(&mut self, scissor: RenderArea) {
+        let vk_scissor: vk::Rect2D = scissor.into();
+        unsafe {
+            self.device.vk.cmd_set_scissor(self.recording.vk, 0, &[vk_scissor]);
+        }
+    }
+
+    pub fn draw(&mut self, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) {
+        unsafe {
+            self.device.vk.cmd_draw(
+                self.recording.vk,
+                vertex_count,
+                instance_count,
+                first_vertex,
+                first_instance,
+            );
+        }
+    }
+
+    pub fn draw_indexed(
+        &mut self,
+        index_count: u32,
+        instance_count: u32,
+        first_index: u32,
+        vertex_offset: i32,
+        first_instance: u32,
+    ) {
+        unsafe {
+            self.device.vk.cmd_draw_indexed(
+                self.recording.vk,
+                index_count,
+                instance_count,
+                first_index,
+                vertex_offset,
+                first_instance,
+            );
+        }
     }
 }
 
-impl<'cb, 'dev> Drop for ActiveRenderingPass<'cb, 'dev> {
+impl<'rec, 'dev> Drop for RenderPass<'rec, 'dev> {
     fn drop(&mut self) {
-        unsafe { self.device.vk.cmd_end_rendering(self.command_buffer.vk); }
+        unsafe { self.device.vk.cmd_end_rendering(self.recording.vk); }
     }
 }
 
-pub(super) fn get_color_attachments<'a>(rs: &ResourceStore, rt: &'a RenderTargets) -> Result<Vec<vk::RenderingAttachmentInfo<'a>>, CommandBufferError> {
+// Attachment helpers
+
+pub(super) fn get_color_attachments<'a>(rs: &ResourceStore, rt: &'a RenderTargets) -> Result<Vec<vk::RenderingAttachmentInfo<'a>>, CommandError> {
     let cfg_len = rt.render_config.colors.len();
     let bind_len = rt.colors.len();
 
     if cfg_len != bind_len {
-        return Err(CommandBufferError::ColorCountMismatch { configs: cfg_len, binds: bind_len });
+        return Err(CommandError::ColorCountMismatch { configs: cfg_len, binds: bind_len });
     }
 
     let mut out = Vec::with_capacity(cfg_len);
@@ -38,7 +87,7 @@ pub(super) fn get_color_attachments<'a>(rs: &ResourceStore, rt: &'a RenderTarget
         let image_view: vk::ImageView = match &bind.view {
             Some(h) => rs.image_views
                 .with(&h, |iv| iv.vk)
-                .map_err(|_| CommandBufferError::InvalidColorView { index: i }),
+                .map_err(|_| CommandError::InvalidColorView { index: i }),
             None => Ok(vk::ImageView::null()),
         }?;
 
@@ -56,13 +105,13 @@ pub(super) fn get_color_attachments<'a>(rs: &ResourceStore, rt: &'a RenderTarget
         }
 
         if let Some(cfg_mode) = cfg.resolve {
-            let bind = bind.resolve.as_ref().ok_or(CommandBufferError::MissingColorResolve { index: i })?;
+            let bind = bind.resolve.as_ref().ok_or(CommandError::MissingColorResolve { index: i })?;
 
             let mode = bind.mode_override.unwrap_or(cfg_mode);
 
             let resolve_view = rs.image_views
                 .with(&bind.view, |iv| iv.vk)
-                .map_err(|_| CommandBufferError::InvalidColorResolve { index: i })?;
+                .map_err(|_| CommandError::InvalidColorResolve { index: i })?;
 
             att = att
                 .resolve_mode(mode.into())
@@ -84,7 +133,7 @@ pub(super) fn get_depth_stencil_attachments<'a>(
         Option<vk::RenderingAttachmentInfo<'a>>,
         Option<vk::RenderingAttachmentInfo<'a>>,
     ),
-    CommandBufferError
+    CommandError
 > {
     let cfg = match rt.render_config.depth_stencil.as_ref() {
         Some(cfg) => cfg,
@@ -98,7 +147,7 @@ pub(super) fn get_depth_stencil_attachments<'a>(
 
     let image_view = rs.image_views
         .with(&bind.view, |iv| iv.vk)
-        .map_err(|_| CommandBufferError::InvalidDepthStencilView)?;
+        .map_err(|_| CommandError::InvalidDepthStencilView)?;
 
     let base = vk::RenderingAttachmentInfo::default()
         .image_view(image_view)
@@ -133,11 +182,11 @@ pub(super) fn get_depth_stencil_attachments<'a>(
         let bind_resolve = bind
             .resolve
             .as_ref()
-            .ok_or(CommandBufferError::MissingDepthStencilResolve)?;
+            .ok_or(CommandError::MissingDepthStencilResolve)?;
 
         let resolve_view = rs.image_views
             .with(&bind_resolve.view, |iv| iv.vk)
-            .map_err(|_| CommandBufferError::InvalidDepthStencilResolve)?;
+            .map_err(|_| CommandError::InvalidDepthStencilResolve)?;
 
         let depth_mode = bind_resolve.mode_override.unwrap_or(cfg_resolve.depth_mode);
         let stencil_mode = bind_resolve.mode_override.unwrap_or(cfg_resolve.stencil_mode);

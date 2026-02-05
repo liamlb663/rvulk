@@ -1,15 +1,14 @@
 use std::sync::Arc;
 use ash::vk;
 
-use super::active_render_pass;
-use super::active_render_pass::ActiveRenderingPass;
-
-use crate::types::*;
+use super::recording::Recording;
 use crate::vulkan::device::Device;
-use crate::context::Context;
 
 #[derive(Debug, thiserror::Error)]
-pub enum CommandBufferError {
+pub enum CommandError {
+    #[error("Vulkan error: {0}")]
+    VulkanError(vk::Result),
+
     #[error("Incorrect amount of bindings provided configs={configs}, binds={binds}")]
     ColorCountMismatch { configs: usize, binds: usize },
     #[error("Color attachment image view handle was provided but not found (index {index})")]
@@ -24,6 +23,9 @@ pub enum CommandBufferError {
     MissingDepthStencilResolve,
     #[error("Depth/stencil resolve image view handle was provided but not found")]
     InvalidDepthStencilResolve,
+
+    #[error("Invalid image handle in barrier")]
+    InvalidBarrierImage,
 }
 
 pub struct CommandBuffer<'a> {
@@ -36,51 +38,13 @@ impl<'a> CommandBuffer<'a> {
         Self { device, vk }
     }
 
-    pub fn begin(
-        &mut self,
-        //flags: vk::CommandBufferUsageFlags,
-        //inheritance: Option<&vk::CommandBufferInheritanceInfo>,
-    ) -> Result<(), vk::Result> {
-        let info = vk::CommandBufferBeginInfo::default();//.flags(flags);
-        //if let Some(inh) = inheritance {
-        //    info = info.inheritance_info(inh);
-        //}
-        unsafe { self.device.vk.begin_command_buffer(self.vk, &info) }
-    }
-
-    pub fn end(&mut self) -> Result<(), vk::Result> {
-        unsafe { self.device.vk.end_command_buffer(self.vk) }
-    }
-
-    pub fn begin_rendering<'b>(
-        &'b mut self,
-        context: &Context,
-        rt: &RenderTargets,
-    ) -> Result<ActiveRenderingPass<'b, 'a>, CommandBufferError> {
-        let color_attachments =
-            active_render_pass::get_color_attachments(&context.resources, rt)?;
-        let (depth_attachment, stencil_attachment) =
-            active_render_pass::get_depth_stencil_attachments(&context.resources, rt)?;
-
-        let mut rendering_info = vk::RenderingInfo::default()    // TODO: Look at flags and secondary buffers
-            .render_area(rt.render_config.info.render_area.into())
-            .layer_count(rt.render_config.info.layer_count)
-            .view_mask(rt.render_config.info.view_mask)
-            .color_attachments(color_attachments.as_slice());
-
-        if let Some(ref depth_attachment) = depth_attachment {
-            rendering_info = rendering_info.depth_attachment(depth_attachment);
-        }
-
-        if let Some(ref stencil_attachment) = stencil_attachment {
-            rendering_info = rendering_info.stencil_attachment(stencil_attachment);
-        }
-
+    pub fn begin(self) -> Result<Recording<'a>, CommandError> {
+        let info = vk::CommandBufferBeginInfo::default();
         unsafe {
-            self.device.vk.cmd_begin_rendering(self.vk, &rendering_info);
+            self.device.vk.begin_command_buffer(self.vk, &info)
+                .map_err(CommandError::VulkanError)?;
         }
-
-        Ok(ActiveRenderingPass::new(&self.device, self))
+        Ok(Recording::new(self.device, self.vk))
     }
 }
 
