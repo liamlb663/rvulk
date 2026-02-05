@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use ash::vk;
 
+use super::active_render_pass;
+use super::active_render_pass::ActiveRenderingPass;
+
 use crate::types::*;
 use crate::vulkan::device::Device;
 use crate::context::Context;
-
-mod active_render_pass;
-use active_render_pass::ActiveRenderingPass;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandBufferError {

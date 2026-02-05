@@ -4,7 +4,7 @@ use ash::vk;
 
 use crate::types::*;
 use crate::resource_store::ResourceStore;
-use crate::vulkan::command_buffer::{CommandBuffer, CommandBufferError};
+use super::buffer::{CommandBuffer, CommandBufferError};
 use crate::vulkan::device::Device;
 
 pub struct ActiveRenderingPass<'cb, 'dev> {

@@ -2,10 +2,9 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use super::device::Queue;
+use super::buffer::CommandBuffer;
 use crate::context::Context;
-use crate::vulkan::device::Device;
-use crate::vulkan::command_buffer::CommandBuffer;
+use crate::vulkan::device::{Device, Queue};
 
 pub struct CommandPoolCreateInfo<'a> {
     pub queue: &'a Queue,
@@ -48,7 +47,7 @@ impl<'a> CommandBuffersMut<'a> {
 
 pub struct CommandPool {
     pub(crate) vk: vk::CommandPool,
-    context: Arc<Context>,    // Prevent child from outliving parent
+    context: Arc<Context>,  // Prevent child from outliving parent
 
     buffers: Vec<vk::CommandBuffer>,
     queue_family_index: u32,
