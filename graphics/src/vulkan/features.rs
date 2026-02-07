@@ -1,28 +1,165 @@
+use std::ffi::CString;
+
+use ash::vk;
 use bitflags::bitflags;
 
 bitflags! {
-    /// Capabilities your engine *can* do (not necessarily enabled by the app).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
     pub struct Features: u64 {
-        // ---- Rendering / image features ----
-        const ANISOTROPY            = 1 << 0;
-        const SAMPLE_RATE_SHADING   = 1 << 1;
-        const VARIABLE_RATE_SHADING = 1 << 2;
-        const RAY_TRACING           = 1 << 3;
-        const BINDLESS_DESCRIPTORS  = 1 << 4;
-        const TIMESTAMP_QUERIES     = 1 << 5;
-        const DYNAMIC_RENDERING     = 1 << 6;
-        const SUBGROUP_OPS          = 1 << 7;
+        const DYNAMIC_RENDERING = 1 << 0;
+        const SYNCHRONIZATION_2 = 1 << 1;
+        const MAINTENANCE_4 = 1 << 2;
 
-        // ---- Format / image ops ----
-        const TEXEL_LOAD_STORE      = 1 << 16;
-        const BC_TEXTURES           = 1 << 17;
-        const ASTC_TEXTURES         = 1 << 18;
+        const ACCELERATION_STRUCTURE = 1 << 3;
+        const RAY_TRACING_PIPELINE = 1 << 4;
+        const RAY_QUERY = 1 << 5;
+    }
+}
 
-        // ---- Quality-of-life / extensions ----
-        const DESCRIPTOR_INDEXING   = 1 << 24;
-        const MAINTENANCE4          = 1 << 25;
+impl Features {
+    pub fn mandatory() -> Self {
+        Self::DYNAMIC_RENDERING | Self::SYNCHRONIZATION_2
+    }
 
-        // reserve some bits for future expansion
+    pub fn with_mandatory(self) -> Self {
+        let mut features = self | Self::mandatory();
+
+        if features.intersects(Self::RAY_TRACING_PIPELINE | Self::RAY_QUERY) {
+            features |= Self::ACCELERATION_STRUCTURE;
+        }
+
+        features
+    }
+
+    pub fn instance_extensions(&self) -> Vec<CString> {
+        let extensions = Vec::new();
+
+        extensions
+    }
+
+    pub fn device_extensions(&self) -> Vec<CString> {
+        let mut extensions = Vec::new();
+
+        if self.contains(Self::ACCELERATION_STRUCTURE) {
+            extensions.push(CString::new("VK_KHR_deferred_host_operations").unwrap());
+            extensions.push(CString::new("VK_KHR_acceleration_structure").unwrap());
+        }
+
+        if self.contains(Self::RAY_TRACING_PIPELINE) {
+            extensions.push(CString::new("VK_KHR_ray_tracing_pipeline").unwrap());
+        }
+
+        if self.contains(Self::RAY_QUERY) {
+            extensions.push(CString::new("VK_KHR_ray_query").unwrap());
+        }
+
+        extensions
+    }
+}
+
+pub struct DeviceFeatures {
+    pub(crate) vulkan12: vk::PhysicalDeviceVulkan12Features<'static>,
+    pub(crate) vulkan13: vk::PhysicalDeviceVulkan13Features<'static>,
+    pub(crate) acceleration_structure: vk::PhysicalDeviceAccelerationStructureFeaturesKHR<'static>,
+    pub(crate) ray_tracing_pipeline: vk::PhysicalDeviceRayTracingPipelineFeaturesKHR<'static>,
+    pub(crate) ray_query: vk::PhysicalDeviceRayQueryFeaturesKHR<'static>,
+    pub(crate) core: vk::PhysicalDeviceFeatures,
+    flags: Features,
+}
+
+impl DeviceFeatures {
+    pub fn new(features: Features) -> Self {
+        let features = features.with_mandatory();
+
+        let vulkan12 = vk::PhysicalDeviceVulkan12Features::default()
+            .buffer_device_address(features.contains(Features::ACCELERATION_STRUCTURE));
+
+        let vulkan13 = vk::PhysicalDeviceVulkan13Features::default()
+            .dynamic_rendering(features.contains(Features::DYNAMIC_RENDERING))
+            .synchronization2(features.contains(Features::SYNCHRONIZATION_2))
+            .maintenance4(features.contains(Features::MAINTENANCE_4));
+
+        let acceleration_structure = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
+            .acceleration_structure(features.contains(Features::ACCELERATION_STRUCTURE));
+
+        let ray_tracing_pipeline = vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default()
+            .ray_tracing_pipeline(features.contains(Features::RAY_TRACING_PIPELINE));
+
+        let ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default()
+            .ray_query(features.contains(Features::RAY_QUERY));
+
+        let core = vk::PhysicalDeviceFeatures::default();
+
+        Self {
+            vulkan12,
+            vulkan13,
+            acceleration_structure,
+            ray_tracing_pipeline,
+            ray_query,
+            core,
+            flags: features,
+        }
+    }
+
+    pub fn flags(&self) -> Features {
+        self.flags
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mandatory_includes_required_features() {
+        let mut mandatory = Features::mandatory();
+        assert!(mandatory.contains(Features::DYNAMIC_RENDERING));
+        assert!(mandatory.contains(Features::SYNCHRONIZATION_2));
+        mandatory.remove(Features::DYNAMIC_RENDERING | Features::SYNCHRONIZATION_2);
+        assert!(mandatory.is_empty());
+    }
+
+    #[test]
+    fn with_mandatory_adds_required() {
+        let user = Features::empty();
+        let combined = user.with_mandatory();
+        assert!(combined.contains(Features::DYNAMIC_RENDERING));
+        assert!(combined.contains(Features::SYNCHRONIZATION_2));
+    }
+
+    #[test]
+    fn ray_tracing_implies_acceleration_structure() {
+        let rt = Features::RAY_TRACING_PIPELINE.with_mandatory();
+        assert!(rt.contains(Features::ACCELERATION_STRUCTURE));
+
+        let rq = Features::RAY_QUERY.with_mandatory();
+        assert!(rq.contains(Features::ACCELERATION_STRUCTURE));
+    }
+
+    #[test]
+    fn device_features_enables_vulkan13() {
+        let features = DeviceFeatures::new(Features::mandatory());
+        assert_eq!(features.vulkan13.dynamic_rendering, vk::TRUE);
+        assert_eq!(features.vulkan13.synchronization2, vk::TRUE);
+    }
+
+    #[test]
+    fn device_features_ray_tracing() {
+        let features = DeviceFeatures::new(Features::RAY_TRACING_PIPELINE | Features::RAY_QUERY);
+        assert_eq!(features.vulkan12.buffer_device_address, vk::TRUE);
+        assert_eq!(features.acceleration_structure.acceleration_structure, vk::TRUE);
+        assert_eq!(features.ray_tracing_pipeline.ray_tracing_pipeline, vk::TRUE);
+        assert_eq!(features.ray_query.ray_query, vk::TRUE);
+    }
+
+    #[test]
+    fn device_extensions_for_ray_tracing() {
+        let features = Features::RAY_TRACING_PIPELINE.with_mandatory();
+        let exts = features.device_extensions();
+
+        let ext_names: Vec<_> = exts.iter().map(|c| c.to_str().unwrap()).collect();
+        assert!(ext_names.contains(&"VK_KHR_deferred_host_operations"));
+        assert!(ext_names.contains(&"VK_KHR_acceleration_structure"));
+        assert!(ext_names.contains(&"VK_KHR_ray_tracing_pipeline"));
     }
 }

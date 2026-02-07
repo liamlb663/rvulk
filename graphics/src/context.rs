@@ -45,15 +45,16 @@ pub struct Context {
 }
 
 impl Context {
-    pub fn new(window: Option<&Window>, _cfg: ContextCreateInfo) -> Result<Self, ContextCreateError> {
+    pub fn new(window: Option<&Window>, cfg: ContextCreateInfo) -> Result<Self, ContextCreateError> {
         let mut instance_exts: Vec<CString> = vec![];
         if let Some(w) = window {
             let mut window_exts = w.get_required_extensions().map_err(ContextCreateError::WindowQueryError)?;
             instance_exts.append(&mut window_exts);
         }
+        instance_exts.append(&mut cfg.features.with_mandatory().instance_extensions());
 
         let instance = {
-            let cfg = InstanceCreateInfo {
+            let instance_cfg = InstanceCreateInfo {
                 app_name: "Hell".to_string(),
                 app_version: vk::make_api_version(0, 0, 1, 0),
                 api_version: vk::make_api_version(0, 1, 3, 0),
@@ -62,7 +63,7 @@ impl Context {
                 requested_extensions: instance_exts,
             };
 
-            Arc::new(Instance::new(&cfg)
+            Arc::new(Instance::new(&instance_cfg)
                 .map_err(ContextCreateError::InstanceCreateError)?
             )
         };
@@ -84,8 +85,9 @@ impl Context {
         }
 
         let device = {
-            let cfg = DeviceCreateInfo {
+            let device_cfg = DeviceCreateInfo {
                 api_version: vk::make_api_version(0, 1, 3, 0),
+                features: cfg.features.with_mandatory(),
                 requested_extensions: vec![],
             };
 
@@ -93,7 +95,7 @@ impl Context {
                 Device::new(
                     Arc::clone(&instance),
                     surface.as_ref().map(Arc::clone),
-                    &cfg
+                    &device_cfg
                 ).map_err(ContextCreateError::DeviceCreateError)?
             )
         };

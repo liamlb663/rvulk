@@ -103,7 +103,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let context_cfg = graphics::context::ContextCreateInfo {
-        features: graphics::vulkan::features::Features::empty()
+        features: graphics::vulkan::features::Features::mandatory()
     };
 
     {

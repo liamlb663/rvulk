@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use ash::vk;
 
 use super::{DeviceCreateInfo, DeviceCreateError};
+use super::super::features::{Features, DeviceFeatures};
 use super::super::instance::Instance;
 
 use super::{QueueFamilyInfo, QueueFamilyInfos, Queue, Queues, DeviceCandidate};
@@ -75,17 +76,37 @@ fn get_queues(device: &ash::Device, families: &QueueFamilyInfos) -> Queues {
     }
 }
 
-pub fn build_logical_device(instance: &Instance, physical_device: &DeviceCandidate, cfg: &DeviceCreateInfo) -> Result<(ash::Device, Queues), DeviceCreateError> {
-    let enabled_extension_names: Vec<*const i8> = cfg.requested_extensions.iter().map(|s| s.as_ptr()).collect();
+pub fn build_logical_device(instance: &Instance, physical_device: &DeviceCandidate, features: Features, cfg: &DeviceCreateInfo) -> Result<(ash::Device, Queues), DeviceCreateError> {
+    // Merge feature-required extensions with user-requested extensions
+    let mut device_features = DeviceFeatures::new(features);
+    let resolved_flags = device_features.flags();
+    let feature_extensions = resolved_flags.device_extensions();
 
-    let features = vk::PhysicalDeviceFeatures::default();
+    let all_extensions: Vec<_> = cfg.requested_extensions.iter()
+        .chain(feature_extensions.iter())
+        .collect();
+    let enabled_extension_names: Vec<*const i8> = all_extensions.iter().map(|s| s.as_ptr()).collect();
 
     let (queue_create_infos, _priorities) = build_queue_creation_infos(physical_device);
 
-    let device_info = vk::DeviceCreateInfo::default()
+    // Build pNext feature chain
+    let mut device_info = vk::DeviceCreateInfo::default()
         .queue_create_infos(&queue_create_infos)
         .enabled_extension_names(&enabled_extension_names)
-        .enabled_features(&features);
+        .enabled_features(&device_features.core)
+        .push_next(&mut device_features.vulkan12)
+        .push_next(&mut device_features.vulkan13);
+
+    // chain ray tracing features if needed
+    if resolved_flags.contains(Features::ACCELERATION_STRUCTURE) {
+        device_info = device_info.push_next(&mut device_features.acceleration_structure);
+    }
+    if resolved_flags.contains(Features::RAY_TRACING_PIPELINE) {
+        device_info = device_info.push_next(&mut device_features.ray_tracing_pipeline);
+    }
+    if resolved_flags.contains(Features::RAY_QUERY) {
+        device_info = device_info.push_next(&mut device_features.ray_query);
+    }
 
     let logical_device = unsafe {
         instance.vk
@@ -94,7 +115,6 @@ pub fn build_logical_device(instance: &Instance, physical_device: &DeviceCandida
     };
 
     let queues = get_queues(&logical_device, &physical_device.queue_families);
-
 
     Ok((logical_device, queues))
 }

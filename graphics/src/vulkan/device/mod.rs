@@ -4,6 +4,7 @@ use ash::vk;
 use bitflags::bitflags;
 use crate::{util::logging::gfx_info, vulkan::surface::Surface};
 
+use super::features::Features;
 use super::instance::Instance;
 
 mod selection;
@@ -11,6 +12,7 @@ mod logical;
 
 pub struct DeviceCreateInfo {
     pub api_version: u32,
+    pub features: Features,
     pub requested_extensions: Vec<CString>,
 }
 
@@ -100,7 +102,7 @@ impl Device {
 
         gfx_info!("GPU: {}", physical_device.device_name.to_string_lossy());
 
-        let (logical_device, queues) = logical::build_logical_device(&instance, &physical_device, cfg)?;
+        let (logical_device, queues) = logical::build_logical_device(&instance, &physical_device, cfg.features, cfg)?;
 
         Ok(Self {
             physical: physical_device.device,
