@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::context::Context;
+use crate::{context::Context, vulkan::device::Device};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SemaphoreError {
@@ -44,11 +44,11 @@ impl Drop for BinarySemaphore {
 
 pub struct TimelineSemaphore {
     pub vk: vk::Semaphore,
-    context: Arc<Context>,
+    device: Arc<Device>,
 }
 
 impl TimelineSemaphore {
-    pub fn new(initial_value: u64, context: Arc<Context>) -> Result<Self, SemaphoreError> {
+    pub fn new(initial_value: u64, context: &Context) -> Result<Self, SemaphoreError> {
         let mut type_info = vk::SemaphoreTypeCreateInfo::default()
             .semaphore_type(vk::SemaphoreType::TIMELINE)
             .initial_value(initial_value);
@@ -63,12 +63,12 @@ impl TimelineSemaphore {
 
         Ok(TimelineSemaphore {
             vk: sema,
-            context
+            device: Arc::clone(&context.device),
         })
     }
 
     pub fn counter_value(&self) -> Result<u64, vk::Result> {
-        unsafe { self.context.device.vk.get_semaphore_counter_value(self.vk) }
+        unsafe { self.device.vk.get_semaphore_counter_value(self.vk) }
     }
 
     pub fn signal(&self, value: u64) -> Result<(), vk::Result> {
@@ -76,7 +76,7 @@ impl TimelineSemaphore {
             .semaphore(self.vk)
             .value(value);
 
-        unsafe { self.context.device.vk.signal_semaphore(&info) }
+        unsafe { self.device.vk.signal_semaphore(&info) }
     }
 
     pub fn wait(&self, value: u64, timeout_ns: u64) -> Result<(), vk::Result> {
@@ -87,13 +87,13 @@ impl TimelineSemaphore {
             .semaphores(semaphores)
             .values(values);
 
-        unsafe { self.context.device.vk.wait_semaphores(&info, timeout_ns) }
+        unsafe { self.device.vk.wait_semaphores(&info, timeout_ns) }
     }
 }
 
 impl Drop for TimelineSemaphore {
     fn drop(&mut self) {
-        unsafe { self.context.device.vk.destroy_semaphore(self.vk, None); }
+        unsafe { self.device.vk.destroy_semaphore(self.vk, None); }
     }
 
 }

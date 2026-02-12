@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use graphics::types::*;
+use smallvec::smallvec;
 use tracing_subscriber::{fmt, EnvFilter};
 
 fn init_tracing() {
@@ -33,48 +34,27 @@ fn headless_init(
 }
 
 fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Context>) -> anyhow::Result<()> {
-    let mut cfg = ImageDescription {
-        name: Some("test image".into()),
+    let width = 800u32;
+    let height = 600u32;
+
+    // Create render target image
+    let rt_image_cfg = ImageDescription {
+        name: Some("render target".into()),
         image_type: ImageType::new(ImageDimension::D2, 1),
-        extent: [2,2,1],
+        extent: [width, height, 1],
         mip_levels: 1,
         samples: SampleCount::X1,
         format: ImageFormat::R8G8B8A8Srgb,
-        tiling: ImageTiling::Linear,
-        initial_state: ImageState::Undefined,
-        image_usage: ImageUsage::COPY_SRC | ImageUsage::SAMPLED,
-        memory_usage: MemoryUsage::CpuOnly,
+        tiling: ImageTiling::Optimal,
+        initial_layout: ImageLayout::Undefined,
+        image_usage: ImageUsage::COLOR_TARGET,
+        memory_usage: MemoryUsage::GpuOnly,
         memory_flags: MemoryFlags::NONE,
     };
 
-    let image1 = graphics::vulkan::image::Image::new(&ctx, &cfg)?;
+    let rt_image = graphics::vulkan::image::Image::new(&ctx, &rt_image_cfg)?;
 
-    ctx.resources.images.with_mut(&image1, |img| {
-        let mut mem_lock = img.memory_guard();
-
-        mem_lock
-            .as_owned_mut().unwrap()
-            .map().unwrap();
-
-        mem_lock.as_owned_mut().unwrap().with_mapped_bytes(|_f| {
-            255
-        }).unwrap();
-    })?;
-
-    ctx.resources.images.destroy(image1.clone(), 1)?;
-    assert!(ctx.resources.images.contains(&image1) == true);
-
-    ctx.resources.free_ready(0);
-    assert!(ctx.resources.images.contains(&image1) == true);
-
-    ctx.resources.free_ready(1);
-    assert!(ctx.resources.images.contains(&image1) == false);
-
-    cfg.name = Some("Test Too".into()); // Will leak and drop a warning
-    let image2 = graphics::vulkan::image::Image::new(&ctx, &cfg)?;
-    assert!(ctx.resources.images.contains(&image1) == false);
-    assert!(ctx.resources.images.contains(&image2) == true);
-
+    // Create render target image view
     let view_cfg = graphics::vulkan::image_view::ImageViewCreateInfo {
         name_override: None,
         image_type_override: None,
@@ -84,11 +64,83 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
         layer_count: None,
     };
 
-    let image2_view = graphics::vulkan::image_view::ImageView::new(image2.clone(), &ctx, &view_cfg)?;
-    ctx.resources.images.destroy(image2, 0)?;
-    ctx.resources.free_ready(1);
+    let rt_view = graphics::vulkan::image_view::ImageView::new(rt_image.clone(), &ctx, &view_cfg)?;
 
-    ctx.resources.image_views.destroy(image2_view, 0)?;
+    // Build the render config
+    let render_area = RenderArea::from_xywh(0, 0, width, height);
+
+    let render_config = RenderConfig::empty(RenderParams::single_layer(render_area))
+        .with_color(ColorAttachmentConfig::clear_store(
+            ImageFormat::R8G8B8A8Srgb,
+            SampleCount::X1,
+            None,
+        ));
+
+    // Bind the image view as the color target
+    // Cornflower blue: rgb(100, 149, 237)
+    let color_binding = ColorTargetBinding::from_view(rt_view.clone(), ImageLayout::Attachment)
+        .with_clear(ClearColor::ColorFloat([0.3922, 0.5843, 0.9294, 1.0]));
+
+    let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
+
+    // Record command buffer
+    let command_info = graphics::vulkan::commands::pool::CommandPoolCreateInfo {
+        queue: ctx.device.queues.graphics.as_ref().unwrap(),
+        transient: true,
+    };
+
+    let mut command_pool = graphics::vulkan::commands::pool::CommandPool::new(Arc::clone(&ctx), command_info)?;
+    command_pool.allocate_primary_buffers(1)?;
+
+    let mut bufs = command_pool.buffers_mut();
+    let buf = bufs.get(0);
+    let mut recording = buf.begin()?;
+
+    // Transition image: Undefined -> Attachment
+    recording.pipeline_barrier(&ctx, &[
+        ImageBarrier::new(rt_image.clone(), Aspect::Color)
+            .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
+            .with_src(PipelineStages::TOP_OF_PIPE, AccessFlags::NONE)
+            .with_dst(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE),
+    ])?;
+
+    // Begin rendering - clears the image with cornflower blue
+    {
+        let _pass = recording.begin_rendering(&ctx, &render_targets)?;
+    }
+    // RenderPass dropped here -> cmd_end_rendering
+
+    // Transition image: Attachment -> General
+    recording.pipeline_barrier(&ctx, &[
+        ImageBarrier::new(rt_image.clone(), Aspect::Color)
+            .with_layouts(ImageLayout::Attachment, ImageLayout::General)
+            .with_src(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE)
+            .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
+    ])?;
+
+    let buf = recording.end()?;
+
+    let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx)?;
+
+    let signal = graphics::vulkan::commands::submit::SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
+
+    // Submit to queue
+    let queue = ctx.device.queues.graphics.as_ref().unwrap();
+    let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
+        wait_semaphores: &[],
+        command_buffers: &[&buf],
+        signal_semaphores: &[signal],
+    };
+    queue.submit(&ctx.device, &[submit_info])?;
+
+    exec_over.wait(1, u64::MAX)?;
+    drop(exec_over);
+
+    println!("Submitted and executed render pass: cleared {}x{} target with cornflower blue", width, height);
+
+    // Cleanup
+    ctx.resources.image_views.destroy(rt_view, 0)?;
+    ctx.resources.images.destroy(rt_image, 0)?;
     ctx.resources.free_ready(1);
 
     Ok(())
@@ -98,8 +150,8 @@ fn main() -> anyhow::Result<()> {
     init_tracing();
 
     let window_cfg = graphics::window::WindowCreateInfo {
-        size: (600,600),
-        title: "Hello, World!".to_owned(),
+        size: (800, 600),
+        title: "Cornflower Blue Clear".to_owned(),
     };
 
     let context_cfg = graphics::context::ContextCreateInfo {
