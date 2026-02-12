@@ -5,7 +5,7 @@ use bitflags::bitflags;
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ImageState {
+pub enum ImageLayout {
     Undefined,
     General,
     CopySrc,
@@ -17,18 +17,18 @@ pub enum ImageState {
     Present,
 }
 
-impl From<ImageState> for vk::ImageLayout {
-    fn from(s: ImageState) -> Self {
+impl From<ImageLayout> for vk::ImageLayout {
+    fn from(s: ImageLayout) -> Self {
         match s {
-            ImageState::Undefined       => vk::ImageLayout::UNDEFINED,
-            ImageState::General         => vk::ImageLayout::GENERAL,
-            ImageState::CopySrc         => vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            ImageState::CopyDst         => vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            ImageState::Preinitialized  => vk::ImageLayout::PREINITIALIZED,
-            ImageState::ReadOnly        => vk::ImageLayout::READ_ONLY_OPTIMAL,
-            ImageState::Attachment      => vk::ImageLayout::ATTACHMENT_OPTIMAL,
-            ImageState::LocalRead       => vk::ImageLayout::RENDERING_LOCAL_READ_KHR,
-            ImageState::Present         => vk::ImageLayout::PRESENT_SRC_KHR,
+            ImageLayout::Undefined       => vk::ImageLayout::UNDEFINED,
+            ImageLayout::General         => vk::ImageLayout::GENERAL,
+            ImageLayout::CopySrc         => vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+            ImageLayout::CopyDst         => vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            ImageLayout::Preinitialized  => vk::ImageLayout::PREINITIALIZED,
+            ImageLayout::ReadOnly        => vk::ImageLayout::READ_ONLY_OPTIMAL,
+            ImageLayout::Attachment      => vk::ImageLayout::ATTACHMENT_OPTIMAL,
+            ImageLayout::LocalRead       => vk::ImageLayout::RENDERING_LOCAL_READ_KHR,
+            ImageLayout::Present         => vk::ImageLayout::PRESENT_SRC_KHR,
         }
     }
 }
@@ -317,7 +317,7 @@ pub struct ImageDescription {
 
     pub format: ImageFormat,
     pub tiling: ImageTiling,
-    pub initial_state: ImageState,
+    pub initial_layout: ImageLayout,
 
     pub image_usage: ImageUsage,
     pub memory_usage: MemoryUsage,

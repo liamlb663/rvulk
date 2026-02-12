@@ -1,0 +1,209 @@
+use ash::vk;
+use bitflags::bitflags;
+
+use super::images::{ImageLayout, Aspect};
+use super::resources::ImageHandle;
+
+bitflags! {
+    #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct PipelineStages: u64 {
+        const NONE                    = 0;
+        const TOP_OF_PIPE             = 1 << 0;
+        const DRAW_INDIRECT           = 1 << 1;
+        const VERTEX_INPUT            = 1 << 2;
+        const VERTEX_SHADER           = 1 << 3;
+        const FRAGMENT_SHADER         = 1 << 4;
+        const EARLY_FRAGMENT_TESTS    = 1 << 5;
+        const LATE_FRAGMENT_TESTS     = 1 << 6;
+        const COLOR_ATTACHMENT_OUTPUT = 1 << 7;
+        const COMPUTE_SHADER          = 1 << 8;
+        const TRANSFER                = 1 << 9;
+        const BOTTOM_OF_PIPE          = 1 << 10;
+        const ALL_GRAPHICS            = 1 << 11;
+        const ALL_COMMANDS            = 1 << 12;
+    }
+}
+
+impl From<PipelineStages> for vk::PipelineStageFlags2 {
+    fn from(s: PipelineStages) -> Self {
+        let mut out = vk::PipelineStageFlags2::empty();
+        if s.contains(PipelineStages::TOP_OF_PIPE)             { out |= vk::PipelineStageFlags2::TOP_OF_PIPE; }
+        if s.contains(PipelineStages::DRAW_INDIRECT)           { out |= vk::PipelineStageFlags2::DRAW_INDIRECT; }
+        if s.contains(PipelineStages::VERTEX_INPUT)            { out |= vk::PipelineStageFlags2::VERTEX_INPUT; }
+        if s.contains(PipelineStages::VERTEX_SHADER)           { out |= vk::PipelineStageFlags2::VERTEX_SHADER; }
+        if s.contains(PipelineStages::FRAGMENT_SHADER)         { out |= vk::PipelineStageFlags2::FRAGMENT_SHADER; }
+        if s.contains(PipelineStages::EARLY_FRAGMENT_TESTS)    { out |= vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS; }
+        if s.contains(PipelineStages::LATE_FRAGMENT_TESTS)     { out |= vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS; }
+        if s.contains(PipelineStages::COLOR_ATTACHMENT_OUTPUT)  { out |= vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT; }
+        if s.contains(PipelineStages::COMPUTE_SHADER)          { out |= vk::PipelineStageFlags2::COMPUTE_SHADER; }
+        if s.contains(PipelineStages::TRANSFER)                { out |= vk::PipelineStageFlags2::ALL_TRANSFER; }
+        if s.contains(PipelineStages::BOTTOM_OF_PIPE)          { out |= vk::PipelineStageFlags2::BOTTOM_OF_PIPE; }
+        if s.contains(PipelineStages::ALL_GRAPHICS)            { out |= vk::PipelineStageFlags2::ALL_GRAPHICS; }
+        if s.contains(PipelineStages::ALL_COMMANDS)            { out |= vk::PipelineStageFlags2::ALL_COMMANDS; }
+        out
+    }
+}
+
+bitflags! {
+    #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct AccessFlags: u64 {
+        const NONE                   = 0;
+        const INDIRECT_COMMAND_READ  = 1 << 0;
+        const INDEX_READ             = 1 << 1;
+        const VERTEX_ATTRIBUTE_READ  = 1 << 2;
+        const UNIFORM_READ           = 1 << 3;
+        const INPUT_ATTACHMENT_READ  = 1 << 4;
+        const SHADER_READ            = 1 << 5;
+        const SHADER_WRITE           = 1 << 6;
+        const COLOR_ATTACHMENT_READ  = 1 << 7;
+        const COLOR_ATTACHMENT_WRITE = 1 << 8;
+        const DEPTH_STENCIL_READ     = 1 << 9;
+        const DEPTH_STENCIL_WRITE    = 1 << 10;
+        const TRANSFER_READ          = 1 << 11;
+        const TRANSFER_WRITE         = 1 << 12;
+        const MEMORY_READ            = 1 << 13;
+        const MEMORY_WRITE           = 1 << 14;
+    }
+}
+
+impl From<AccessFlags> for vk::AccessFlags2 {
+    fn from(a: AccessFlags) -> Self {
+        let mut out = vk::AccessFlags2::empty();
+        if a.contains(AccessFlags::INDIRECT_COMMAND_READ)  { out |= vk::AccessFlags2::INDIRECT_COMMAND_READ; }
+        if a.contains(AccessFlags::INDEX_READ)             { out |= vk::AccessFlags2::INDEX_READ; }
+        if a.contains(AccessFlags::VERTEX_ATTRIBUTE_READ)  { out |= vk::AccessFlags2::VERTEX_ATTRIBUTE_READ; }
+        if a.contains(AccessFlags::UNIFORM_READ)           { out |= vk::AccessFlags2::UNIFORM_READ; }
+        if a.contains(AccessFlags::INPUT_ATTACHMENT_READ)  { out |= vk::AccessFlags2::INPUT_ATTACHMENT_READ; }
+        if a.contains(AccessFlags::SHADER_READ)            { out |= vk::AccessFlags2::SHADER_READ; }
+        if a.contains(AccessFlags::SHADER_WRITE)           { out |= vk::AccessFlags2::SHADER_WRITE; }
+        if a.contains(AccessFlags::COLOR_ATTACHMENT_READ)  { out |= vk::AccessFlags2::COLOR_ATTACHMENT_READ; }
+        if a.contains(AccessFlags::COLOR_ATTACHMENT_WRITE) { out |= vk::AccessFlags2::COLOR_ATTACHMENT_WRITE; }
+        if a.contains(AccessFlags::DEPTH_STENCIL_READ)     { out |= vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ; }
+        if a.contains(AccessFlags::DEPTH_STENCIL_WRITE)    { out |= vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE; }
+        if a.contains(AccessFlags::TRANSFER_READ)          { out |= vk::AccessFlags2::TRANSFER_READ; }
+        if a.contains(AccessFlags::TRANSFER_WRITE)         { out |= vk::AccessFlags2::TRANSFER_WRITE; }
+        if a.contains(AccessFlags::MEMORY_READ)            { out |= vk::AccessFlags2::MEMORY_READ; }
+        if a.contains(AccessFlags::MEMORY_WRITE)           { out |= vk::AccessFlags2::MEMORY_WRITE; }
+        out
+    }
+}
+
+pub struct ImageBarrier {
+    pub image: ImageHandle,
+    pub aspect: Aspect,
+    pub old_layout: ImageLayout,
+    pub new_layout: ImageLayout,
+    pub src_stage: PipelineStages,
+    pub src_access: AccessFlags,
+    pub dst_stage: PipelineStages,
+    pub dst_access: AccessFlags,
+    pub base_mip: u32,
+    pub mip_count: u32,
+    pub base_layer: u32,
+    pub layer_count: u32,
+}
+
+impl ImageBarrier {
+    pub fn new(image: ImageHandle, aspect: Aspect) -> Self {
+        Self {
+            image,
+            aspect,
+            old_layout: ImageLayout::Undefined,
+            new_layout: ImageLayout::Undefined,
+            src_stage: PipelineStages::NONE,
+            src_access: AccessFlags::NONE,
+            dst_stage: PipelineStages::NONE,
+            dst_access: AccessFlags::NONE,
+            base_mip: 0,
+            mip_count: 1,
+            base_layer: 0,
+            layer_count: 1,
+        }
+    }
+
+    pub fn layout_transition(
+        image: ImageHandle,
+        aspect: Aspect,
+        old_layout: ImageLayout,
+        new_layout: ImageLayout,
+        src_stage: PipelineStages,
+        src_access: AccessFlags,
+        dst_stage: PipelineStages,
+        dst_access: AccessFlags,
+    ) -> Self {
+        Self {
+            image, aspect,
+            old_layout, new_layout,
+            src_stage, src_access,
+            dst_stage, dst_access,
+            base_mip: 0, mip_count: 1,
+            base_layer: 0, layer_count: 1,
+        }
+    }
+
+    pub fn with_src(mut self, stage: PipelineStages, access: AccessFlags) -> Self {
+        self.src_stage = stage;
+        self.src_access = access;
+        self
+    }
+
+    pub fn with_dst(mut self, stage: PipelineStages, access: AccessFlags) -> Self {
+        self.dst_stage = stage;
+        self.dst_access = access;
+        self
+    }
+
+    pub fn with_layouts(mut self, old: ImageLayout, new: ImageLayout) -> Self {
+        self.old_layout = old;
+        self.new_layout = new;
+        self
+    }
+
+    pub fn with_subresource(mut self, base_mip: u32, mip_count: u32, base_layer: u32, layer_count: u32) -> Self {
+        self.base_mip = base_mip;
+        self.mip_count = mip_count;
+        self.base_layer = base_layer;
+        self.layer_count = layer_count;
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Viewport {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub min_depth: f32,
+    pub max_depth: f32,
+}
+
+impl Viewport {
+    pub fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
+        Self { x, y, width, height, min_depth: 0.0, max_depth: 1.0 }
+    }
+
+    pub fn from_extent(width: u32, height: u32) -> Self {
+        Self::new(0.0, 0.0, width as f32, height as f32)
+    }
+
+    pub fn with_depth(mut self, min: f32, max: f32) -> Self {
+        self.min_depth = min;
+        self.max_depth = max;
+        self
+    }
+}
+
+impl From<Viewport> for vk::Viewport {
+    fn from(v: Viewport) -> Self {
+        vk::Viewport {
+            x: v.x,
+            y: v.y,
+            width: v.width,
+            height: v.height,
+            min_depth: v.min_depth,
+            max_depth: v.max_depth,
+        }
+    }
+}
+

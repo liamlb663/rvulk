@@ -6,19 +6,20 @@ use bitflags::bitflags;
 bitflags! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
     pub struct Features: u64 {
-        const DYNAMIC_RENDERING = 1 << 0;
-        const SYNCHRONIZATION_2 = 1 << 1;
-        const MAINTENANCE_4 = 1 << 2;
+        const DYNAMIC_RENDERING     = 1 << 0;
+        const SYNCHRONIZATION_2     = 1 << 1;
+        const MAINTENANCE_4         = 1 << 2;
+        const TIMELINE_SEMAPHORES   = 1 << 3;
 
-        const ACCELERATION_STRUCTURE = 1 << 3;
-        const RAY_TRACING_PIPELINE = 1 << 4;
-        const RAY_QUERY = 1 << 5;
+        const ACCELERATION_STRUCTURE = 1 << 61;
+        const RAY_TRACING_PIPELINE = 1 << 62;
+        const RAY_QUERY = 1 << 63;
     }
 }
 
 impl Features {
     pub fn mandatory() -> Self {
-        Self::DYNAMIC_RENDERING | Self::SYNCHRONIZATION_2
+        Self::DYNAMIC_RENDERING | Self::SYNCHRONIZATION_2 | Self::TIMELINE_SEMAPHORES
     }
 
     pub fn with_mandatory(self) -> Self {
@@ -72,6 +73,7 @@ impl DeviceFeatures {
         let features = features.with_mandatory();
 
         let vulkan12 = vk::PhysicalDeviceVulkan12Features::default()
+            .timeline_semaphore(features.contains(Features::TIMELINE_SEMAPHORES))
             .buffer_device_address(features.contains(Features::ACCELERATION_STRUCTURE));
 
         let vulkan13 = vk::PhysicalDeviceVulkan13Features::default()
