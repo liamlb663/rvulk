@@ -83,7 +83,7 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
 
     let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
 
-    // ─── Record command buffer ───
+    // Record command buffer
     let command_info = graphics::vulkan::commands::pool::CommandPoolCreateInfo {
         queue: ctx.device.queues.graphics.as_ref().unwrap(),
         transient: true,
@@ -107,7 +107,7 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
     // Begin rendering - clears the image with cornflower blue
     {
         let _pass = recording.begin_rendering(&ctx, &render_targets)?;
-    } 
+    }
     // RenderPass dropped here -> cmd_end_rendering
 
     // Transition image: Attachment -> General
@@ -118,11 +118,27 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
             .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
     ])?;
 
-    let _buf = recording.end()?;
+    let buf = recording.end()?;
 
-    println!("Recorded render pass: cleared {}x{} target with cornflower blue", width, height);
+    let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx)?;
 
-    // ─── Cleanup ───
+    let signal = graphics::vulkan::commands::submit::SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
+
+    // Submit to queue
+    let queue = ctx.device.queues.graphics.as_ref().unwrap();
+    let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
+        wait_semaphores: &[],
+        command_buffers: &[&buf],
+        signal_semaphores: &[signal],
+    };
+    queue.submit(&ctx.device, &[submit_info])?;
+
+    exec_over.wait(1, u64::MAX)?;
+    drop(exec_over);
+
+    println!("Submitted and executed render pass: cleared {}x{} target with cornflower blue", width, height);
+
+    // Cleanup
     ctx.resources.image_views.destroy(rt_view, 0)?;
     ctx.resources.images.destroy(rt_image, 0)?;
     ctx.resources.free_ready(1);
