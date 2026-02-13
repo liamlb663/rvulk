@@ -166,17 +166,20 @@ fn pick_present_mode(
     }
 }
 
-fn require_color_attachment_usage(
+fn check_image_usage_flags(
     caps: &vk::SurfaceCapabilitiesKHR,
-) -> Result<vk::ImageUsageFlags, SwapchainCreateError> {
+    requested_usage: ImageUsage,
+) -> Result<ImageUsage, SwapchainCreateError> {
     let supported = caps.supported_usage_flags;
 
-    if !supported.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT) {
-        return Err(SwapchainCreateError::MissingColorAttachmentUsage(supported));
+    let vk_usage: vk::ImageUsageFlags = requested_usage.into();
+
+    if !supported.contains(vk_usage) {
+        return Err(SwapchainCreateError::ImageUsageNotSupported(supported, requested_usage));
     }
 
     // Request exactly what we need for the present pass.
-    Ok(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+    Ok(requested_usage)
 }
 
 pub fn pick_swapchain_description(cfg: &SwapchainCreateInfo, context: &Context) -> Result<SwapchainDescription, SwapchainCreateError> {
@@ -211,7 +214,9 @@ pub fn pick_swapchain_description(cfg: &SwapchainCreateInfo, context: &Context) 
         SwapchainPresentMode::try_from(present_mode).map_err(|_| SwapchainCreateError::PresentModeNotSupported(present_mode))?
     };
 
-    Ok(SwapchainDescription { format, color_space, extent, image_count, sharing_mode, family_indices, present_mode })
+    let image_usage = check_image_usage_flags(&caps, cfg.image_usage)?;
+
+    Ok(SwapchainDescription { format, color_space, extent, image_count, sharing_mode, family_indices, present_mode, image_usage })
 }
 
 pub fn create_swapchain(
@@ -226,7 +231,6 @@ pub fn create_swapchain(
         .ok_or(SwapchainCreateError::NoSurface)?;
 
     let caps = get_surface_capabilities(context, surface)?;
-    let image_usage = require_color_attachment_usage(&caps)?;
 
     let mut swapchain_info = vk::SwapchainCreateInfoKHR::default()
         .flags(vk::SwapchainCreateFlagsKHR::empty())
@@ -236,7 +240,7 @@ pub fn create_swapchain(
         .image_color_space(desc.color_space.into())
         .image_extent(slice_to_extent(desc.extent))
         .image_array_layers(1)
-        .image_usage(image_usage)
+        .image_usage(desc.image_usage.into())
         .image_sharing_mode(desc.sharing_mode.into())
         .queue_family_indices(desc.family_indices.as_slice())
         .pre_transform(caps.current_transform)

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use crate::types::*;
+use crate::{types::*, vulkan::{image::Image, image_view::{ImageView, ImageViewCreateInfo}}};
 
 use ash::vk;
 
@@ -15,8 +15,6 @@ pub enum SwapchainCreateError {
     NoSurface,
     #[error("Error querying surface properties")]
     SurfaceQuery(vk::Result),
-    #[error("Surface does not support swapchain COLOR_ATTACHMENT usage: {0:?}")]
-    MissingColorAttachmentUsage(vk::ImageUsageFlags),
     #[error("Error getting the swapchain images")]
     SwapchainImages(vk::Result),
     #[error("Error creating the swapchain image views")]
@@ -27,6 +25,8 @@ pub enum SwapchainCreateError {
     ImageColorSpaceNotSupported(vk::ColorSpaceKHR),
     #[error("Chosen present mode not supported!: {0:?}")]
     PresentModeNotSupported(vk::PresentModeKHR),
+    #[error("Chosen image usage not supported!: (supported: {0:?}, requested: {0:?})")]
+    ImageUsageNotSupported(vk::ImageUsageFlags, ImageUsage),
 }
 
 pub struct SwapchainCreateInfo {
@@ -35,6 +35,7 @@ pub struct SwapchainCreateInfo {
     pub desired_image_count: Option<u32>,
     pub extent: [u32; 2],
     pub present_mode: SwapchainPresentMode,
+    pub image_usage: ImageUsage,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -43,8 +44,8 @@ pub struct SwapchainRecreateInfo {
     pub color_mode: Option<SwapchainColorMode>,
     pub desired_image_count: Option<Option<u32>>,
     pub extent: Option<[u32; 2]>,
-
     pub present_mode: Option<SwapchainPresentMode>,
+    pub image_usage: Option<ImageUsage>,
 }
 
 impl SwapchainCreateInfo {
@@ -57,11 +58,13 @@ impl SwapchainCreateInfo {
                 .unwrap_or(self.desired_image_count),
             extent: new_cfg.extent.unwrap_or(self.extent),
             present_mode: new_cfg.present_mode.unwrap_or(self.present_mode),
+            image_usage: new_cfg.image_usage.unwrap_or(self.image_usage),
         }
     }
 
 }
 
+#[derive(Clone)]
 pub struct SwapchainDescription {
     pub format: ImageFormat,
     pub color_space: ColorSpace,
@@ -70,12 +73,31 @@ pub struct SwapchainDescription {
     pub present_mode: SwapchainPresentMode,
     pub sharing_mode: SwapchainSharingMode,
     pub family_indices: Vec<u32>,
+    pub image_usage: ImageUsage,
+}
+
+impl From<SwapchainDescription> for ImageDescription {
+    fn from(value: SwapchainDescription) -> Self {
+        Self {
+            name: None,
+            image_type: ImageType::new(ImageDimension::D2, 1),
+            extent: [value.extent[0], value.extent[1], 1],
+            mip_levels: 1,
+            samples: SampleCount::X1,
+            format: value.format,
+            tiling: ImageTiling::Optimal,
+            initial_layout: ImageLayout::Undefined,
+            image_usage: value.image_usage,
+            memory_usage: MemoryUsage::GpuOnly,
+            memory_flags: MemoryFlags::NONE,
+        }
+    }
 }
 
 pub struct SwapchainBundle {
     pub(crate) swapchain: vk::SwapchainKHR,
-    pub(crate) images: Vec<vk::Image>,
-    pub(crate) image_views: Vec<vk::ImageView>,
+    pub(crate) images: Vec<ImageHandle>,
+    pub(crate) image_views: Vec<ImageViewHandle>,
 }
 
 impl SwapchainBundle {
@@ -90,38 +112,36 @@ impl SwapchainBundle {
         let swapchain =
             create::create_swapchain(&swapchain_desc, context, swapchain_loader, old_swapchain)?;
 
-        let images = unsafe {
+        let vk_images = unsafe {
             swapchain_loader
                 .get_swapchain_images(swapchain)
                 .map_err(SwapchainCreateError::SwapchainImages)?
         };
 
-        let device = &context.device.vk;
-        let mut image_views = Vec::with_capacity(images.len());
+        let mut image_desc: ImageDescription = swapchain_desc.clone().into();
+        let images: Vec<ImageHandle> = vk_images.iter()
+            .enumerate()
+            .map(|(index, &img)| {
+                image_desc.name = Some(format!("Swapchain: {index}"));
+                Image::from_swapchain(context, img, index, &image_desc).unwrap()
+            })
+            .collect();
 
-        for &image in &images {
-            let view_info = vk::ImageViewCreateInfo::default()
-                .image(image)
-                .view_type(vk::ImageViewType::TYPE_2D)
-                .format(swapchain_desc.format.into())
-                .components(vk::ComponentMapping::default())
-                .subresource_range(
-                    vk::ImageSubresourceRange::default()
-                        .aspect_mask(vk::ImageAspectFlags::COLOR)
-                        .base_mip_level(0)
-                        .level_count(1)
-                        .base_array_layer(0)
-                        .layer_count(1),
-                );
 
-            let view = unsafe {
-                device
-                    .create_image_view(&view_info, None)
-                    .map_err(SwapchainCreateError::ImageViewCreate)?
-            };
+        let view_cfg = ImageViewCreateInfo {
+            name_override: None,
+            image_type_override: None,
+            base_mip: 0,
+            mip_count: None,
+            base_layer: 0,
+            layer_count: None,
+        };
 
-            image_views.push(view);
-        }
+        let image_views = images.iter()
+            .map(|img| {
+                ImageView::new(img.clone(), context, &view_cfg).unwrap()
+            })
+            .collect();
 
         Ok((
             Self {
@@ -135,10 +155,10 @@ impl SwapchainBundle {
 
     pub fn destroy(&mut self, context: &Context, swapchain_loader: &ash::khr::swapchain::Device) {
         unsafe {
-            let device = &context.device.vk;
+            let resources = &context.resources;
 
-            for &view in &self.image_views {
-                device.destroy_image_view(view, None);
+            for view in self.image_views.clone() {
+                let _ = resources.image_views.destroy(view, 0);
             }
             self.image_views.clear();
 
@@ -147,7 +167,12 @@ impl SwapchainBundle {
                 self.swapchain = vk::SwapchainKHR::null();
             }
 
+            for image in self.images.clone() {
+                let _ = resources.images.destroy(image, 0);
+            }
             self.images.clear();
+
+            resources.free_ready(0);
         }
     }
 }

@@ -191,7 +191,7 @@ impl OwnedImageSource {
 }
 
 pub struct SwapchainImageSource {
-    pub image_index: u32,
+    pub image_index: usize,
 }
 
 pub enum ImageMemorySource {

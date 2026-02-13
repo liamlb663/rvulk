@@ -177,6 +177,20 @@ impl Image {
         Ok(context.resources.images.insert(image))
     }
 
+    pub(crate) fn from_swapchain(context: &Context, vk: vk::Image, index: usize, cfg: &ImageDescription) -> Result<ImageHandle, ImageCreateError> {
+        let memory = Arc::new(Mutex::new(ImageMemorySource::Swapchain(
+            SwapchainImageSource { image_index: index }
+        )));
+
+        let image = Self {
+            vk,
+            image_description: cfg.to_owned(),
+            memory
+        };
+
+        Ok(context.resources.images.insert(image))
+    }
+
     pub fn memory_guard(&self) -> ImageMemorySourceGuard<'_> {
         let lock = self.memory.lock().expect("Mutex to lock!");
         ImageMemorySourceGuard::from_lock(lock)
