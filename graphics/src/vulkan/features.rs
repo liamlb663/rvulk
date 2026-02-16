@@ -10,6 +10,7 @@ bitflags! {
         const SYNCHRONIZATION_2     = 1 << 1;
         const MAINTENANCE_4         = 1 << 2;
         const TIMELINE_SEMAPHORES   = 1 << 3;
+        const SWAPCHAIN             = 1 << 4;
 
         const ACCELERATION_STRUCTURE = 1 << 61;
         const RAY_TRACING_PIPELINE = 1 << 62;
@@ -40,6 +41,10 @@ impl Features {
 
     pub fn device_extensions(&self) -> Vec<CString> {
         let mut extensions = Vec::new();
+
+        if self.contains(Self::SWAPCHAIN) {
+            extensions.push(CString::new("VK_KHR_swapchain").unwrap());
+        }
 
         if self.contains(Self::ACCELERATION_STRUCTURE) {
             extensions.push(CString::new("VK_KHR_deferred_host_operations").unwrap());

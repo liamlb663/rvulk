@@ -20,7 +20,11 @@ fn windowed_init(
     context_cfg: &graphics::context::ContextCreateInfo,
 ) -> (Option<graphics::window::Window>, Arc<graphics::context::Context>) {
     let window = graphics::window::Window::new(window_cfg).unwrap();
-    let ctx = Arc::new(graphics::context::Context::new(Some(&window), context_cfg.clone()).unwrap());
+
+    let mut context_cfg = context_cfg.clone();
+    context_cfg.features |= graphics::vulkan::features::Features::SWAPCHAIN;
+
+    let ctx = Arc::new(graphics::context::Context::new(Some(&window), context_cfg).unwrap());
 
     (Some(window), ctx)
 }
@@ -33,9 +37,24 @@ fn headless_init(
     (None, ctx)
 }
 
-fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Context>) -> anyhow::Result<()> {
+fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Context>) -> anyhow::Result<()> {
     let width = 800u32;
     let height = 600u32;
+
+    let mut swapchain = if window.is_some() {
+        let sc_cfg = graphics::vulkan::swapchain::SwapchainCreateInfo {
+            sharing_mode: SwapchainSharingMode::Concurrent,
+            color_mode: SwapchainColorMode::Sdr8,
+            desired_image_count: None,
+            extent: [width, height],
+            present_mode: SwapchainPresentMode::Mailbox,
+            image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_DST,
+        };
+
+        Some(graphics::vulkan::swapchain::Swapchain::new(Arc::clone(&ctx), sc_cfg)?)
+    } else {
+        None
+    };
 
     // Create render target image
     let rt_image_cfg = ImageDescription {
