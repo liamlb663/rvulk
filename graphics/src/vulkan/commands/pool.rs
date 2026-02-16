@@ -51,7 +51,7 @@ pub struct CommandPool {
     context: Arc<Context>,  // Prevent child from outliving parent
 
     buffers: Vec<vk::CommandBuffer>,
-    queue_family_index: u32,
+    _queue_family_index: u32,
 }
 
 impl CommandPool {
@@ -70,7 +70,7 @@ impl CommandPool {
             vk: command_pool,
             context,
             buffers: Vec::new(),
-            queue_family_index: cfg.queue.family_info.index,
+            _queue_family_index: cfg.queue.family_info.index,
         })
     }
 
