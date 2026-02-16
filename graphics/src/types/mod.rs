@@ -19,3 +19,9 @@ pub use swapchain::*;
 pub mod commands;
 pub use commands::*;
 
+pub mod presentation;
+pub use presentation::*;
+
+pub mod sync;
+pub use sync::*;
+

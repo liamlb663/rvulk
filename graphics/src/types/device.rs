@@ -45,8 +45,15 @@ pub(crate) struct DeviceCandidate {
 
 #[derive(Debug, Clone)]
 pub struct Queue {
-    pub(crate) queue: vk::Queue,
+    pub(crate) vk: vk::Queue,
     pub(crate) family_info: QueueFamilyInfo,
+}
+
+pub enum QueueType {
+    Graphics,
+    Transfer,
+    Compute,
+    Present,
 }
 
 #[derive(Debug, Clone)]
@@ -55,6 +62,31 @@ pub struct Queues {
     pub transfer: Option<Queue>,
     pub compute: Option<Queue>,
     pub present: Option<Queue>,
+}
+
+impl Queues {
+    pub fn get_queue(&self, queue_type: QueueType) -> &Queue {
+        match queue_type {
+            QueueType::Graphics => self.graphics.as_ref(),
+            QueueType::Transfer => self.transfer.as_ref(),
+            QueueType::Compute => self.compute.as_ref(),
+            QueueType::Present => self.present.as_ref(),
+        }
+        .or(self.graphics.as_ref())
+        .expect("Graphics queue must exist")
+    }
+
+    // TODO: mutable borrow of the queue
+    //pub fn get_queue_mut(&mut self, queue_type: QueueType) -> &mut Queue {
+    //    match queue_type {
+    //        QueueType::Graphics => self.graphics.as_mut(),
+    //        QueueType::Transfer => self.transfer.as_mut(),
+    //        QueueType::Compute => self.compute.as_mut(),
+    //        QueueType::Present => self.present.as_mut(),
+    //    }
+    //    .or(self.graphics.as_mut())
+    //    .expect("Graphics queue must exist")
+    //}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

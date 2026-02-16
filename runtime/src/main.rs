@@ -85,7 +85,7 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
 
     // Record command buffer
     let command_info = graphics::vulkan::commands::pool::CommandPoolCreateInfo {
-        queue: ctx.device.queues.graphics.as_ref().unwrap(),
+        queue: ctx.device.queues.get_queue(QueueType::Graphics),
         transient: true,
     };
 
@@ -122,7 +122,7 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
 
     let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx)?;
 
-    let signal = graphics::vulkan::commands::submit::SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
+    let signal = SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
 
     // Submit to queue
     let queue = ctx.device.queues.graphics.as_ref().unwrap();

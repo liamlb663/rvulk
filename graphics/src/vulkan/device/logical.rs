@@ -62,7 +62,7 @@ fn get_single_queue(device: &ash::Device, indexes: &mut HashMap<u32, u32>, famil
         *indexes.get_mut(&family_info.index).unwrap() += 1;
     }
 
-    Some(Queue { queue, family_info: family_info.clone() })
+    Some(Queue { vk: queue, family_info: family_info.clone() })
 }
 
 fn get_queues(device: &ash::Device, families: &QueueFamilyInfos) -> Queues {

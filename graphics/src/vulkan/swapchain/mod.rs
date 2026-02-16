@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use crate::{types::*, vulkan::{image::Image, image_view::{ImageView, ImageViewCreateInfo}}};
+use crate::{types::*, vulkan::{fence::Fence, image::Image, image_view::{ImageView, ImageViewCreateInfo}, semaphore::BinarySemaphore}};
 
 use ash::vk;
 
@@ -27,6 +27,44 @@ pub enum SwapchainCreateError {
     PresentModeNotSupported(vk::PresentModeKHR),
     #[error("Chosen image usage not supported!: (supported: {0:?}, requested: {0:?})")]
     ImageUsageNotSupported(vk::ImageUsageFlags, ImageUsage),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SwapchainPresentError {
+    #[error("swapchain out of date")]
+    OutOfDate,
+    #[error("surface lost")]
+    SurfaceLost,
+    #[error("timeout while acquiring image")]
+    Timeout,
+    #[error("device lost")]
+    DeviceLost,
+    #[error("vk error: {0}")]
+    Unknown(vk::Result),
+}
+
+impl PresenterErrorExt for SwapchainPresentError {
+    fn hint(&self) -> RecoveryHint {
+        match self {
+            SwapchainPresentError::OutOfDate | SwapchainPresentError::SurfaceLost => RecoveryHint::Recreate,
+            SwapchainPresentError::Timeout => RecoveryHint::Retry,
+
+            SwapchainPresentError::DeviceLost | SwapchainPresentError::Unknown(_) => RecoveryHint::Fatal,
+        }
+    }
+}
+impl From<vk::Result> for SwapchainPresentError {
+    fn from(err: vk::Result) -> Self {
+        match err {
+            vk::Result::ERROR_OUT_OF_DATE_KHR => Self::OutOfDate,
+            vk::Result::TIMEOUT => Self::Timeout,
+
+            vk::Result::ERROR_SURFACE_LOST_KHR => Self::SurfaceLost,
+
+            vk::Result::ERROR_DEVICE_LOST => Self::DeviceLost,
+            other => Self::Unknown(other),
+        }
+    }
 }
 
 pub struct SwapchainCreateInfo {
@@ -183,6 +221,7 @@ pub struct Swapchain {
     cfg: SwapchainCreateInfo,
     swapchain_loader: ash::khr::swapchain::Device,
     context: Arc<Context>,
+    needs_recreate: bool,
 }
 
 impl Swapchain {
@@ -201,6 +240,7 @@ impl Swapchain {
             cfg,
             swapchain_loader,
             context,
+            needs_recreate: false,
         })
     }
 
@@ -224,6 +264,60 @@ impl Swapchain {
             &self.swapchain_loader,
             Some(self.bundle.swapchain),
         )?;
+
+        Ok(())
+    }
+}
+
+impl Presenter for Swapchain {
+    type Error = SwapchainPresentError;
+
+    fn acquire_image(
+        &mut self,
+        timeout: u64,
+        acquire: &BinarySemaphore,
+        fence: &Fence
+    ) -> Result<AcquiredImage, Self::Error> {
+        let (image_index, suboptimal) = unsafe {
+            self.swapchain_loader.acquire_next_image(
+                self.bundle.swapchain,
+                timeout,
+                acquire.vk,
+                fence.vk,
+            )
+        }
+        .map_err(SwapchainPresentError::from)?;
+
+        if suboptimal { self.needs_recreate = true; }
+
+        Ok(AcquiredImage {
+            index: image_index,
+            image: self.bundle.images[image_index as usize],
+            view: self.bundle.image_views[image_index as usize],
+        })
+    }
+
+    fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), Self::Error> {
+        let swapchains = [self.bundle.swapchain];
+        let indices = [img.index];
+        let wait_semaphores = [render_finished.vk];
+
+        let present_info = vk::PresentInfoKHR::default()
+            .wait_semaphores(&wait_semaphores)
+            .swapchains(&swapchains)
+            .image_indices(&indices);
+
+        let present_queue = self.context.device.queues.get_queue(QueueType::Present);
+
+        let suboptimal = unsafe {
+            self.swapchain_loader
+                .queue_present(present_queue.vk, &present_info)
+        }
+        .map_err(SwapchainPresentError::from)?;
+
+        if suboptimal {
+            self.needs_recreate = true;
+        }
 
         Ok(())
     }

@@ -2,7 +2,6 @@ use ash::vk;
 
 use crate::types::*;
 use crate::vulkan::device::Device;
-use crate::vulkan::semaphore::{BinarySemaphore, TimelineSemaphore};
 
 use super::buffer::CommandBuffer;
 
@@ -10,16 +9,6 @@ use super::buffer::CommandBuffer;
 pub enum SubmitError {
     #[error("Queue submit failed: {0}")]
     Submit(vk::Result),
-}
-
-pub enum WaitSemaphore<'a> {
-    Binary(&'a BinarySemaphore, PipelineStages),
-    Timeline(&'a TimelineSemaphore, u64, PipelineStages),
-}
-
-pub enum SignalSemaphore<'a> {
-    Binary(&'a BinarySemaphore, PipelineStages),
-    Timeline(&'a TimelineSemaphore, u64, PipelineStages),
 }
 
 pub struct SubmitInfo<'a> {
@@ -81,7 +70,7 @@ impl Queue {
         }).collect();
 
         unsafe {
-            device.vk.queue_submit2(self.queue, &vk_submits, vk::Fence::null())
+            device.vk.queue_submit2(self.vk, &vk_submits, vk::Fence::null())
                 .map_err(SubmitError::Submit)
         }
     }
