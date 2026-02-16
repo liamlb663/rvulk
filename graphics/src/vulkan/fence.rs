@@ -30,6 +30,14 @@ impl Fence {
             context
         })
     }
+
+    pub fn reset(&self) -> Result<(), vk::Result> {
+        unsafe { self.context.device.vk.reset_fences(&[self.vk]) }
+    }
+
+    pub fn wait(&self, timeout_ns: u64) -> Result<(), vk::Result> {
+        unsafe { self.context.device.vk.wait_for_fences(&[self.vk], true, timeout_ns) }
+    }
 }
 
 impl Drop for Fence {

@@ -207,3 +207,80 @@ impl From<Viewport> for vk::Viewport {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlitFilter {
+    Nearest,
+    Linear,
+}
+
+impl From<BlitFilter> for vk::Filter {
+    fn from(f: BlitFilter) -> Self {
+        match f {
+            BlitFilter::Nearest => vk::Filter::NEAREST,
+            BlitFilter::Linear => vk::Filter::LINEAR,
+        }
+    }
+}
+
+pub struct BlitRegion {
+    pub src_aspect: Aspect,
+    pub src_mip: u32,
+    pub src_base_layer: u32,
+    pub src_layer_count: u32,
+    pub src_offsets: [[i32; 3]; 2],
+    pub dst_aspect: Aspect,
+    pub dst_mip: u32,
+    pub dst_base_layer: u32,
+    pub dst_layer_count: u32,
+    pub dst_offsets: [[i32; 3]; 2],
+}
+
+impl BlitRegion {
+    pub fn color(src_extent: [u32; 2], dst_extent: [u32; 2]) -> Self {
+        Self {
+            src_aspect: Aspect::Color,
+            src_mip: 0,
+            src_base_layer: 0,
+            src_layer_count: 1,
+            src_offsets: [
+                [0, 0, 0],
+                [src_extent[0] as i32, src_extent[1] as i32, 1],
+            ],
+            dst_aspect: Aspect::Color,
+            dst_mip: 0,
+            dst_base_layer: 0,
+            dst_layer_count: 1,
+            dst_offsets: [
+                [0, 0, 0],
+                [dst_extent[0] as i32, dst_extent[1] as i32, 1],
+            ],
+        }
+    }
+}
+
+impl From<&BlitRegion> for vk::ImageBlit2<'_> {
+    fn from(r: &BlitRegion) -> Self {
+        vk::ImageBlit2::default()
+            .src_subresource(vk::ImageSubresourceLayers {
+                aspect_mask: r.src_aspect.into(),
+                mip_level: r.src_mip,
+                base_array_layer: r.src_base_layer,
+                layer_count: r.src_layer_count,
+            })
+            .src_offsets([
+                vk::Offset3D { x: r.src_offsets[0][0], y: r.src_offsets[0][1], z: r.src_offsets[0][2] },
+                vk::Offset3D { x: r.src_offsets[1][0], y: r.src_offsets[1][1], z: r.src_offsets[1][2] },
+            ])
+            .dst_subresource(vk::ImageSubresourceLayers {
+                aspect_mask: r.dst_aspect.into(),
+                mip_level: r.dst_mip,
+                base_array_layer: r.dst_base_layer,
+                layer_count: r.dst_layer_count,
+            })
+            .dst_offsets([
+                vk::Offset3D { x: r.dst_offsets[0][0], y: r.dst_offsets[0][1], z: r.dst_offsets[0][2] },
+                vk::Offset3D { x: r.dst_offsets[1][0], y: r.dst_offsets[1][1], z: r.dst_offsets[1][2] },
+            ])
+    }
+}
+

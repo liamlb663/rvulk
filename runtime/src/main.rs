@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, thread::sleep, time::Duration};
 
 use graphics::types::*;
 use smallvec::smallvec;
@@ -66,7 +66,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
         format: ImageFormat::R8G8B8A8Srgb,
         tiling: ImageTiling::Optimal,
         initial_layout: ImageLayout::Undefined,
-        image_usage: ImageUsage::COLOR_TARGET,
+        image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_SRC,
         memory_usage: MemoryUsage::GpuOnly,
         memory_flags: MemoryFlags::NONE,
     };
@@ -129,33 +129,98 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
     }
     // RenderPass dropped here -> cmd_end_rendering
 
-    // Transition image: Attachment -> General
+    // Transition image: Attachment -> CopySrc (for blitting to swapchain)
     recording.pipeline_barrier(&ctx, &[
         ImageBarrier::new(rt_image.clone(), Aspect::Color)
-            .with_layouts(ImageLayout::Attachment, ImageLayout::General)
+            .with_layouts(ImageLayout::Attachment, ImageLayout::CopySrc)
             .with_src(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE)
-            .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
+            .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_READ),
     ])?;
 
-    let buf = recording.end()?;
+    if let Some(ref mut swapchain) = swapchain {
+        use graphics::types::Presenter;
 
-    let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx)?;
+        let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx))?;
+        let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx))?;
+        let fence = graphics::vulkan::fence::Fence::new(Arc::clone(&ctx))?;
 
-    let signal = SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
+        fence.reset()?;
+        let acquired = swapchain.acquire_image(u64::MAX, &image_available, &fence)?;
+        fence.wait(u64::MAX)?;
 
-    // Submit to queue
-    let queue = ctx.device.queues.graphics.as_ref().unwrap();
-    let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
-        wait_semaphores: &[],
-        command_buffers: &[&buf],
-        signal_semaphores: &[signal],
-    };
-    queue.submit(&ctx.device, &[submit_info])?;
+        // Transition swapchain image: Undefined -> CopyDst
+        recording.pipeline_barrier(&ctx, &[
+            ImageBarrier::new(acquired.image, Aspect::Color)
+                .with_layouts(ImageLayout::Undefined, ImageLayout::CopyDst)
+                .with_src(PipelineStages::TOP_OF_PIPE, AccessFlags::NONE)
+                .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE),
+        ])?;
 
-    exec_over.wait(1, u64::MAX)?;
-    drop(exec_over);
+        // Blit RT image -> swapchain image
+        let region = BlitRegion::color(
+            [width, height],
+            swapchain.desc.extent,
+        );
 
-    println!("Submitted and executed render pass: cleared {}x{} target with cornflower blue", width, height);
+        recording.blit_image(
+            &ctx,
+            &rt_image,
+            ImageLayout::CopySrc,
+            &acquired.image,
+            ImageLayout::CopyDst,
+            &[region],
+            BlitFilter::Linear,
+        )?;
+
+        // Transition swapchain image: CopyDst -> Present
+        recording.pipeline_barrier(&ctx, &[
+            ImageBarrier::new(acquired.image, Aspect::Color)
+                .with_layouts(ImageLayout::CopyDst, ImageLayout::Present)
+                .with_src(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE)
+                .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
+        ])?;
+
+        let buf = recording.end()?;
+
+        // Submit: wait on image_available, signal render_finished
+        let queue = ctx.device.queues.graphics.as_ref().unwrap();
+        let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
+            wait_semaphores: &[
+                WaitSemaphore::Binary(&image_available, PipelineStages::TRANSFER),
+            ],
+            command_buffers: &[&buf],
+            signal_semaphores: &[
+                SignalSemaphore::Binary(&render_finished, PipelineStages::TRANSFER),
+            ],
+        };
+        queue.submit(&ctx.device, &[submit_info])?;
+
+        // Present: waits on render_finished
+        swapchain.present(acquired, &render_finished)?;
+
+        ctx.device.wait_idle();
+
+        sleep(Duration::from_millis(250));
+        println!("Rendered and presented {}x{} cornflower blue to swapchain", width, height);
+    } else {
+        // Headless: just finish and wait
+        let buf = recording.end()?;
+
+        let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx)?;
+        let signal = SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
+
+        let queue = ctx.device.queues.graphics.as_ref().unwrap();
+        let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
+            wait_semaphores: &[],
+            command_buffers: &[&buf],
+            signal_semaphores: &[signal],
+        };
+        queue.submit(&ctx.device, &[submit_info])?;
+
+        exec_over.wait(1, u64::MAX)?;
+
+        println!("Rendered {}x{} cornflower blue (headless)", width, height);
+    }
 
     // Cleanup
     ctx.resources.image_views.destroy(rt_view, 0)?;

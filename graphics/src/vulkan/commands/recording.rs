@@ -96,5 +96,42 @@ impl<'a> Recording<'a> {
 
         Ok(RenderPass::new(self.device, self))
     }
+
+    pub fn blit_image(
+        &mut self,
+        context: &Context,
+        src: &ImageHandle,
+        src_layout: ImageLayout,
+        dst: &ImageHandle,
+        dst_layout: ImageLayout,
+        regions: &[BlitRegion],
+        filter: BlitFilter,
+    ) -> Result<(), CommandError> {
+        let src_image = context.resources.images
+            .with(src, |img| img.vk)
+            .map_err(|_| CommandError::InvalidBarrierImage)?;
+
+        let dst_image = context.resources.images
+            .with(dst, |img| img.vk)
+            .map_err(|_| CommandError::InvalidBarrierImage)?;
+
+        let vk_regions: Vec<vk::ImageBlit2> = regions.iter()
+            .map(|r| r.into())
+            .collect();
+
+        let blit_info = vk::BlitImageInfo2::default()
+            .src_image(src_image)
+            .src_image_layout(src_layout.into())
+            .dst_image(dst_image)
+            .dst_image_layout(dst_layout.into())
+            .regions(&vk_regions)
+            .filter(filter.into());
+
+        unsafe {
+            self.device.vk.cmd_blit_image2(self.vk, &blit_info);
+        }
+
+        Ok(())
+    }
 }
 
