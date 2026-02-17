@@ -42,7 +42,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
     let height = 600u32;
 
     let mut swapchain = if window.is_some() {
-        let sc_cfg = graphics::vulkan::swapchain::SwapchainCreateInfo {
+        let sc_cfg = graphics::presenters::swapchain::SwapchainCreateInfo {
             sharing_mode: SwapchainSharingMode::Concurrent,
             color_mode: SwapchainColorMode::Sdr8,
             desired_image_count: None,
@@ -51,7 +51,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
             image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_DST,
         };
 
-        Some(graphics::vulkan::swapchain::Swapchain::new(Arc::clone(&ctx), sc_cfg)?)
+        Some(graphics::presenters::swapchain::Swapchain::new(Arc::clone(&ctx), sc_cfg)?)
     } else {
         None
     };
@@ -198,6 +198,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
         // Present: waits on render_finished
         swapchain.present(acquired, &render_finished)?;
 
+        sleep(Duration::from_millis(500));
         ctx.device.wait_idle();
 
         sleep(Duration::from_millis(250));
