@@ -1,4 +1,4 @@
-use std::{sync::Arc, thread::sleep, time::Duration};
+use std::sync::Arc;
 
 use graphics::types::*;
 use smallvec::smallvec;
@@ -198,10 +198,8 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
         // Present: waits on render_finished
         swapchain.present(acquired, &render_finished)?;
 
-        sleep(Duration::from_millis(500));
         ctx.device.wait_idle();
 
-        sleep(Duration::from_millis(250));
         println!("Rendered and presented {}x{} cornflower blue to swapchain", width, height);
     } else {
         // Headless: just finish and wait
@@ -222,6 +220,8 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
 
         println!("Rendered {}x{} cornflower blue (headless)", width, height);
     }
+
+    drop(swapchain);
 
     // Cleanup
     ctx.resources.image_views.destroy(rt_view, 0)?;

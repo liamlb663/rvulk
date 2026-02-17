@@ -199,7 +199,8 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
-        gfx_trace!("Dropped Image");
+        let name = self.image_description.name.clone().unwrap_or("N/A".to_string());
+        gfx_trace!("Dropped Image: {name}");
 
         let mut memory_guard = self.memory_guard();
 

@@ -209,8 +209,6 @@ impl SwapchainBundle {
                 let _ = resources.images.destroy(image, 0);
             }
             self.images.clear();
-
-            resources.free_ready(0);
         }
     }
 }
