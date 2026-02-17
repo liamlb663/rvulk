@@ -21,7 +21,7 @@ pub struct AcquiredImage {
 pub trait Presenter {
     type Error: std::error::Error + Send + Sync + 'static + PresenterErrorExt;
 
-    fn acquire_image(&mut self, timeout: u64, acquire: &BinarySemaphore, fence: &Fence) -> Result<AcquiredImage, Self::Error>;
+    fn acquire_image(&mut self, timeout: u64, acquire: &BinarySemaphore, fence: Option<&Fence>) -> Result<AcquiredImage, Self::Error>;
     fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), Self::Error>;
 }
 

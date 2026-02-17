@@ -8,15 +8,15 @@ use crate::context::Context;
 mod create;
 
 #[derive(Debug, thiserror::Error)]
-pub enum SwapchainCreateError {
+pub enum ScreenPresenterCreateError {
     #[error("Error creating swapchain: {0}")]
-    ErrorCreatingSwapchain(vk::Result),
+    ErrorCreatingScreenPresenter(vk::Result),
     #[error("No valid surface")]
     NoSurface,
     #[error("Error querying surface properties")]
     SurfaceQuery(vk::Result),
     #[error("Error getting the swapchain images")]
-    SwapchainImages(vk::Result),
+    SurfaceImages(vk::Result),
     #[error("Error creating the swapchain image views")]
     ImageViewCreate(vk::Result),
     #[error("Chosen format not supported!: {0:?}")]
@@ -30,30 +30,30 @@ pub enum SwapchainCreateError {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum SwapchainPresentError {
-    #[error("swapchain out of date")]
+pub enum ScreenPresentError {
+    #[error("Screen presenter out of date")]
     OutOfDate,
-    #[error("surface lost")]
+    #[error("Surface lost")]
     SurfaceLost,
-    #[error("timeout while acquiring image")]
+    #[error("Timeout while acquiring image")]
     Timeout,
-    #[error("device lost")]
+    #[error("Device lost")]
     DeviceLost,
     #[error("vk error: {0}")]
     Unknown(vk::Result),
 }
 
-impl PresenterErrorExt for SwapchainPresentError {
+impl PresenterErrorExt for ScreenPresentError {
     fn hint(&self) -> RecoveryHint {
         match self {
-            SwapchainPresentError::OutOfDate | SwapchainPresentError::SurfaceLost => RecoveryHint::Recreate,
-            SwapchainPresentError::Timeout => RecoveryHint::Retry,
+            ScreenPresentError::OutOfDate | ScreenPresentError::SurfaceLost => RecoveryHint::Recreate,
+            ScreenPresentError::Timeout => RecoveryHint::Retry,
 
-            SwapchainPresentError::DeviceLost | SwapchainPresentError::Unknown(_) => RecoveryHint::Fatal,
+            ScreenPresentError::DeviceLost | ScreenPresentError::Unknown(_) => RecoveryHint::Fatal,
         }
     }
 }
-impl From<vk::Result> for SwapchainPresentError {
+impl From<vk::Result> for ScreenPresentError {
     fn from(err: vk::Result) -> Self {
         match err {
             vk::Result::ERROR_OUT_OF_DATE_KHR => Self::OutOfDate,
@@ -67,7 +67,7 @@ impl From<vk::Result> for SwapchainPresentError {
     }
 }
 
-pub struct SwapchainCreateInfo {
+pub struct ScreenPresenterCreateInfo {
     pub sharing_mode: SwapchainSharingMode,
     pub color_mode: SwapchainColorMode,
     pub desired_image_count: Option<u32>,
@@ -77,7 +77,7 @@ pub struct SwapchainCreateInfo {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct SwapchainRecreateInfo {
+pub struct ScreenPresenterRecreateInfo {
     pub sharing_mode: Option<SwapchainSharingMode>,
     pub color_mode: Option<SwapchainColorMode>,
     pub desired_image_count: Option<Option<u32>>,
@@ -86,8 +86,8 @@ pub struct SwapchainRecreateInfo {
     pub image_usage: Option<ImageUsage>,
 }
 
-impl SwapchainCreateInfo {
-    fn merged_with(&self, new_cfg: &SwapchainRecreateInfo) -> Self {
+impl ScreenPresenterCreateInfo {
+    fn merged_with(&self, new_cfg: &ScreenPresenterRecreateInfo) -> Self {
         Self {
             sharing_mode: new_cfg.sharing_mode.unwrap_or(self.sharing_mode),
             color_mode: new_cfg.color_mode.unwrap_or(self.color_mode),
@@ -103,7 +103,7 @@ impl SwapchainCreateInfo {
 }
 
 #[derive(Clone)]
-pub struct SwapchainDescription {
+pub struct ScreenPresenterDescription {
     pub format: ImageFormat,
     pub color_space: ColorSpace,
     pub extent: [u32; 2],
@@ -114,8 +114,8 @@ pub struct SwapchainDescription {
     pub image_usage: ImageUsage,
 }
 
-impl From<SwapchainDescription> for ImageDescription {
-    fn from(value: SwapchainDescription) -> Self {
+impl From<ScreenPresenterDescription> for ImageDescription {
+    fn from(value: ScreenPresenterDescription) -> Self {
         Self {
             name: None,
             image_type: ImageType::new(ImageDimension::D2, 1),
@@ -140,11 +140,11 @@ pub struct SwapchainBundle {
 
 impl SwapchainBundle {
     pub fn new(
-        cfg: &SwapchainCreateInfo,
+        cfg: &ScreenPresenterCreateInfo,
         context: &Context,
         swapchain_loader: &ash::khr::swapchain::Device,
         old_swapchain: Option<vk::SwapchainKHR>,
-    ) -> Result<(Self, SwapchainDescription), SwapchainCreateError> {
+    ) -> Result<(Self, ScreenPresenterDescription), ScreenPresenterCreateError> {
         let swapchain_desc = create::pick_swapchain_description(cfg, context)?;
 
         let swapchain =
@@ -153,7 +153,7 @@ impl SwapchainBundle {
         let vk_images = unsafe {
             swapchain_loader
                 .get_swapchain_images(swapchain)
-                .map_err(SwapchainCreateError::SwapchainImages)?
+                .map_err(ScreenPresenterCreateError::SurfaceImages)?
         };
 
         let mut image_desc: ImageDescription = swapchain_desc.clone().into();
@@ -215,17 +215,17 @@ impl SwapchainBundle {
     }
 }
 
-pub struct Swapchain {
-    pub bundle: SwapchainBundle,
-    pub desc: SwapchainDescription,
-    cfg: SwapchainCreateInfo,
+pub struct ScreenPresenter {
+    pub(crate) bundle: SwapchainBundle,
+    pub desc: ScreenPresenterDescription,
+    cfg: ScreenPresenterCreateInfo,
     swapchain_loader: ash::khr::swapchain::Device,
     context: Arc<Context>,
     needs_recreate: bool,
 }
 
-impl Swapchain {
-    pub fn new(context: Arc<Context>, cfg: SwapchainCreateInfo) -> Result<Self, SwapchainCreateError> {
+impl ScreenPresenter {
+    pub fn new(context: Arc<Context>, cfg: ScreenPresenterCreateInfo) -> Result<Self, ScreenPresenterCreateError> {
         let swapchain_loader = ash::khr::swapchain::Device::new(
             &context.instance.vk,
             &context.device.vk,
@@ -252,10 +252,22 @@ impl Swapchain {
     /// This typically means the device is idle or all queues referencing the
     /// old swapchain have completed execution. Calling this while the old
     /// swapchain is in use is undefined behavior.
+    pub fn needs_recreate(&self) -> bool {
+        self.needs_recreate
+    }
+
+    /// Recreate the swapchain and its resources.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure the old swapchain is no longer in use by the GPU.
+    /// This typically means the device is idle or all queues referencing the
+    /// old swapchain have completed execution. Calling this while the old
+    /// swapchain is in use is undefined behavior.
     pub unsafe fn recreate(
         &mut self,
-        overrides: &SwapchainRecreateInfo
-    ) -> Result<(), SwapchainCreateError> {
+        overrides: &ScreenPresenterRecreateInfo
+    ) -> Result<(), ScreenPresenterCreateError> {
         self.cfg = self.cfg.merged_with(overrides);
 
         (self.bundle, self.desc) = SwapchainBundle::new(
@@ -265,28 +277,31 @@ impl Swapchain {
             Some(self.bundle.swapchain),
         )?;
 
+        self.needs_recreate = false;
+
         Ok(())
     }
 }
 
-impl Presenter for Swapchain {
-    type Error = SwapchainPresentError;
+impl Presenter for ScreenPresenter {
+    type Error = ScreenPresentError;
 
     fn acquire_image(
         &mut self,
         timeout: u64,
         acquire: &BinarySemaphore,
-        fence: &Fence
+        fence: Option<&Fence>,
     ) -> Result<AcquiredImage, Self::Error> {
+        let vk_fence = fence.map_or(vk::Fence::null(), |f| f.vk);
         let (image_index, suboptimal) = unsafe {
             self.swapchain_loader.acquire_next_image(
                 self.bundle.swapchain,
                 timeout,
                 acquire.vk,
-                fence.vk,
+                vk_fence,
             )
         }
-        .map_err(SwapchainPresentError::from)?;
+        .map_err(ScreenPresentError::from)?;
 
         if suboptimal { self.needs_recreate = true; }
 
@@ -313,7 +328,7 @@ impl Presenter for Swapchain {
             self.swapchain_loader
                 .queue_present(present_queue.vk, &present_info)
         }
-        .map_err(SwapchainPresentError::from)?;
+        .map_err(ScreenPresentError::from)?;
 
         if suboptimal {
             self.needs_recreate = true;
@@ -323,7 +338,7 @@ impl Presenter for Swapchain {
     }
 }
 
-impl Drop for Swapchain {
+impl Drop for ScreenPresenter {
     fn drop(&mut self) {
         self.bundle.destroy(&self.context, &self.swapchain_loader);
     }

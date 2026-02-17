@@ -49,37 +49,37 @@ fn pick_composite_alpha(supported: &vk::CompositeAlphaFlagsKHR) -> vk::Composite
 fn get_surface_capabilities(
     context: &Context,
     surface: &Surface
-) -> Result<vk::SurfaceCapabilitiesKHR, SwapchainCreateError> {
+) -> Result<vk::SurfaceCapabilitiesKHR, ScreenPresenterCreateError> {
     unsafe {
         surface.loader.get_physical_device_surface_capabilities(
             context.device.physical,
             surface.vk,
         )
-    }.map_err(SwapchainCreateError::SurfaceQuery)
+    }.map_err(ScreenPresenterCreateError::SurfaceQuery)
 }
 
 fn get_formats(
     context: &Context,
     surface: &Surface
-) -> Result<Vec<vk::SurfaceFormatKHR>, SwapchainCreateError> {
+) -> Result<Vec<vk::SurfaceFormatKHR>, ScreenPresenterCreateError> {
     unsafe {
         surface.loader.get_physical_device_surface_formats(
             context.device.physical,
             surface.vk,
         )
-    }.map_err(SwapchainCreateError::SurfaceQuery)
+    }.map_err(ScreenPresenterCreateError::SurfaceQuery)
 }
 
 fn get_present_modes(
     context: &Context,
     surface: &Surface
-) -> Result<Vec<vk::PresentModeKHR>, SwapchainCreateError> {
+) -> Result<Vec<vk::PresentModeKHR>, ScreenPresenterCreateError> {
     unsafe {
         surface.loader.get_physical_device_surface_present_modes(
             context.device.physical,
             surface.vk,
         )
-    }.map_err(SwapchainCreateError::SurfaceQuery)
+    }.map_err(ScreenPresenterCreateError::SurfaceQuery)
 }
 
 fn pick_swapchain_color_mode(
@@ -169,24 +169,24 @@ fn pick_present_mode(
 fn check_image_usage_flags(
     caps: &vk::SurfaceCapabilitiesKHR,
     requested_usage: ImageUsage,
-) -> Result<ImageUsage, SwapchainCreateError> {
+) -> Result<ImageUsage, ScreenPresenterCreateError> {
     let supported = caps.supported_usage_flags;
 
     let vk_usage: vk::ImageUsageFlags = requested_usage.into();
 
     if !supported.contains(vk_usage) {
-        return Err(SwapchainCreateError::ImageUsageNotSupported(supported, requested_usage));
+        return Err(ScreenPresenterCreateError::ImageUsageNotSupported(supported, requested_usage));
     }
 
     // Request exactly what we need for the present pass.
     Ok(requested_usage)
 }
 
-pub fn pick_swapchain_description(cfg: &SwapchainCreateInfo, context: &Context) -> Result<SwapchainDescription, SwapchainCreateError> {
+pub fn pick_swapchain_description(cfg: &ScreenPresenterCreateInfo, context: &Context) -> Result<ScreenPresenterDescription, ScreenPresenterCreateError> {
     let surface = context
         .surface
         .as_ref()
-        .ok_or(SwapchainCreateError::NoSurface)?;
+        .ok_or(ScreenPresenterCreateError::NoSurface)?;
 
     let formats = get_formats(context, surface)?;
     let (format, color_space) = {
@@ -194,9 +194,9 @@ pub fn pick_swapchain_description(cfg: &SwapchainCreateInfo, context: &Context) 
             .preferred_surface_format();
 
         let format = ImageFormat::try_from(format)
-            .map_err(|_| SwapchainCreateError::ImageFormatNotSupported(format))?;
+            .map_err(|_| ScreenPresenterCreateError::ImageFormatNotSupported(format))?;
         let color_space = ColorSpace::try_from(color_space)
-            .map_err(|_| SwapchainCreateError::ImageColorSpaceNotSupported(color_space))?;
+            .map_err(|_| ScreenPresenterCreateError::ImageColorSpaceNotSupported(color_space))?;
 
         Ok((format, color_space))
     }?;
@@ -211,24 +211,24 @@ pub fn pick_swapchain_description(cfg: &SwapchainCreateInfo, context: &Context) 
     let present_mode = {
         let present_modes = get_present_modes(context, surface)?;
         let present_mode = pick_present_mode(&present_modes, cfg.present_mode);
-        SwapchainPresentMode::try_from(present_mode).map_err(|_| SwapchainCreateError::PresentModeNotSupported(present_mode))?
+        SwapchainPresentMode::try_from(present_mode).map_err(|_| ScreenPresenterCreateError::PresentModeNotSupported(present_mode))?
     };
 
     let image_usage = check_image_usage_flags(&caps, cfg.image_usage)?;
 
-    Ok(SwapchainDescription { format, color_space, extent, image_count, sharing_mode, family_indices, present_mode, image_usage })
+    Ok(ScreenPresenterDescription { format, color_space, extent, image_count, sharing_mode, family_indices, present_mode, image_usage })
 }
 
 pub fn create_swapchain(
-    desc: &SwapchainDescription,
+    desc: &ScreenPresenterDescription,
     context: &Context,
     swapchain_loader: &ash::khr::swapchain::Device,
     old_swapchain: Option<vk::SwapchainKHR>,
-) -> Result<vk::SwapchainKHR, SwapchainCreateError> {
+) -> Result<vk::SwapchainKHR, ScreenPresenterCreateError> {
     let surface = context
         .surface
         .as_ref()
-        .ok_or(SwapchainCreateError::NoSurface)?;
+        .ok_or(ScreenPresenterCreateError::NoSurface)?;
 
     let caps = get_surface_capabilities(context, surface)?;
 
@@ -254,7 +254,7 @@ pub fn create_swapchain(
     }
 
     let swapchain = unsafe { swapchain_loader.create_swapchain(&swapchain_info, None) }
-        .map_err(SwapchainCreateError::ErrorCreatingSwapchain)?;
+        .map_err(ScreenPresenterCreateError::ErrorCreatingScreenPresenter)?;
 
     Ok(swapchain)
 }

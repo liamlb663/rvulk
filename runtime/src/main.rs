@@ -42,7 +42,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
     let height = 600u32;
 
     let mut swapchain = if window.is_some() {
-        let sc_cfg = graphics::presenters::swapchain::SwapchainCreateInfo {
+        let sc_cfg = graphics::presenters::screen_presenter::ScreenPresenterCreateInfo {
             sharing_mode: SwapchainSharingMode::Concurrent,
             color_mode: SwapchainColorMode::Sdr8,
             desired_image_count: None,
@@ -51,7 +51,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
             image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_DST,
         };
 
-        Some(graphics::presenters::swapchain::Swapchain::new(Arc::clone(&ctx), sc_cfg)?)
+        Some(graphics::presenters::screen_presenter::ScreenPresenter::new(Arc::clone(&ctx), sc_cfg)?)
     } else {
         None
     };
@@ -145,7 +145,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
         let fence = graphics::vulkan::fence::Fence::new(Arc::clone(&ctx))?;
 
         fence.reset()?;
-        let acquired = swapchain.acquire_image(u64::MAX, &image_available, &fence)?;
+        let acquired = swapchain.acquire_image(u64::MAX, &image_available, Some(&fence))?;
         fence.wait(u64::MAX)?;
 
         // Transition swapchain image: Undefined -> CopyDst
