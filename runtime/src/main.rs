@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, thread::sleep, time::Duration};
 
 use graphics::types::*;
 use smallvec::smallvec;
@@ -142,11 +142,11 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
 
         let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx))?;
         let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx))?;
-        let fence = graphics::vulkan::fence::Fence::new(Arc::clone(&ctx))?;
+        let render_fence = graphics::vulkan::fence::Fence::new(Arc::clone(&ctx))?;
 
-        fence.reset()?;
-        let acquired = swapchain.acquire_image(u64::MAX, &image_available, Some(&fence))?;
-        fence.wait(u64::MAX)?;
+        render_fence.wait(u64::MAX)?;
+        render_fence.reset()?;
+        let acquired = swapchain.acquire_image(u64::MAX, graphics::presenters::screen_presenter::ScreenPresentAcquireSync::Binary(&image_available))?;
 
         // Transition swapchain image: Undefined -> CopyDst
         recording.pipeline_barrier(&ctx, &[
@@ -193,12 +193,13 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
                 SignalSemaphore::Binary(&render_finished, PipelineStages::TRANSFER),
             ],
         };
-        queue.submit(&ctx.device, &[submit_info])?;
+        queue.submit(&ctx.device, &[submit_info], Some(&render_fence))?;
 
         // Present: waits on render_finished
         swapchain.present(acquired, &render_finished)?;
 
-        ctx.device.wait_idle();
+        render_fence.wait(u64::MAX)?;
+        sleep(Duration::from_millis(500));
 
         println!("Rendered and presented {}x{} cornflower blue to swapchain", width, height);
     } else {
@@ -214,7 +215,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
             command_buffers: &[&buf],
             signal_semaphores: &[signal],
         };
-        queue.submit(&ctx.device, &[submit_info])?;
+        queue.submit(&ctx.device, &[submit_info], None)?;
 
         exec_over.wait(1, u64::MAX)?;
 

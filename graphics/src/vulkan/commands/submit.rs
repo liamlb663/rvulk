@@ -2,6 +2,7 @@ use ash::vk;
 
 use crate::types::*;
 use crate::vulkan::device::Device;
+use crate::vulkan::fence::Fence;
 
 use super::buffer::CommandBuffer;
 
@@ -22,6 +23,7 @@ impl Queue {
         &self,
         device: &Device,
         submits: &[SubmitInfo],
+        fence: Option<&Fence>,
     ) -> Result<(), SubmitError> {
         let mut all_wait: Vec<Vec<vk::SemaphoreSubmitInfo>> = Vec::new();
         let mut all_cmd: Vec<Vec<vk::CommandBufferSubmitInfo>> = Vec::new();
@@ -69,8 +71,10 @@ impl Queue {
                 .signal_semaphore_infos(&all_signal[i])
         }).collect();
 
+        let fence = fence.map_or(vk::Fence::null(), |fence| fence.vk);
+
         unsafe {
-            device.vk.queue_submit2(self.vk, &vk_submits, vk::Fence::null())
+            device.vk.queue_submit2(self.vk, &vk_submits, fence)
                 .map_err(SubmitError::Submit)
         }
     }

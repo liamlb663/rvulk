@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use crate::{types::*, vulkan::{fence::Fence, image::Image, image_view::{ImageView, ImageViewCreateInfo}, semaphore::BinarySemaphore}};
+use crate::{types::*, vulkan::{fence::Fence, image::{Image, ImageCreateError}, image_view::{ImageView, ImageViewCreateInfo, ImageViewError}, semaphore::BinarySemaphore}};
 
 use ash::vk;
 
@@ -17,8 +17,10 @@ pub enum ScreenPresenterCreateError {
     SurfaceQuery(vk::Result),
     #[error("Error getting the swapchain images")]
     SurfaceImages(vk::Result),
+    #[error("Error creating the swapchain images")]
+    ImageCreate(ImageCreateError),
     #[error("Error creating the swapchain image views")]
-    ImageViewCreate(vk::Result),
+    ImageViewCreate(ImageViewError),
     #[error("Chosen format not supported!: {0:?}")]
     ImageFormatNotSupported(vk::Format),
     #[error("Chosen color space not supported!: {0:?}")]
@@ -65,6 +67,12 @@ impl From<vk::Result> for ScreenPresentError {
             other => Self::Unknown(other),
         }
     }
+}
+
+#[derive(Copy, Clone)]
+pub enum ScreenPresentAcquireSync<'a> {
+    Binary(&'a BinarySemaphore),
+    Fence(&'a Fence),
 }
 
 pub struct ScreenPresenterCreateInfo {
@@ -161,12 +169,11 @@ impl SwapchainBundle {
             .enumerate()
             .map(|(index, &img)| {
                 image_desc.name = Some(format!("Swapchain: {index}"));
-                Image::from_swapchain(context, img, index, &image_desc).unwrap()
+                Image::from_swapchain(context, img, index, &image_desc).map_err(ScreenPresenterCreateError::ImageCreate)
             })
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
 
-
-        let view_cfg = ImageViewCreateInfo {
+        let mut view_cfg = ImageViewCreateInfo {
             name_override: None,
             image_type_override: None,
             base_mip: 0,
@@ -176,10 +183,12 @@ impl SwapchainBundle {
         };
 
         let image_views = images.iter()
-            .map(|img| {
-                ImageView::new(img.clone(), context, &view_cfg).unwrap()
+            .enumerate()
+            .map(|(index, img)| {
+                view_cfg.name_override = Some(format!("Swapchain view: {index}"));
+                ImageView::new(img.clone(), context, &view_cfg).map_err(ScreenPresenterCreateError::ImageViewCreate)
             })
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok((
             Self {
@@ -282,21 +291,25 @@ impl ScreenPresenter {
 }
 
 impl Presenter for ScreenPresenter {
+    type AcquireSync<'a> = ScreenPresentAcquireSync<'a> where Self: 'a;
     type Error = ScreenPresentError;
 
     fn acquire_image(
         &mut self,
         timeout: u64,
-        acquire: &BinarySemaphore,
-        fence: Option<&Fence>,
+        acquire: Self::AcquireSync<'_>,
     ) -> Result<AcquiredImage, Self::Error> {
-        let vk_fence = fence.map_or(vk::Fence::null(), |f| f.vk);
+        let (semaphore, fence) = match acquire {
+            Self::AcquireSync::Binary(sema) => (sema.vk, vk::Fence::null()),
+            Self::AcquireSync::Fence(fence) => (vk::Semaphore::null(), fence.vk),
+        };
+
         let (image_index, suboptimal) = unsafe {
             self.swapchain_loader.acquire_next_image(
                 self.bundle.swapchain,
                 timeout,
-                acquire.vk,
-                vk_fence,
+                semaphore,
+                fence,
             )
         }
         .map_err(ScreenPresentError::from)?;
