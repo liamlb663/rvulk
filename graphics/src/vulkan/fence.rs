@@ -8,6 +8,12 @@ use crate::context::Context;
 pub enum FenceError {
     #[error("Error creating fence: {0}")]
     Create(vk::Result),
+    #[error("Wait timed out")]
+    Timeout,
+    #[error("Device was Lost")]
+    DeviceLost,
+    #[error("Unknown vulkan error: {0}")]
+    Unknown(vk::Result)
 }
 
 pub struct Fence {
@@ -31,12 +37,31 @@ impl Fence {
         })
     }
 
-    pub fn reset(&self) -> Result<(), vk::Result> {
+    pub fn reset(&self) -> Result<(), FenceError> {
         unsafe { self.context.device.vk.reset_fences(&[self.vk]) }
+            .map_err(FenceError::Unknown)
     }
 
-    pub fn wait(&self, timeout_ns: u64) -> Result<(), vk::Result> {
-        unsafe { self.context.device.vk.wait_for_fences(&[self.vk], true, timeout_ns) }
+    pub fn wait(&self, timeout_ns: u64) -> Result<(), FenceError> {
+        let result = unsafe { self.context.device.vk.wait_for_fences(&[self.vk], true, timeout_ns) };
+
+        match result {
+            Ok(ready) => Ok(ready),
+            Err(vk::Result::TIMEOUT) => Err(FenceError::Timeout),
+            Err(vk::Result::ERROR_DEVICE_LOST) => Err(FenceError::DeviceLost),
+            Err(e) => Err(FenceError::Unknown(e)),
+        }
+    }
+
+    #[inline]
+    pub fn is_ready(&self) -> Result<bool, FenceError> {
+        let result = unsafe { self.context.device.vk.get_fence_status(self.vk) };
+
+        match result {
+            Ok(ready) => Ok(ready),
+            Err(vk::Result::ERROR_DEVICE_LOST) => Err(FenceError::DeviceLost),
+            Err(e) => Err(FenceError::Unknown(e)),
+        }
     }
 }
 
