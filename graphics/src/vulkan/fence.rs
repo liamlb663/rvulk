@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::context::Context;
+use crate::{context::Context, vulkan::device::Device};
 
 #[derive(Debug, thiserror::Error)]
 pub enum FenceError {
@@ -18,11 +18,11 @@ pub enum FenceError {
 
 pub struct Fence {
     pub(crate) vk: vk::Fence,
-    context: Arc<Context>,
+    device: Arc<Device>,
 }
 
 impl Fence {
-    pub fn new(context: Arc<Context>) -> Result<Self, FenceError> {
+    pub fn new(context: &Context) -> Result<Self, FenceError> {
         let info = vk::FenceCreateInfo::default()
             .flags(vk::FenceCreateFlags::SIGNALED);
 
@@ -33,17 +33,17 @@ impl Fence {
 
         Ok(Self {
             vk: fence,
-            context
+            device: Arc::clone(&context.device)
         })
     }
 
     pub fn reset(&self) -> Result<(), FenceError> {
-        unsafe { self.context.device.vk.reset_fences(&[self.vk]) }
+        unsafe { self.device.vk.reset_fences(&[self.vk]) }
             .map_err(FenceError::Unknown)
     }
 
     pub fn wait(&self, timeout_ns: u64) -> Result<(), FenceError> {
-        let result = unsafe { self.context.device.vk.wait_for_fences(&[self.vk], true, timeout_ns) };
+        let result = unsafe { self.device.vk.wait_for_fences(&[self.vk], true, timeout_ns) };
 
         match result {
             Ok(ready) => Ok(ready),
@@ -55,7 +55,7 @@ impl Fence {
 
     #[inline]
     pub fn is_ready(&self) -> Result<bool, FenceError> {
-        let result = unsafe { self.context.device.vk.get_fence_status(self.vk) };
+        let result = unsafe { self.device.vk.get_fence_status(self.vk) };
 
         match result {
             Ok(ready) => Ok(ready),
@@ -67,7 +67,7 @@ impl Fence {
 
 impl Drop for Fence {
     fn drop(&mut self) {
-        unsafe { self.context.device.vk.destroy_fence(self.vk, None); }
+        unsafe { self.device.vk.destroy_fence(self.vk, None); }
     }
 
 }

@@ -142,7 +142,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
 
         let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx))?;
         let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx))?;
-        let render_fence = graphics::vulkan::fence::Fence::new(Arc::clone(&ctx))?;
+        let render_fence = graphics::vulkan::fence::Fence::new(&ctx)?;
 
         render_fence.wait(u64::MAX)?;
         render_fence.reset()?;
@@ -245,13 +245,13 @@ fn main() -> anyhow::Result<()> {
     };
 
     {
-        println!("Windowed Mode");
+        println!("Windowed Mode:");
         let (window, ctx) = windowed_init(&window_cfg, &context_cfg);
         run(window, ctx)?;
     }
 
     {
-        println!("\nHeadless Mode");
+        println!("\nHeadless Mode:");
         let (window, ctx) = headless_init(&context_cfg);
         run(window, ctx)?;
     }
