@@ -2,7 +2,7 @@ use std::ffi::CString;
 
 use ash::{ext::debug_utils, vk};
 
-use crate::{util::logging::gfx_warn, vulkan::{device::Device, image::Image, image_view::ImageView, instance::Instance}};
+use crate::{util::logging::gfx_warn, vulkan::{device::Device, fence::Fence, image::Image, image_view::ImageView, instance::Instance, semaphore::{BinarySemaphore, TimelineSemaphore}}};
 
 pub struct DebugUtils {
     vk: Option<debug_utils::Device>,
@@ -41,12 +41,24 @@ impl DebugUtils {
         }
     }
 
-    pub fn name_image(&self, image: &Image, name: &str) {
+    pub(crate) fn name_image(&self, image: &Image, name: &str) {
         self.name(vk::ObjectType::IMAGE, image.vk, name);
     }
 
-    pub fn name_image_view(&self, image_view: &ImageView, name: &str) {
+    pub(crate) fn name_image_view(&self, image_view: &ImageView, name: &str) {
         self.name(vk::ObjectType::IMAGE_VIEW, image_view.vk, name);
+    }
+
+    pub(crate) fn name_binary_semaphore(&self, sema: &BinarySemaphore, name: &str) {
+        self.name(vk::ObjectType::SEMAPHORE, sema.vk, name);
+    }
+
+    pub(crate) fn name_timeline_semaphore(&self, sema: &TimelineSemaphore, name: &str) {
+        self.name(vk::ObjectType::SEMAPHORE, sema.vk, name);
+    }
+
+    pub(crate) fn name_fence(&self, fence: &Fence, name: &str) {
+        self.name(vk::ObjectType::FENCE, fence.vk, name);
     }
 }
 

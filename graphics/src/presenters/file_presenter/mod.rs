@@ -92,8 +92,11 @@ impl FrameResources {
 
         let image_view = ImageView::new(image.clone(), context, &view_cfg).map_err(FilePresenterCreateError::ImageViewCreate)?;
 
-        let copy_finished = Fence::new(context).map_err(FilePresenterCreateError::FenceCreateError)?;
-        let image_available = Fence::new(context).map_err(FilePresenterCreateError::FenceCreateError)?;
+        let copy_name = format!("File Presenter Copy Fence: {index}");
+        let copy_finished = Fence::new(context, Some(&copy_name)).map_err(FilePresenterCreateError::FenceCreateError)?;
+
+        let image_name = format!("File Presenter Image Fence: {index}");
+        let image_available = Fence::new(context, Some(&image_name)).map_err(FilePresenterCreateError::FenceCreateError)?;
 
         Ok(Self { image, image_view, copy_finished, image_available })
     }

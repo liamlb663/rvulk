@@ -140,9 +140,9 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
     if let Some(ref mut swapchain) = swapchain {
         use graphics::types::Presenter;
 
-        let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx))?;
-        let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx))?;
-        let render_fence = graphics::vulkan::fence::Fence::new(&ctx)?;
+        let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
+        let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
+        let render_fence = graphics::vulkan::fence::Fence::new(&ctx, Some("Render Fence"))?;
 
         render_fence.wait(u64::MAX)?;
         render_fence.reset()?;
@@ -206,7 +206,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
         // Headless: just finish and wait
         let buf = recording.end()?;
 
-        let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx)?;
+        let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx, Some("Exec over semapore"))?;
         let signal = SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
 
         let queue = ctx.device.queues.graphics.as_ref().unwrap();

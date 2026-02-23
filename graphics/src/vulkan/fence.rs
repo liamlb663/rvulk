@@ -22,7 +22,7 @@ pub struct Fence {
 }
 
 impl Fence {
-    pub fn new(context: &Context) -> Result<Self, FenceError> {
+    pub fn new(context: &Context, name: Option<&str>) -> Result<Self, FenceError> {
         let info = vk::FenceCreateInfo::default()
             .flags(vk::FenceCreateFlags::SIGNALED);
 
@@ -31,10 +31,16 @@ impl Fence {
                 .map_err(FenceError::Create)?
         };
 
-        Ok(Self {
+        let output = Self {
             vk: fence,
             device: Arc::clone(&context.device)
-        })
+        };
+
+        if let Some(name) = name {
+            context.debug_utils.name_fence(&output, name);
+        }
+
+        Ok(output)
     }
 
     pub fn reset(&self) -> Result<(), FenceError> {
