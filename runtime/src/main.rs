@@ -108,7 +108,7 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
         transient: true,
     };
 
-    let mut command_pool = graphics::vulkan::commands::pool::CommandPool::new(Arc::clone(&ctx), command_info)?;
+    let mut command_pool = graphics::vulkan::commands::pool::CommandPool::new(&ctx, command_info)?;
     command_pool.allocate_primary_buffers(1)?;
 
     let mut bufs = command_pool.buffers_mut();
@@ -142,7 +142,8 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
 
         let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
         let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
-        let render_fence = graphics::vulkan::fence::Fence::new(&ctx, Some("Render Fence"))?;
+        let render_fence = graphics::vulkan::fence::Fence::new(&ctx)?
+            .with_name("Render Fence");
 
         render_fence.wait(u64::MAX)?;
         render_fence.reset()?;

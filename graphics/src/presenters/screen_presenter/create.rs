@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::{context::Context, util::logging::gfx_info, vulkan::surface::Surface};
+use crate::{context::Context, vulkan::surface::Surface};
 
 fn swapchain_sharing(
     context: &Context,
@@ -109,9 +109,6 @@ fn pick_min_image_count(caps: &vk::SurfaceCapabilitiesKHR, desired_image_count: 
         Some(count) => count.max(1),
         None => caps.min_image_count, // conservative default
     };
-
-    let (min,max) = (caps.min_image_count,caps.max_image_count);
-    gfx_info!("{min}:{max}");
 
     let mut count = desired.max(caps.min_image_count);
 

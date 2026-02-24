@@ -1,9 +1,17 @@
+use std::sync::Arc;
+
 use crate::types::*;
+use crate::vulkan::commands::buffer::CommandError;
+use crate::vulkan::commands::pool::{CommandPool, CommandPoolCreateInfo, CommandPoolError};
+use crate::vulkan::commands::submit::{SubmitError, SubmitInfo};
+use crate::vulkan::device::Device;
 use crate::vulkan::fence::{Fence, FenceError};
 use crate::vulkan::image::ImageCreateError;
 use crate::vulkan::image_view::{ImageView, ImageViewCreateInfo, ImageViewError};
 use crate::vulkan::semaphore::{BinarySemaphore, TimelineSemaphore};
 use crate::{context::Context, vulkan::image::Image};
+
+mod binary_cpu_semaphore;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FilePresenterCreateError {
@@ -13,27 +21,27 @@ pub enum FilePresenterCreateError {
     ImageViewCreate(ImageViewError),
     #[error("Error creating the render image fences")]
     FenceCreateError(FenceError),
+    #[error("Error creating the command pools")]
+    CommandPoolError(CommandPoolError),
+    #[error("Error creating the commands")]
+    CommandError(CommandError),
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum FilePresentError {
-    #[error("Screen presenter out of date")]
-    OutOfDate,
-    #[error("Surface lost")]
-    SurfaceLost,
     #[error("Timeout while acquiring image")]
     Timeout,
-    #[error("Device lost")]
-    DeviceLost,
+    #[error("Submit Error")]
+    SubmitError(SubmitError),
+    #[error("Fence Error")]
+    FenceError(FenceError),
 }
 
 impl PresenterErrorExt for FilePresentError {
     fn hint(&self) -> RecoveryHint {
         match self {
-            FilePresentError::OutOfDate | FilePresentError::SurfaceLost => RecoveryHint::Recreate,
             FilePresentError::Timeout => RecoveryHint::Retry,
-
-            FilePresentError::DeviceLost => RecoveryHint::Fatal,
+            FilePresentError::FenceError(_) | FilePresentError::SubmitError(_) => RecoveryHint::Fatal,
         }
     }
 }
@@ -55,8 +63,9 @@ pub struct FilePresenterCreateInfo {
 struct FrameResources {
     image: ImageHandle,
     image_view: ImageViewHandle,
+    pool: CommandPool,
     copy_finished: Fence,
-    image_available: Fence,
+    image_available: binary_cpu_semaphore::BinarySemaphore,
 }
 
 impl FrameResources {
@@ -93,18 +102,32 @@ impl FrameResources {
         let image_view = ImageView::new(image.clone(), context, &view_cfg).map_err(FilePresenterCreateError::ImageViewCreate)?;
 
         let copy_name = format!("File Presenter Copy Fence: {index}");
-        let copy_finished = Fence::new(context, Some(&copy_name)).map_err(FilePresenterCreateError::FenceCreateError)?;
+        let copy_finished = Fence::new(context)
+            .map_err(FilePresenterCreateError::FenceCreateError)?
+            .with_name(copy_name);
 
-        let image_name = format!("File Presenter Image Fence: {index}");
-        let image_available = Fence::new(context, Some(&image_name)).map_err(FilePresenterCreateError::FenceCreateError)?;
+        let image_available = binary_cpu_semaphore::BinarySemaphore::new(true);
 
-        Ok(Self { image, image_view, copy_finished, image_available })
+        let pool_cfg = CommandPoolCreateInfo {
+            queue: context.device.queues.get_queue(QueueType::Transfer),
+            transient: false
+        };
+
+        let mut pool = CommandPool::new(context, pool_cfg).map_err(FilePresenterCreateError::CommandPoolError)?;
+        pool.allocate_primary_buffers(1).map_err(FilePresenterCreateError::CommandPoolError)?;
+
+        let mut buffers = pool.buffers_mut();
+        let buffer = buffers.get(0);
+        let recording = buffer.begin().map_err(FilePresenterCreateError::CommandError)?;
+
+        Ok(Self { image, image_view, pool, copy_finished, image_available })
     }
 }
 
 pub struct FilePresenter {
     frame_resources: Vec<FrameResources>,
     next_index: u32,
+    device: Arc<Device>,
 }
 
 impl FilePresenter {
@@ -116,7 +139,8 @@ impl FilePresenter {
 
         Ok(Self {
             frame_resources: frames,
-            next_index: 0
+            next_index: 0,
+            device: Arc::clone(&context.device),
         })
     }
 }
@@ -130,18 +154,43 @@ impl Presenter for FilePresenter {
         let frame = &self.frame_resources[index as usize];
         self.next_index += 1;
 
+        frame.image_available.wait();
+
         let output = AcquiredImage {
             index,
             image: frame.image,
             view: frame.image_view,
         };
 
-        unimplemented!()
+        Ok(output)
     }
 
     fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), Self::Error> {
-        let frame = &self.frame_resources[img.index as usize];
+        let frame = &mut self.frame_resources[img.index as usize];
 
+        let mut buffers = frame.pool.buffers_mut();
+        let buffer = buffers.get(0);
+
+        let submit_info = SubmitInfo {
+            wait_semaphores: &[WaitSemaphore::Binary(render_finished, PipelineStages::COLOR_ATTACHMENT_OUTPUT)],
+            command_buffers: &[&buffer],
+            signal_semaphores: &[]
+        };
+
+        self.device.queues.get_queue(QueueType::Transfer)
+            .submit(&self.device, &[submit_info], Some(&frame.copy_finished))
+            .map_err(FilePresentError::SubmitError)?;
+
+        frame.copy_finished.wait(u64::max_value()).map_err(|e| {
+            if e == FenceError::Timeout {
+                FilePresentError::Timeout
+            } else {
+                FilePresentError::FenceError(e)
+            }
+        })?;
+
+
+        // TODO: copy from buffer to file system
 
         unimplemented!()
     }

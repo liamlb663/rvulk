@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::{context::Context, vulkan::device::Device};
+use crate::{context::Context, vulkan::{debug_utils::DebugUtils, device::Device}};
 
-#[derive(Debug, thiserror::Error)]
+#[derive(PartialEq, Eq, Debug, thiserror::Error)]
 pub enum FenceError {
     #[error("Error creating fence: {0}")]
     Create(vk::Result),
@@ -19,10 +19,11 @@ pub enum FenceError {
 pub struct Fence {
     pub(crate) vk: vk::Fence,
     device: Arc<Device>,
+    debug_utils: Arc<DebugUtils>
 }
 
 impl Fence {
-    pub fn new(context: &Context, name: Option<&str>) -> Result<Self, FenceError> {
+    pub fn new(context: &Context) -> Result<Self, FenceError> {
         let info = vk::FenceCreateInfo::default()
             .flags(vk::FenceCreateFlags::SIGNALED);
 
@@ -33,14 +34,16 @@ impl Fence {
 
         let output = Self {
             vk: fence,
-            device: Arc::clone(&context.device)
+            device: Arc::clone(&context.device),
+            debug_utils: Arc::clone(&context.debug_utils)
         };
 
-        if let Some(name) = name {
-            context.debug_utils.name_fence(&output, name);
-        }
-
         Ok(output)
+    }
+
+    pub fn with_name(self, name: impl Into<String>) -> Self {
+        self.debug_utils.name_fence(&self, name.into().as_str());
+        self
     }
 
     pub fn reset(&self) -> Result<(), FenceError> {
