@@ -1,8 +1,6 @@
-use std::ptr::NonNull;
-
 use ash::vk;
 use bitflags::bitflags;
-use super::*;
+use crate::types::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageLayout {
@@ -322,15 +320,5 @@ pub struct ImageDescription {
     pub image_usage: ImageUsage,
     pub memory_usage: MemoryUsage,
     pub memory_flags: MemoryFlags,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct ImageMemoryInfo {
-    pub size: u64,
-    pub offset: u64,
-    pub is_mapped: bool,
-    pub is_mappable: bool,
-    pub is_coherent: bool,
-    pub(crate) mapped_ptr: Option<NonNull<u8>>,
 }
 

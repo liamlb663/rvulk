@@ -2,7 +2,7 @@ use std::ffi::CString;
 
 use ash::{ext::debug_utils, vk};
 
-use crate::{util::logging::gfx_warn, vulkan::{device::Device, fence::Fence, image::Image, image_view::ImageView, instance::Instance, semaphore::{BinarySemaphore, TimelineSemaphore}}};
+use crate::{util::logging::gfx_warn, vulkan::{buffer::Buffer, device::Device, fence::Fence, image::Image, image_view::ImageView, instance::Instance, semaphore::{BinarySemaphore, TimelineSemaphore}}};
 
 pub struct DebugUtils {
     vk: Option<debug_utils::Device>,
@@ -39,6 +39,10 @@ impl DebugUtils {
         unsafe {
             let _ = self.vk.clone().unwrap_unchecked().set_debug_utils_object_name(&info);
         }
+    }
+
+    pub(crate) fn name_buffer(&self, buffer: &Buffer, name: &str) {
+        self.name(vk::ObjectType::BUFFER, buffer.vk, name);
     }
 
     pub(crate) fn name_image(&self, image: &Image, name: &str) {

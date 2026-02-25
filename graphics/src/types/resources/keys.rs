@@ -13,3 +13,9 @@ new_key_type! { pub struct ImageViewKey; }
 pub type ImageViewHandle = Handle<ImageViewKey, ImageView>;
 impl Copy for ImageViewHandle {}
 
+// Buffer Handle
+use crate::vulkan::buffer::Buffer;
+new_key_type! { pub struct BufferKey; }
+pub type BufferHandle = Handle<BufferKey, Buffer>;
+impl Copy for BufferHandle {}
+

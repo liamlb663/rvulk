@@ -1,3 +1,5 @@
+use std::ptr::NonNull;
+
 use ash::vk;
 use bitflags::bitflags;
 use vk_mem::{AllocationCreateInfo, AllocationCreateFlags};
@@ -85,5 +87,37 @@ bitflags! {
 pub enum SharingMode {
     Exclusive,
     Concurrent(RequiredQueues),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MapError {
+    #[error("Data is not mappable (HOST_VISIBLE not set)")]
+    NotMappable,
+    #[error("Data is already mapped")]
+    AlreadyMapped,
+    #[error("Data isn't mapped")]
+    NotMapped,
+    #[error("Data isn't owned by the engine (swapchain image)")]
+    NotOwned,
+    #[error("Allocator failed to map memory: {0}")]
+    AllocationError(#[from] vk::Result),
+    #[error("Incorrect Size and/or Offset given: ({0},{1})")]
+    InvalidDataSize(u64,u64),
+    #[error("Mapped pointer is not properly aligned for typed access: required alignment {0}")]
+    InvalidAlignment(usize),
+    #[error("Zero-sized types are not supported for typed mapped access")]
+    ZeroSizedType,
+    #[error("Buffer size {0} is not a multiple of element size {1}")]
+    InvalidElementCount(usize, usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MemoryInfo {
+    pub size: u64,
+    pub offset: u64,
+    pub is_mapped: bool,
+    pub is_mappable: bool,
+    pub is_coherent: bool,
+    pub(crate) mapped_ptr: Option<NonNull<u8>>,
 }
 

@@ -3,7 +3,7 @@ members = ["graphics", "runtime"]
 resolver = "2"
 
 [workspace.package]
-edition = "2021"
+edition = "2024"
 license = "MIT"
 authors = ["Liam Ahearn <liam663lb@gmail.com>"]
 
