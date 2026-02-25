@@ -9,4 +9,5 @@ pub mod semaphore;
 pub mod debug_utils;
 pub mod commands;
 pub mod fence;
+pub mod buffer;
 
