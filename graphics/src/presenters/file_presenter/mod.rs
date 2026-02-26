@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use image::{ImageBuffer, Rgba};
 
+use crate::resource_store::ResourceStore;
 use crate::types::*;
 use crate::util::logging::gfx_warn;
 use crate::vulkan::buffer::{Buffer, BufferCreateError};
@@ -114,19 +115,6 @@ impl FrameResources {
         let cmd_buffer = buffers.get(0);
         let mut recording = cmd_buffer.begin().map_err(FilePresenterCreateError::CommandError)?;
 
-        recording.pipeline_barrier(context, &[
-            ImageBarrier::layout_transition(
-                image,
-                Aspect::Color,
-                ImageLayout::Attachment,
-                ImageLayout::CopySrc,
-                PipelineStages::COLOR_ATTACHMENT_OUTPUT,
-                AccessFlags::COLOR_ATTACHMENT_WRITE,
-                PipelineStages::TRANSFER,
-                AccessFlags::TRANSFER_READ,
-            )
-        ]);
-
         recording.copy_image_to_buffer(context, &image, ImageLayout::CopySrc, &buffer, &[
             BufferImageCopy {
                 buffer_offset: 0,
@@ -139,11 +127,21 @@ impl FrameResources {
                 image_offset: [0,0,0],
                 image_extent: [cfg.extent[0], cfg.extent[1], 1],
             }
-        ]);
+        ]).map_err(FilePresenterCreateError::CommandError)?;
 
         recording.end().map_err(FilePresenterCreateError::CommandError)?;
 
         Ok(Self { image, image_view, buffer, pool, copy_finished, image_available })
+    }
+
+    fn destroy(self, resources: &ResourceStore) {
+        let _ = resources.image_views.destroy(self.image_view, 0);
+        let _ = resources.images.destroy(self.image, 0);
+        let _ = resources.buffers.destroy(self.buffer, 0);
+
+        drop(self.pool);
+        drop(self.copy_finished);
+        drop(self.image_available);
     }
 }
 
@@ -273,6 +271,19 @@ impl Presenter for FilePresenter {
         frame.image_available.signal();
 
         Ok(())
+    }
+
+    fn desired_layout(&self) -> ImageLayout {
+        ImageLayout::CopySrc
+    }
+}
+
+impl Drop for FilePresenter {
+    fn drop(&mut self) {
+        for frame in self.frame_resources.drain(..) {
+            frame.destroy(&self.context.resources);
+
+        }
     }
 }
 

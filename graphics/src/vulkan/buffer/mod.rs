@@ -113,7 +113,7 @@ impl Buffer {
 impl Drop for Buffer {
     fn drop(&mut self) {
         let name = self.buffer_description.name.clone().unwrap_or("N/A".to_string());
-        gfx_trace!("Dropped Image: {name}");
+        gfx_trace!("Dropped Buffer: {name}");
 
         let mut memory_guard = self.memory_guard();
 

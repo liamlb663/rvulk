@@ -77,6 +77,7 @@ impl PresenterErrorExt for PresentError {
 pub trait Presenter {
     fn acquire_image<'a>(&mut self, timeout: u64, acquire: &AcquireSync) -> Result<AcquiredImage, PresentError>;
     fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), PresentError>;
+    fn desired_layout(&self) -> ImageLayout;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

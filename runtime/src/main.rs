@@ -179,12 +179,10 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
         BlitFilter::Linear,
     )?;
 
-    let present_layout = if window.is_some() { ImageLayout::Present } else { ImageLayout::Attachment };
-
     // Transition swapchain image: CopyDst -> Present
     recording.pipeline_barrier(&ctx, &[
         ImageBarrier::new(acquired.image, Aspect::Color)
-            .with_layouts(ImageLayout::CopyDst, present_layout)
+            .with_layouts(ImageLayout::CopyDst, swapchain.desired_layout())
             .with_src(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE)
             .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
     ])?;

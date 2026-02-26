@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use crate::{types::*, vulkan::{fence::Fence, image::{Image, ImageCreateError}, image_view::{ImageView, ImageViewCreateInfo, ImageViewError}, semaphore::BinarySemaphore}};
+use crate::{types::*, vulkan::{image::{Image, ImageCreateError}, image_view::{ImageView, ImageViewCreateInfo, ImageViewError}, semaphore::BinarySemaphore}};
 
 use ash::vk;
 
@@ -316,6 +316,10 @@ impl Presenter for ScreenPresenter {
         }
 
         Ok(())
+    }
+
+    fn desired_layout(&self) -> ImageLayout {
+        ImageLayout::Present
     }
 }
 

@@ -26,7 +26,7 @@ pub struct ImageView {
     pub vk: vk::ImageView,
     device: Arc<Device>,
     _image_handle: ImageHandle,
-    name: Option<String>,
+    pub(crate) name: Option<String>,
 }
 
 impl ImageView {
