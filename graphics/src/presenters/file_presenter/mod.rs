@@ -147,6 +147,7 @@ impl FrameResources {
 
 pub struct FilePresenter {
     frame_resources: Vec<FrameResources>,
+    frame_number: u32,
     next_index: u32,
     context: Arc<Context>,
     extent: [u32; 2],
@@ -154,6 +155,8 @@ pub struct FilePresenter {
 
 impl FilePresenter {
     pub fn new(context: Arc<Context>, cfg: &FilePresenterCreateInfo) -> Result<Self, FilePresenterCreateError> {
+        debug_assert_eq!(cfg.color_mode, PresenterColorMode::Sdr8);
+
         let mut frames = Vec::with_capacity(cfg.image_count as usize);
         for i in 0..cfg.image_count {
             frames.push(FrameResources::new(&context, cfg, i)?);
@@ -161,6 +164,7 @@ impl FilePresenter {
 
         Ok(Self {
             frame_resources: frames,
+            frame_number: 0,
             next_index: 0,
             context,
             extent: cfg.extent,
@@ -185,6 +189,7 @@ impl Presenter for FilePresenter {
         let index = self.next_index;
         let frame = &self.frame_resources[index as usize];
         self.next_index += 1;
+        self.next_index %= self.frame_resources.len() as u32;
 
         frame.image_available.wait();
 
@@ -228,7 +233,7 @@ impl Presenter for FilePresenter {
         let buffer = buffers.get(0);
 
         let submit_info = SubmitInfo {
-            wait_semaphores: &[WaitSemaphore::Binary(render_finished, PipelineStages::COLOR_ATTACHMENT_OUTPUT)],
+            wait_semaphores: &[WaitSemaphore::Binary(render_finished, PipelineStages::TRANSFER)],
             command_buffers: &[&buffer],
             signal_semaphores: &[]
         };
@@ -265,8 +270,10 @@ impl Presenter for FilePresenter {
                 .ok_or(PresentError::IoError)?;
 
         img_buf
-            .save(format!("frame_{:04}.png", img.index))
+            .save(format!("frame_{:04}.png", self.frame_number))
             .map_err(|_| PresentError::IoError)?;
+
+        self.frame_number += 1;
 
         frame.image_available.signal();
 
