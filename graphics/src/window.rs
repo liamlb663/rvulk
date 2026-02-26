@@ -4,7 +4,7 @@ use raw_window_handle::HasDisplayHandle;
 
 pub struct WindowCreateInfo {
     pub title: String,
-    pub size: (u32, u32),
+    pub size: [u32; 2],
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -32,8 +32,8 @@ pub struct Window {
     pub(crate) pwindow: glfw::PWindow,
     pub(crate) events: glfw::GlfwReceiver<(f64, glfw::WindowEvent)>,
 
-    logical_size: (u32, u32),
-    framebuffer_size: (i32, i32),
+    logical_size: [u32; 2],
+    framebuffer_size: [i32; 2],
 }
 
 impl Window {
@@ -43,13 +43,14 @@ impl Window {
         glfw.window_hint(glfw::WindowHint::Resizable(true));
 
         let (mut window, events) = glfw
-            .create_window(cfg.size.0, cfg.size.1, &cfg.title, glfw::WindowMode::Windowed)
+            .create_window(cfg.size[0], cfg.size[1], &cfg.title, glfw::WindowMode::Windowed)
             .ok_or(WindowCreateError::GlfwCreateError)?;
 
         window.set_key_polling(true);
         window.set_framebuffer_size_polling(true);
 
         let framebuffer_size = window.get_framebuffer_size();
+        let framebuffer_size = [framebuffer_size.0, framebuffer_size.1];
 
         Ok(Self {
             glfw,
@@ -89,10 +90,10 @@ impl Window {
         for (_, event) in glfw::flush_messages(&self.events) {
             match event {
                 glfw::WindowEvent::Size(w, h) => {
-                    self.logical_size = (w as u32, h as u32);
+                    self.logical_size = [w as u32, h as u32];
                 }
                 glfw::WindowEvent::FramebufferSize(w, h) => {
-                    self.framebuffer_size = (w, h);
+                    self.framebuffer_size = [w, h];
                 }
                 _ => {}
             }
@@ -102,8 +103,8 @@ impl Window {
     pub fn get_should_close(&self) -> bool { self.pwindow.should_close() }
     pub fn set_should_close(&mut self, new_state: bool) { self.pwindow.set_should_close(new_state) }
 
-    pub(crate) fn _get_logical_size(&self) -> (u32, u32) { self.logical_size }
-    pub(crate) fn _get_framebuffer_size(&self) -> (i32, i32) { self.framebuffer_size }
+    pub fn get_logical_size(&self) -> [u32; 2] { self.logical_size }
+    pub fn _get_framebuffer_size(&self) -> [i32; 2] { self.framebuffer_size }
 }
 
 impl Drop for Window {

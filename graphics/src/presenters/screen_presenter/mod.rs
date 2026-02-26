@@ -22,40 +22,16 @@ pub enum ScreenPresenterCreateError {
     #[error("Error creating the swapchain image views")]
     ImageViewCreate(ImageViewError),
     #[error("Chosen format not supported!: {0:?}")]
-    ImageFormatNotSupported(vk::Format),
+    ImageFormatNotSupported(ImageFormat),
     #[error("Chosen color space not supported!: {0:?}")]
-    ImageColorSpaceNotSupported(vk::ColorSpaceKHR),
+    ImageColorSpaceNotSupported(ColorSpace),
     #[error("Chosen present mode not supported!: {0:?}")]
     PresentModeNotSupported(vk::PresentModeKHR),
     #[error("Chosen image usage not supported!: (supported: {0:?}, requested: {0:?})")]
     ImageUsageNotSupported(vk::ImageUsageFlags, ImageUsage),
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum ScreenPresentError {
-    #[error("Screen presenter out of date")]
-    OutOfDate,
-    #[error("Surface lost")]
-    SurfaceLost,
-    #[error("Timeout while acquiring image")]
-    Timeout,
-    #[error("Device lost")]
-    DeviceLost,
-    #[error("vk error: {0}")]
-    Unknown(vk::Result),
-}
-
-impl PresenterErrorExt for ScreenPresentError {
-    fn hint(&self) -> RecoveryHint {
-        match self {
-            ScreenPresentError::OutOfDate | ScreenPresentError::SurfaceLost => RecoveryHint::Recreate,
-            ScreenPresentError::Timeout => RecoveryHint::Retry,
-
-            ScreenPresentError::DeviceLost | ScreenPresentError::Unknown(_) => RecoveryHint::Fatal,
-        }
-    }
-}
-impl From<vk::Result> for ScreenPresentError {
+impl From<vk::Result> for PresentError {
     fn from(err: vk::Result) -> Self {
         match err {
             vk::Result::ERROR_OUT_OF_DATE_KHR => Self::OutOfDate,
@@ -69,15 +45,9 @@ impl From<vk::Result> for ScreenPresentError {
     }
 }
 
-#[derive(Copy, Clone)]
-pub enum ScreenPresentAcquireSync<'a> {
-    Binary(&'a BinarySemaphore),
-    Fence(&'a Fence),
-}
-
 pub struct ScreenPresenterCreateInfo {
-    pub sharing_mode: SwapchainSharingMode,
-    pub color_mode: SwapchainColorMode,
+    pub sharing_mode: PresenterSharingMode,
+    pub color_mode: PresenterColorMode,
     pub desired_image_count: Option<u32>,
     pub extent: [u32; 2],
     pub present_mode: SwapchainPresentMode,
@@ -86,8 +56,8 @@ pub struct ScreenPresenterCreateInfo {
 
 #[derive(Clone, Debug, Default)]
 pub struct ScreenPresenterRecreateInfo {
-    pub sharing_mode: Option<SwapchainSharingMode>,
-    pub color_mode: Option<SwapchainColorMode>,
+    pub sharing_mode: Option<PresenterSharingMode>,
+    pub color_mode: Option<PresenterColorMode>,
     pub desired_image_count: Option<Option<u32>>,
     pub extent: Option<[u32; 2]>,
     pub present_mode: Option<SwapchainPresentMode>,
@@ -117,7 +87,7 @@ pub struct ScreenPresenterDescription {
     pub extent: [u32; 2],
     pub image_count: u32,
     pub present_mode: SwapchainPresentMode,
-    pub sharing_mode: SwapchainSharingMode,
+    pub sharing_mode: PresenterSharingMode,
     pub family_indices: Vec<u32>,
     pub image_usage: ImageUsage,
 }
@@ -291,17 +261,17 @@ impl ScreenPresenter {
 }
 
 impl Presenter for ScreenPresenter {
-    type AcquireSync<'a> = ScreenPresentAcquireSync<'a> where Self: 'a;
-    type Error = ScreenPresentError;
-
-    fn acquire_image(
+    fn acquire_image<'a> (
         &mut self,
         timeout: u64,
-        acquire: Self::AcquireSync<'_>,
-    ) -> Result<AcquiredImage, Self::Error> {
+        acquire: &AcquireSync,
+    ) -> Result<AcquiredImage, PresentError> {
         let (semaphore, fence) = match acquire {
-            Self::AcquireSync::Binary(sema) => (sema.vk, vk::Fence::null()),
-            Self::AcquireSync::Fence(fence) => (vk::Semaphore::null(), fence.vk),
+            AcquireSync::Binary(sema) => (sema.vk, vk::Fence::null()),
+            AcquireSync::Fence(fence) => (vk::Semaphore::null(), fence.vk),
+            AcquireSync::Timeline { sem: _ , value: _ } => {
+                panic!()
+            }
         };
 
         let (image_index, suboptimal) = unsafe {
@@ -312,7 +282,7 @@ impl Presenter for ScreenPresenter {
                 fence,
             )
         }
-        .map_err(ScreenPresentError::from)?;
+        .map_err(PresentError::from)?;
 
         if suboptimal { self.needs_recreate = true; }
 
@@ -323,7 +293,7 @@ impl Presenter for ScreenPresenter {
         })
     }
 
-    fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), Self::Error> {
+    fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), PresentError> {
         let swapchains = [self.bundle.swapchain];
         let indices = [img.index];
         let wait_semaphores = [render_finished.vk];
@@ -339,7 +309,7 @@ impl Presenter for ScreenPresenter {
             self.swapchain_loader
                 .queue_present(present_queue.vk, &present_info)
         }
-        .map_err(ScreenPresentError::from)?;
+        .map_err(PresentError::from)?;
 
         if suboptimal {
             self.needs_recreate = true;

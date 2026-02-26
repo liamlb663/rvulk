@@ -4,8 +4,8 @@ use crate::{context::Context, vulkan::surface::Surface};
 
 fn swapchain_sharing(
     context: &Context,
-    requested: SwapchainSharingMode,
-) -> (SwapchainSharingMode, Vec<u32>) {
+    requested: PresenterSharingMode,
+) -> (PresenterSharingMode, Vec<u32>) {
     let graphics_family = context.device.queues.graphics.as_ref()
         .map(|q| q.family_info.index)
         .expect("Graphics queue not present!");
@@ -19,17 +19,17 @@ fn swapchain_sharing(
     };
 
     if !needs_two_families {
-        return (SwapchainSharingMode::Exclusive, Vec::new());
+        return (PresenterSharingMode::Exclusive, Vec::new());
     }
 
     match requested {
-        SwapchainSharingMode::Concurrent => {
-            (SwapchainSharingMode::Concurrent, vec![
+        PresenterSharingMode::Concurrent => {
+            (PresenterSharingMode::Concurrent, vec![
                 graphics_family,
                 present_family.unwrap()
             ])
         }
-        SwapchainSharingMode::Exclusive => (SwapchainSharingMode::Exclusive, Vec::new()),
+        PresenterSharingMode::Exclusive => (PresenterSharingMode::Exclusive, Vec::new()),
     }
 }
 
@@ -84,23 +84,23 @@ fn get_present_modes(
 
 fn pick_swapchain_color_mode(
     formats: &[vk::SurfaceFormatKHR],
-    preference: SwapchainColorMode,
-) -> SwapchainColorMode {
+    preference: PresenterColorMode,
+) -> PresenterColorMode {
     // Vulkan special-case: a single UNDEFINED entry means "you can pick whatever you want".
     if formats.len() == 1 && formats[0].format == vk::Format::UNDEFINED {
         return preference;
     }
 
-    let supports = |mode: SwapchainColorMode| {
+    let supports = |mode: PresenterColorMode| {
         let (fmt, cs) = mode.preferred_surface_format();
-        formats.iter().any(|sf| sf.format == fmt && sf.color_space == cs)
+        formats.iter().any(|sf| sf.format == fmt.into() && sf.color_space == cs.into())
     };
 
     // Try preference first, then fall back to SDR8.
     if supports(preference) {
         preference
     } else {
-        SwapchainColorMode::Sdr8
+        PresenterColorMode::Sdr8
     }
 }
 

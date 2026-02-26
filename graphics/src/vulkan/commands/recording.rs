@@ -36,7 +36,7 @@ impl<'a> Recording<'a> {
             .map(|b| {
                 let vk_image = context.resources.images
                     .with(&b.image, |img| img.vk)
-                    .map_err(|_| CommandError::InvalidBarrierImage)?;
+                    .map_err(|_| CommandError::InvalidImage)?;
 
                 Ok(vk::ImageMemoryBarrier2::default()
                     .src_stage_mask(b.src_stage.into())
@@ -109,11 +109,11 @@ impl<'a> Recording<'a> {
     ) -> Result<(), CommandError> {
         let src_image = context.resources.images
             .with(src, |img| img.vk)
-            .map_err(|_| CommandError::InvalidBarrierImage)?;
+            .map_err(|_| CommandError::InvalidImage)?;
 
         let dst_image = context.resources.images
             .with(dst, |img| img.vk)
-            .map_err(|_| CommandError::InvalidBarrierImage)?;
+            .map_err(|_| CommandError::InvalidImage)?;
 
         let vk_regions: Vec<vk::ImageBlit2> = regions.iter()
             .map(|r| r.into())
@@ -129,6 +129,32 @@ impl<'a> Recording<'a> {
 
         unsafe {
             self.device.vk.cmd_blit_image2(self.vk, &blit_info);
+        }
+
+        Ok(())
+    }
+
+    pub fn copy_image_to_buffer(
+        &mut self,
+        context: &Context,
+        src: &ImageHandle,
+        src_layout: ImageLayout,
+        dst: &BufferHandle,
+        regions: &[BufferImageCopy],
+    ) -> Result<(), CommandError> {
+        let src_image = context.resources.images
+            .with(src, |img| img.vk)
+            .map_err(|_| CommandError::InvalidImage)?;
+
+        let dst_buffer = context.resources.buffers
+            .with(dst, |img| img.vk)
+            .map_err(|_| CommandError::InvalidBuffer)?;
+
+        let vk_regions: Vec<vk::BufferImageCopy> =
+            regions.iter().copied().map(Into::into).collect();
+
+        unsafe {
+            self.device.vk.cmd_copy_image_to_buffer(self.vk, src_image, src_layout.into(), dst_buffer, &vk_regions);
         }
 
         Ok(())

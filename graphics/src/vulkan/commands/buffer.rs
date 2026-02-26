@@ -24,8 +24,10 @@ pub enum CommandError {
     #[error("Depth/stencil resolve image view handle was provided but not found")]
     InvalidDepthStencilResolve,
 
-    #[error("Invalid image handle in barrier")]
-    InvalidBarrierImage,
+    #[error("Invalid image handle")]
+    InvalidImage,
+    #[error("Invalid buffer handle")]
+    InvalidBuffer,
 }
 
 pub struct CommandBuffer<'a> {

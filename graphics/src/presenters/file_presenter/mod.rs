@@ -1,61 +1,40 @@
 use std::sync::Arc;
 
+use image::{ImageBuffer, Rgba};
+
 use crate::types::*;
+use crate::util::logging::gfx_warn;
+use crate::vulkan::buffer::{Buffer, BufferCreateError};
 use crate::vulkan::commands::buffer::CommandError;
 use crate::vulkan::commands::pool::{CommandPool, CommandPoolCreateInfo, CommandPoolError};
-use crate::vulkan::commands::submit::{SubmitError, SubmitInfo};
-use crate::vulkan::device::Device;
+use crate::vulkan::commands::submit::SubmitInfo;
 use crate::vulkan::fence::{Fence, FenceError};
 use crate::vulkan::image::ImageCreateError;
 use crate::vulkan::image_view::{ImageView, ImageViewCreateInfo, ImageViewError};
-use crate::vulkan::semaphore::{BinarySemaphore, TimelineSemaphore};
+use crate::vulkan::semaphore::BinarySemaphore;
 use crate::{context::Context, vulkan::image::Image};
 
 mod binary_cpu_semaphore;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FilePresenterCreateError {
-    #[error("Error creating the render images")]
+    #[error("Error creating the render images: {0}")]
     ImageCreate(ImageCreateError),
-    #[error("Error creating the render image views")]
+    #[error("Error creating the render image views: {0}")]
     ImageViewCreate(ImageViewError),
-    #[error("Error creating the render image fences")]
+    #[error("Error creating the readback buffers: {0}")]
+    BufferCreate(BufferCreateError),
+    #[error("Error creating the render image fences: {0}")]
     FenceCreateError(FenceError),
-    #[error("Error creating the command pools")]
+    #[error("Error creating the command pools: {0}")]
     CommandPoolError(CommandPoolError),
-    #[error("Error creating the commands")]
+    #[error("Error creating the commands: {0}")]
     CommandError(CommandError),
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum FilePresentError {
-    #[error("Timeout while acquiring image")]
-    Timeout,
-    #[error("Submit Error")]
-    SubmitError(SubmitError),
-    #[error("Fence Error")]
-    FenceError(FenceError),
-}
-
-impl PresenterErrorExt for FilePresentError {
-    fn hint(&self) -> RecoveryHint {
-        match self {
-            FilePresentError::Timeout => RecoveryHint::Retry,
-            FilePresentError::FenceError(_) | FilePresentError::SubmitError(_) => RecoveryHint::Fatal,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub enum FilePresenterAcquireSync<'a> {
-    Timeline { sem: &'a TimelineSemaphore, value: u64 },
-    Fence(&'a Fence),
-    Binary(&'a BinarySemaphore),
 }
 
 pub struct FilePresenterCreateInfo {
     pub extent: [u32; 2],
-    pub format: ImageFormat,
+    pub color_mode: PresenterColorMode,
     pub image_usage: ImageUsage,
     pub image_count: u32,
 }
@@ -63,6 +42,7 @@ pub struct FilePresenterCreateInfo {
 struct FrameResources {
     image: ImageHandle,
     image_view: ImageViewHandle,
+    buffer: BufferHandle,
     pool: CommandPool,
     copy_finished: Fence,
     image_available: binary_cpu_semaphore::BinarySemaphore,
@@ -74,21 +54,23 @@ impl FrameResources {
         cfg: &FilePresenterCreateInfo,
         index: u32,
     ) -> Result<Self, FilePresenterCreateError> {
-        let desc = ImageDescription {
+        if cfg.color_mode != PresenterColorMode::Sdr8 { gfx_warn!("Color Mode not Sdr8!"); }
+
+        let img_desc = ImageDescription {
             name: Some(format!("File Presenter Image: {index}")),
             image_type: ImageType::new(ImageDimension::D2, 1),
             extent: [cfg.extent[0], cfg.extent[1], 1],
             mip_levels: 1,
             samples: SampleCount::X1,
-            format: cfg.format,
+            format: cfg.color_mode.preferred_surface_format().0,
             tiling: ImageTiling::Optimal,
             initial_layout: ImageLayout::Undefined,
             image_usage: cfg.image_usage,
             memory_usage: MemoryUsage::GpuOnly,
-            memory_flags: MemoryFlags::MAPPED,
+            memory_flags: MemoryFlags::NONE,
         };
 
-        let image = Image::new(context, &desc).map_err(FilePresenterCreateError::ImageCreate)?;
+        let image = Image::new(context, &img_desc).map_err(FilePresenterCreateError::ImageCreate)?;
 
         let view_cfg = ImageViewCreateInfo {
             name_override: Some(format!("File Presenter View: {index}")),
@@ -101,10 +83,22 @@ impl FrameResources {
 
         let image_view = ImageView::new(image.clone(), context, &view_cfg).map_err(FilePresenterCreateError::ImageViewCreate)?;
 
+        let buf_desc = BufferDescription {
+            name: Some(format!("File Presenter Readback Buffer: {index}")),
+            size: (cfg.extent[0] * cfg.extent[1] * 4) as u64,    // TODO: Add other format support
+            minimum_alignment: None,
+            buffer_usage: BufferUsage::COPY_DST,
+            memory_usage: MemoryUsage::GpuToCpu,
+            memory_flags: MemoryFlags::NONE
+        };
+
+        let buffer = Buffer::new(context, &buf_desc).map_err(FilePresenterCreateError::BufferCreate)?;
+
         let copy_name = format!("File Presenter Copy Fence: {index}");
         let copy_finished = Fence::new(context)
             .map_err(FilePresenterCreateError::FenceCreateError)?
             .with_name(copy_name);
+        copy_finished.reset().unwrap(); // TODO: Rid fo the unwarp
 
         let image_available = binary_cpu_semaphore::BinarySemaphore::new(true);
 
@@ -117,39 +111,79 @@ impl FrameResources {
         pool.allocate_primary_buffers(1).map_err(FilePresenterCreateError::CommandPoolError)?;
 
         let mut buffers = pool.buffers_mut();
-        let buffer = buffers.get(0);
-        let recording = buffer.begin().map_err(FilePresenterCreateError::CommandError)?;
+        let cmd_buffer = buffers.get(0);
+        let mut recording = cmd_buffer.begin().map_err(FilePresenterCreateError::CommandError)?;
 
-        Ok(Self { image, image_view, pool, copy_finished, image_available })
+        recording.pipeline_barrier(context, &[
+            ImageBarrier::layout_transition(
+                image,
+                Aspect::Color,
+                ImageLayout::Attachment,
+                ImageLayout::CopySrc,
+                PipelineStages::COLOR_ATTACHMENT_OUTPUT,
+                AccessFlags::COLOR_ATTACHMENT_WRITE,
+                PipelineStages::TRANSFER,
+                AccessFlags::TRANSFER_READ,
+            )
+        ]);
+
+        recording.copy_image_to_buffer(context, &image, ImageLayout::CopySrc, &buffer, &[
+            BufferImageCopy {
+                buffer_offset: 0,
+                buffer_row_length: 0,
+                buffer_image_height: 0,
+                aspect: Aspect::Color,
+                mip_level: 0,
+                base_array_layer: 0,
+                layer_count: 1,
+                image_offset: [0,0,0],
+                image_extent: [cfg.extent[0], cfg.extent[1], 1],
+            }
+        ]);
+
+        recording.end().map_err(FilePresenterCreateError::CommandError)?;
+
+        Ok(Self { image, image_view, buffer, pool, copy_finished, image_available })
     }
 }
 
 pub struct FilePresenter {
     frame_resources: Vec<FrameResources>,
     next_index: u32,
-    device: Arc<Device>,
+    context: Arc<Context>,
+    extent: [u32; 2],
 }
 
 impl FilePresenter {
-    pub fn new(context: &Context, cfg: &FilePresenterCreateInfo) -> Result<Self, FilePresenterCreateError> {
+    pub fn new(context: Arc<Context>, cfg: &FilePresenterCreateInfo) -> Result<Self, FilePresenterCreateError> {
         let mut frames = Vec::with_capacity(cfg.image_count as usize);
         for i in 0..cfg.image_count {
-            frames.push(FrameResources::new(context, cfg, i)?);
+            frames.push(FrameResources::new(&context, cfg, i)?);
         }
 
         Ok(Self {
             frame_resources: frames,
             next_index: 0,
-            device: Arc::clone(&context.device),
+            context,
+            extent: cfg.extent,
         })
     }
 }
 
-impl Presenter for FilePresenter {
-    type AcquireSync<'a> = FilePresenterAcquireSync<'a> where Self: 'a;
-    type Error = FilePresentError;
+fn bgra_to_rgba_in_place(pixels: &mut [u8]) {
+    for px in pixels.chunks_exact_mut(4) {
+        px.swap(0, 2);
+    }
 
-    fn acquire_image(&mut self, _timeout: u64, _acquire: Self::AcquireSync<'_>) -> Result<AcquiredImage, Self::Error> {
+}
+
+impl Presenter for FilePresenter {
+    fn acquire_image<'a> (
+        &mut self,
+        _timeout: u64,
+        acquire: &AcquireSync
+    ) -> Result<AcquiredImage, PresentError> {
+        // Get and return the frame
         let index = self.next_index;
         let frame = &self.frame_resources[index as usize];
         self.next_index += 1;
@@ -162,10 +196,34 @@ impl Presenter for FilePresenter {
             view: frame.image_view,
         };
 
+        // First Signal the Acquire Sync
+        match acquire {
+            AcquireSync::Timeline { sem, value } => {
+                sem.signal(*value)
+                .map_err(|_| PresentError::AcquireSyncSignalError)?
+            },
+            AcquireSync::Fence(fence) => {
+                self.context.device.queues.get_queue(QueueType::Transfer)
+                    .submit(&self.context.device, &[], Some(&fence))
+                    .map_err(PresentError::SubmitError)?;
+            },
+            AcquireSync::Binary(sema) => {
+                let submit = SubmitInfo {
+                    wait_semaphores: &[],
+                    command_buffers: &[],
+                    signal_semaphores: &[SignalSemaphore::Binary(sema, PipelineStages::NONE)],
+                };
+
+                self.context.device.queues.get_queue(QueueType::Transfer)
+                    .submit(&self.context.device, &[submit], None)
+                    .map_err(PresentError::SubmitError)?;
+            },
+        };
+
         Ok(output)
     }
 
-    fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), Self::Error> {
+    fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), PresentError> {
         let frame = &mut self.frame_resources[img.index as usize];
 
         let mut buffers = frame.pool.buffers_mut();
@@ -177,22 +235,44 @@ impl Presenter for FilePresenter {
             signal_semaphores: &[]
         };
 
-        self.device.queues.get_queue(QueueType::Transfer)
-            .submit(&self.device, &[submit_info], Some(&frame.copy_finished))
-            .map_err(FilePresentError::SubmitError)?;
+        self.context.device.queues.get_queue(QueueType::Transfer)
+            .submit(&self.context.device, &[submit_info], Some(&frame.copy_finished))
+            .map_err(PresentError::SubmitError)?;
 
         frame.copy_finished.wait(u64::max_value()).map_err(|e| {
             if e == FenceError::Timeout {
-                FilePresentError::Timeout
+                PresentError::Timeout
             } else {
-                FilePresentError::FenceError(e)
+                PresentError::FenceError(e)
             }
         })?;
+        frame.copy_finished.reset().map_err(PresentError::FenceError)?;
 
+        let mut bytes = self.context.resources.buffers.with(&frame.buffer, |buf| -> Result<Vec<u8>, PresentError> {
+            let mut bytes = vec![0u8; buf.buffer_description.size as usize];
 
-        // TODO: copy from buffer to file system
+            let mut mem = buf.memory_guard();
 
-        unimplemented!()
+            mem.read_bytes(0, &mut bytes).map_err(PresentError::BufferMapError)?;
+
+            Ok(bytes)
+        }).map_err(|_| PresentError::SurfaceLost)??;
+
+        let expected = (self.extent[0] as usize) * (self.extent[1] as usize) * 4;
+        let rgba = &mut bytes[..expected]; // in case buffer is larger than needed
+        bgra_to_rgba_in_place(rgba);
+
+        let img_buf: ImageBuffer<Rgba<u8>, _> =
+            ImageBuffer::from_raw(self.extent[0], self.extent[1], rgba.to_vec())
+                .ok_or(PresentError::IoError)?;
+
+        img_buf
+            .save(format!("frame_{:04}.png", img.index))
+            .map_err(|_| PresentError::IoError)?;
+
+        frame.image_available.signal();
+
+        Ok(())
     }
 }
 

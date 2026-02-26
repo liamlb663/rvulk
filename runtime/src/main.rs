@@ -41,19 +41,26 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
     let width = 800u32;
     let height = 600u32;
 
-    let mut swapchain = if window.is_some() {
-        let sc_cfg = graphics::presenters::screen_presenter::ScreenPresenterCreateInfo {
-            sharing_mode: SwapchainSharingMode::Concurrent,
-            color_mode: SwapchainColorMode::Sdr8,
+    let mut swapchain: Box<dyn graphics::types::Presenter> = if window.is_some() {
+        let cfg = graphics::presenters::screen_presenter::ScreenPresenterCreateInfo {
+            sharing_mode: PresenterSharingMode::Concurrent,
+            color_mode: PresenterColorMode::Sdr8,
             desired_image_count: None,
             extent: [width, height],
             present_mode: SwapchainPresentMode::Mailbox,
             image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_DST,
         };
 
-        Some(graphics::presenters::screen_presenter::ScreenPresenter::new(Arc::clone(&ctx), sc_cfg)?)
+        Box::new(graphics::presenters::screen_presenter::ScreenPresenter::new(Arc::clone(&ctx), cfg)?)
     } else {
-        None
+        let cfg = graphics::presenters::file_presenter::FilePresenterCreateInfo {
+            extent: [width, height],
+            color_mode: PresenterColorMode::Sdr8,
+            image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_DST | ImageUsage::COPY_SRC,
+            image_count: 3,
+        };
+
+        Box::new(graphics::presenters::file_presenter::FilePresenter::new(Arc::clone(&ctx), &cfg)?)
     };
 
     // Create render target image
@@ -137,91 +144,73 @@ fn run(window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Con
             .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_READ),
     ])?;
 
-    if let Some(ref mut swapchain) = swapchain {
-        use graphics::types::Presenter;
+    let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
+    let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
+    let render_fence = graphics::vulkan::fence::Fence::new(&ctx)?
+        .with_name("Render Fence");
 
-        let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
-        let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
-        let render_fence = graphics::vulkan::fence::Fence::new(&ctx)?
-            .with_name("Render Fence");
+    render_fence.wait(u64::MAX)?;
+    render_fence.reset()?;
 
-        render_fence.wait(u64::MAX)?;
-        render_fence.reset()?;
-        let acquired = swapchain.acquire_image(u64::MAX, graphics::presenters::screen_presenter::ScreenPresentAcquireSync::Binary(&image_available))?;
+    let sync = AcquireSync::Binary(&image_available);
+    let acquired = swapchain.acquire_image(u64::MAX, &sync)?;
 
-        // Transition swapchain image: Undefined -> CopyDst
-        recording.pipeline_barrier(&ctx, &[
-            ImageBarrier::new(acquired.image, Aspect::Color)
-                .with_layouts(ImageLayout::Undefined, ImageLayout::CopyDst)
-                .with_src(PipelineStages::TOP_OF_PIPE, AccessFlags::NONE)
-                .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE),
-        ])?;
+    // Transition swapchain image: Undefined -> CopyDst
+    recording.pipeline_barrier(&ctx, &[
+        ImageBarrier::new(acquired.image, Aspect::Color)
+            .with_layouts(ImageLayout::Undefined, ImageLayout::CopyDst)
+            .with_src(PipelineStages::TOP_OF_PIPE, AccessFlags::NONE)
+            .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE),
+    ])?;
 
-        // Blit RT image -> swapchain image
-        let region = BlitRegion::color(
-            [width, height],
-            swapchain.desc.extent,
-        );
+    // Blit RT image -> swapchain image
+    let region = BlitRegion::color(
+        [width, height],
+        [width, height],
+    );
 
-        recording.blit_image(
-            &ctx,
-            &rt_image,
-            ImageLayout::CopySrc,
-            &acquired.image,
-            ImageLayout::CopyDst,
-            &[region],
-            BlitFilter::Linear,
-        )?;
+    recording.blit_image(
+        &ctx,
+        &rt_image,
+        ImageLayout::CopySrc,
+        &acquired.image,
+        ImageLayout::CopyDst,
+        &[region],
+        BlitFilter::Linear,
+    )?;
 
-        // Transition swapchain image: CopyDst -> Present
-        recording.pipeline_barrier(&ctx, &[
-            ImageBarrier::new(acquired.image, Aspect::Color)
-                .with_layouts(ImageLayout::CopyDst, ImageLayout::Present)
-                .with_src(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE)
-                .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
-        ])?;
+    let present_layout = if window.is_some() { ImageLayout::Present } else { ImageLayout::Attachment };
 
-        let buf = recording.end()?;
+    // Transition swapchain image: CopyDst -> Present
+    recording.pipeline_barrier(&ctx, &[
+        ImageBarrier::new(acquired.image, Aspect::Color)
+            .with_layouts(ImageLayout::CopyDst, present_layout)
+            .with_src(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE)
+            .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
+    ])?;
 
-        // Submit: wait on image_available, signal render_finished
-        let queue = ctx.device.queues.graphics.as_ref().unwrap();
-        let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
-            wait_semaphores: &[
-                WaitSemaphore::Binary(&image_available, PipelineStages::TRANSFER),
-            ],
-            command_buffers: &[&buf],
-            signal_semaphores: &[
-                SignalSemaphore::Binary(&render_finished, PipelineStages::TRANSFER),
-            ],
-        };
-        queue.submit(&ctx.device, &[submit_info], Some(&render_fence))?;
+    let buf = recording.end()?;
 
-        // Present: waits on render_finished
-        swapchain.present(acquired, &render_finished)?;
+    // Submit: wait on image_available, signal render_finished
+    let queue = ctx.device.queues.graphics.as_ref().unwrap();
+    let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
+        wait_semaphores: &[
+            WaitSemaphore::Binary(&image_available, PipelineStages::TRANSFER),
+        ],
+        command_buffers: &[&buf],
+        signal_semaphores: &[
+            SignalSemaphore::Binary(&render_finished, PipelineStages::TRANSFER),
+        ],
+    };
+    queue.submit(&ctx.device, &[submit_info], Some(&render_fence))?;
 
-        render_fence.wait(u64::MAX)?;
-        sleep(Duration::from_millis(500));
+    // Present: waits on render_finished
+    swapchain.present(acquired, &render_finished)?;
 
-        println!("Rendered and presented {}x{} cornflower blue to swapchain", width, height);
-    } else {
-        // Headless: just finish and wait
-        let buf = recording.end()?;
+    render_fence.wait(u64::MAX)?;
+    sleep(Duration::from_millis(500));
 
-        let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx, Some("Exec over semapore"))?;
-        let signal = SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
-
-        let queue = ctx.device.queues.graphics.as_ref().unwrap();
-        let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
-            wait_semaphores: &[],
-            command_buffers: &[&buf],
-            signal_semaphores: &[signal],
-        };
-        queue.submit(&ctx.device, &[submit_info], None)?;
-
-        exec_over.wait(1, u64::MAX)?;
-
-        println!("Rendered {}x{} cornflower blue (headless)", width, height);
-    }
+    println!("Rendered and presented {}x{} cornflower blue to swapchain", width, height);
 
     drop(swapchain);
 
@@ -237,7 +226,7 @@ fn main() -> anyhow::Result<()> {
     init_tracing();
 
     let window_cfg = graphics::window::WindowCreateInfo {
-        size: (800, 600),
+        size: [800, 600],
         title: "Cornflower Blue Clear".to_owned(),
     };
 

@@ -44,6 +44,8 @@ pub enum ImageFormat {
     R16G16B16A16Sfloat,
     R32G32B32A32Sfloat,
 
+    A2B10G10R10Unorm,
+
     // Depth / stencil
     D16Unorm,
     D32Sfloat,
@@ -72,6 +74,8 @@ impl From<ImageFormat> for vk::Format {
             ImageFormat::R16G16B16A16Sfloat => vk::Format::R16G16B16A16_SFLOAT,
             ImageFormat::R32G32B32A32Sfloat => vk::Format::R32G32B32A32_SFLOAT,
  
+            ImageFormat::A2B10G10R10Unorm => vk::Format::A2B10G10R10_UNORM_PACK32,
+
             ImageFormat::D16Unorm => vk::Format::D16_UNORM,
             ImageFormat::D32Sfloat => vk::Format::D32_SFLOAT,
             ImageFormat::D24UnormS8Uint => vk::Format::D24_UNORM_S8_UINT,
@@ -99,6 +103,7 @@ impl ImageFormat {
             | ImageFormat::B8G8R8A8Srgb
             | ImageFormat::R16G16B16A16Sfloat
             | ImageFormat::R32G32B32A32Sfloat
+            | ImageFormat::A2B10G10R10Unorm
             | ImageFormat::Bc1RgbaUnorm
             | ImageFormat::Bc1RgbaSrgb
             | ImageFormat::Bc3Unorm

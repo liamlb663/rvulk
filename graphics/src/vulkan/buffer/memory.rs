@@ -116,6 +116,22 @@ impl BufferMemory {
         Ok(())
     }
 
+    pub fn read_bytes(&mut self, offset: u64, out: &mut [u8]) -> Result<(), MapError> {
+        self.check_range(offset, out.len() as u64)?;
+
+        // Make GPU writes visible to the CPU on non-coherent memory.
+        self.invalidate(offset, out.len() as u64)?;
+
+        let base = self.ensure_mapped()?;
+
+        unsafe {
+            let src = base.as_ptr().add(offset as usize);
+            std::ptr::copy_nonoverlapping(src, out.as_mut_ptr(), out.len());
+        }
+
+        Ok(())
+    }
+
     pub fn flush(&mut self, offset: u64, size: u64) -> Result<(), MapError> {
         self.check_range(offset, size)?;
 
@@ -180,6 +196,10 @@ impl<'a> BufferMemoryGuard<'a> {
 
     pub fn write_slice<T: Copy>(&mut self, offset: u64, data: &[T]) -> Result<(), MapError> {
         self.lock.write_slice(offset, data)
+    }
+
+    pub fn read_bytes(&mut self, offset: u64, out: &mut [u8]) -> Result<(), MapError> {
+        self.lock.read_bytes(offset, out)
     }
 
     pub fn flush(&mut self, offset: u64, size: u64) -> Result<(), MapError> {

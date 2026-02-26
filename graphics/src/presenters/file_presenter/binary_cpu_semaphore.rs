@@ -33,7 +33,7 @@ impl BinarySemaphore {
         *signaled = false;
     }
 
-    pub fn try_wait(&self) -> bool {
+    pub fn _try_wait(&self) -> bool {
         let mut signaled = self.state.lock().expect("Mutex to lock!");
         if *signaled {
             *signaled = false;

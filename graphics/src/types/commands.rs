@@ -284,3 +284,34 @@ impl From<&BlitRegion> for vk::ImageBlit2<'_> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct BufferImageCopy {
+    pub buffer_offset: u64,
+    pub buffer_row_length: u32,
+    pub buffer_image_height: u32,
+    pub aspect: Aspect,
+    pub mip_level: u32,
+    pub base_array_layer: u32,
+    pub layer_count: u32,
+    pub image_offset: [i32; 3],
+    pub image_extent: [u32; 3],
+}
+
+impl From<BufferImageCopy> for vk::BufferImageCopy {
+    fn from(v: BufferImageCopy) -> Self {
+        vk::BufferImageCopy {
+            buffer_offset: v.buffer_offset,
+            buffer_row_length: v.buffer_row_length,
+            buffer_image_height: v.buffer_image_height,
+            image_subresource: vk::ImageSubresourceLayers {
+                aspect_mask: v.aspect.into(),
+                mip_level: v.mip_level,
+                base_array_layer: v.base_array_layer,
+                layer_count: v.layer_count
+            },
+            image_offset: vk::Offset3D::default().x(v.image_offset[0]).y(v.image_offset[1]).z(v.image_offset[2]),
+            image_extent: vk::Extent3D::default().width(v.image_extent[0]).height(v.image_extent[1]).depth(v.image_extent[2]),
+        }
+    }
+}
+
