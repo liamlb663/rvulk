@@ -10,6 +10,21 @@ pub use memory::*;
 pub mod resources;
 pub use resources::*;
 
+pub mod device;
+pub use device::*;
+
+pub mod swapchain;
+pub use swapchain::*;
+
 pub mod commands;
 pub use commands::*;
+
+pub mod presentation;
+pub use presentation::*;
+
+pub mod sync;
+pub use sync::*;
+
+pub mod buffers;
+pub use buffers::*;
 

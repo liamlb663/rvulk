@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use ash::vk;
 
+use crate::types::*;
 use super::buffer::CommandBuffer;
 use crate::context::Context;
-use crate::vulkan::device::{Device, Queue};
+use crate::vulkan::device::Device;
 
 pub struct CommandPoolCreateInfo<'a> {
     pub queue: &'a Queue,
@@ -47,14 +48,14 @@ impl<'a> CommandBuffersMut<'a> {
 
 pub struct CommandPool {
     pub(crate) vk: vk::CommandPool,
-    context: Arc<Context>,  // Prevent child from outliving parent
+    device: Arc<Device>,
 
     buffers: Vec<vk::CommandBuffer>,
-    queue_family_index: u32,
+    _queue_family_index: u32,
 }
 
 impl CommandPool {
-    pub fn new(context: Arc<Context>, cfg: CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
+    pub fn new(context: &Context, cfg: CommandPoolCreateInfo) -> Result<Self, CommandPoolError> {
         let mut create_info = vk::CommandPoolCreateInfo::default()
             .queue_family_index(cfg.queue.family_info.index);
 
@@ -67,9 +68,9 @@ impl CommandPool {
 
         Ok(Self {
             vk: command_pool,
-            context,
+            device: Arc::clone(&context.device),
             buffers: Vec::new(),
-            queue_family_index: cfg.queue.family_info.index,
+            _queue_family_index: cfg.queue.family_info.index,
         })
     }
 
@@ -83,7 +84,7 @@ impl CommandPool {
             .level(vk::CommandBufferLevel::PRIMARY)
             .command_buffer_count(count);
 
-        let new_bufs = unsafe { self.context.device.vk.allocate_command_buffers(&alloc) }
+        let new_bufs = unsafe { self.device.vk.allocate_command_buffers(&alloc) }
             .map_err(CommandPoolError::AllocateBuffers)?;
 
         self.buffers.extend(new_bufs);
@@ -92,8 +93,7 @@ impl CommandPool {
 
     pub fn reset(&mut self) -> Result<(), CommandPoolError> {
         unsafe {
-            self.context
-                .device
+            self.device
                 .vk
                 .reset_command_pool(self.vk, vk::CommandPoolResetFlags::empty())
                 .map_err(CommandPoolError::ResetPool)
@@ -103,7 +103,7 @@ impl CommandPool {
     pub fn free_all_buffers(&mut self) {
         if !self.buffers.is_empty() {
             unsafe {
-                self.context.device.vk.free_command_buffers(self.vk, self.buffers.as_slice());
+                self.device.vk.free_command_buffers(self.vk, self.buffers.as_slice());
             }
             self.buffers.clear();
         }
@@ -111,7 +111,7 @@ impl CommandPool {
 
     pub fn buffers_mut(&mut self) -> CommandBuffersMut<'_> {
         CommandBuffersMut {
-            device: &self.context.device,
+            device: &self.device,
             bufs: &mut self.buffers,
         }
     }
@@ -121,7 +121,7 @@ impl Drop for CommandPool {
     fn drop(&mut self) {
         self.free_all_buffers();
         unsafe {
-            self.context.device.vk.destroy_command_pool(self.vk, None);
+            self.device.vk.destroy_command_pool(self.vk, None);
         }
     }
 }

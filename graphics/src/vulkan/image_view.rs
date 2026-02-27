@@ -26,6 +26,7 @@ pub struct ImageView {
     pub vk: vk::ImageView,
     device: Arc<Device>,
     _image_handle: ImageHandle,
+    pub(crate) name: Option<String>,
 }
 
 impl ImageView {
@@ -68,17 +69,20 @@ impl ImageView {
             Ok((image_view?, image.image_description.name.clone()))
         }).map_err(ImageViewError::InvalidHandle)??;
 
-        let image_view = Self {
+        let mut image_view = Self {
             vk: image_view,
             device: Arc::clone(&context.device),
             _image_handle: image_handle,
+            name: None,
         };
 
         if let Some(name) = &cfg.name_override {
             context.debug_utils.name_image_view(&image_view, name.as_str());
+            image_view.name = Some(name.clone());
         } else if let Some(name) = image_name {
             let view_name = format!("{}'s Image View", name);
             context.debug_utils.name_image_view(&image_view, view_name.as_str());
+            image_view.name = Some(view_name);
         }
 
         Ok(context.resources.image_views.insert(image_view))
@@ -87,7 +91,8 @@ impl ImageView {
 
 impl Drop for ImageView {
     fn drop(&mut self) {
-        gfx_trace!("Dropped Image View");
+        let name = self.name.clone().unwrap_or("N/A".to_string());
+        gfx_trace!("Dropped Image View: {name}");
 
         unsafe { self.device.vk.destroy_image_view(self.vk, None) }
     }

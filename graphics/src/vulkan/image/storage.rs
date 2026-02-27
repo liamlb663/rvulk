@@ -4,22 +4,20 @@ use std::sync::{Arc, MutexGuard};
 use crate::types::*;
 use crate::vulkan::allocator::Allocator;
 
-use super::ImageMapError;
-
 pub struct OwnedImageSource {
     pub(crate) allocation: vk_mem::Allocation,
-    pub(crate) memory_description: ImageMemoryInfo,
+    pub(crate) memory_description: MemoryInfo,
     pub(crate) allocator: Arc<Allocator>,
 }
 
 impl OwnedImageSource {
-    pub fn map(&mut self) -> Result<(), ImageMapError> {
+    pub fn map(&mut self) -> Result<(), MapError> {
         if !self.memory_description.is_mappable {
-            return Err(ImageMapError::NotMappable);
+            return Err(MapError::NotMappable);
         }
 
         if self.memory_description.is_mapped {
-            return Err(ImageMapError::AlreadyMapped);
+            return Err(MapError::AlreadyMapped);
         }
 
         let ptr = {
@@ -27,7 +25,7 @@ impl OwnedImageSource {
                 self.allocator
                     .vk
                     .map_memory(&mut self.allocation)
-                    .map_err(ImageMapError::AllocationError)?
+                    .map_err(MapError::AllocationError)?
             };
 
             NonNull::new(raw_ptr.cast::<u8>())
@@ -39,13 +37,13 @@ impl OwnedImageSource {
         Ok(())
     }
 
-    pub fn unmap(&mut self) -> Result<(), ImageMapError> {
+    pub fn unmap(&mut self) -> Result<(), MapError> {
         if !self.memory_description.is_mappable {
-            return Err(ImageMapError::NotMappable);
+            return Err(MapError::NotMappable);
         }
 
         if !self.memory_description.is_mapped {
-            return Err(ImageMapError::NotMapped);
+            return Err(MapError::NotMapped);
         }
 
         unsafe {
@@ -62,9 +60,9 @@ impl OwnedImageSource {
         &mut self,
         size: u64,
         offset: u64,
-    ) -> Result<(), ImageMapError> {
+    ) -> Result<(), MapError> {
         if !self.memory_description.is_mappable {
-            return Err(ImageMapError::NotMappable);
+            return Err(MapError::NotMappable);
         }
 
         if self.memory_description.is_coherent {
@@ -73,15 +71,15 @@ impl OwnedImageSource {
 
         // validate range
         let alloc_size = self.memory_description.size;
-        let end = offset.checked_add(size).ok_or(ImageMapError::InvalidDataSize(size, offset))?;
+        let end = offset.checked_add(size).ok_or(MapError::InvalidDataSize(size, offset))?;
         if end > alloc_size {
-            return Err(ImageMapError::InvalidDataSize(size, offset));
+            return Err(MapError::InvalidDataSize(size, offset));
         }
 
         self.allocator
             .vk
             .flush_allocation(&self.allocation, offset, size)
-            .map_err(ImageMapError::AllocationError)?;
+            .map_err(MapError::AllocationError)?;
 
         Ok(())
     }
@@ -90,9 +88,9 @@ impl OwnedImageSource {
         &mut self,
         size: u64,
         offset: u64,
-    ) -> Result<(), ImageMapError> {
+    ) -> Result<(), MapError> {
         if !self.memory_description.is_mappable {
-            return Err(ImageMapError::NotMappable);
+            return Err(MapError::NotMappable);
         }
 
         if self.memory_description.is_coherent {
@@ -100,15 +98,15 @@ impl OwnedImageSource {
         }
 
         let alloc_size = self.memory_description.size;
-        let end = offset.checked_add(size).ok_or(ImageMapError::InvalidDataSize(size, offset))?;
+        let end = offset.checked_add(size).ok_or(MapError::InvalidDataSize(size, offset))?;
         if end > alloc_size {
-            return Err(ImageMapError::InvalidDataSize(size, offset));
+            return Err(MapError::InvalidDataSize(size, offset));
         }
 
         self.allocator
             .vk
             .invalidate_allocation(&self.allocation, offset, size)
-            .map_err(ImageMapError::AllocationError)?;
+            .map_err(MapError::AllocationError)?;
 
         Ok(())
     }
@@ -116,13 +114,13 @@ impl OwnedImageSource {
     fn with_mapped_raw<R>(
         &mut self,
         f: impl FnOnce(NonNull<u8>, usize) -> R,
-    ) -> Result<R, ImageMapError> {
+    ) -> Result<R, MapError> {
         let (need_map, is_mappable) = {
             ( !self.memory_description.is_mapped, self.memory_description.is_mappable )
         };
 
         if !is_mappable {
-            return Err(ImageMapError::NotMappable);
+            return Err(MapError::NotMappable);
         }
 
         if need_map {
@@ -149,7 +147,7 @@ impl OwnedImageSource {
     pub fn with_mapped_bytes<R>(
         &mut self,
         f: impl FnOnce(&mut [u8]) -> R,
-    ) -> Result<R, ImageMapError> {
+    ) -> Result<R, MapError> {
         self.with_mapped_raw(|ptr, len| {
             let slice = unsafe { std::slice::from_raw_parts_mut(ptr.as_ptr(), len) };
             f(slice)
@@ -159,7 +157,7 @@ impl OwnedImageSource {
     pub fn with_mapped_typed<T, R>(
         &mut self,
         f: impl FnOnce(&mut [T]) -> R,
-    ) -> Result<R, ImageMapError> {
+    ) -> Result<R, MapError> {
         self.with_mapped_raw(|ptr_u8, byte_len| {
             use core::mem::{align_of, size_of};
 
@@ -168,15 +166,15 @@ impl OwnedImageSource {
 
             if elem_size == 0 {
                 // ZSTs don't make sense here.
-                return Err(ImageMapError::ZeroSizedType);
+                return Err(MapError::ZeroSizedType);
             }
 
             if !(ptr_u8.as_ptr() as usize).is_multiple_of(align) {
-                return Err(ImageMapError::InvalidAlignment(align));
+                return Err(MapError::InvalidAlignment(align));
             }
 
             if byte_len % elem_size != 0 {
-                return Err(ImageMapError::InvalidElementCount(byte_len, elem_size));
+                return Err(MapError::InvalidElementCount(byte_len, elem_size));
             }
 
             let elem_count = byte_len / elem_size;
@@ -191,7 +189,7 @@ impl OwnedImageSource {
 }
 
 pub struct SwapchainImageSource {
-    pub image_index: u32,
+    pub image_index: usize,
 }
 
 pub enum ImageMemorySource {

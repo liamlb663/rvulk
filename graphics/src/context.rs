@@ -6,6 +6,7 @@ use ash::vk;
 
 use crate::resource_store::ResourceStore;
 use crate::vulkan::debug_utils::DebugUtils;
+use crate::types::QueueAllocationPolicy;
 use crate::vulkan::features::*;
 use crate::vulkan::instance::*;
 use crate::vulkan::device::*;
@@ -41,7 +42,7 @@ pub struct Context {
     pub device: Arc<Device>,
     pub allocator: Arc<Allocator>,
     pub resources: ManuallyDrop<ResourceStore>,
-    pub debug_utils: DebugUtils,
+    pub debug_utils: Arc<DebugUtils>,
 }
 
 impl Context {
@@ -89,6 +90,7 @@ impl Context {
                 api_version: vk::make_api_version(0, 1, 3, 0),
                 features: cfg.features.with_mandatory(),
                 requested_extensions: vec![],
+                queue_policy: QueueAllocationPolicy::SingleQueue,
             };
 
             Arc::new(
@@ -117,7 +119,7 @@ impl Context {
 
         gfx_debug!("Created Resource Store!");
 
-        let debug_utils = DebugUtils::new(&instance, &device);
+        let debug_utils = Arc::new(DebugUtils::new(&instance, &device));
 
         Ok(Self { instance, device, surface, allocator, resources, debug_utils })
     }

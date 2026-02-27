@@ -33,34 +33,6 @@ pub enum ImageCreateError {
     AllocationError(vk::Result),
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum ImageMapError {
-    #[error("Image memory is not mappable (HOST_VISIBLE not set)")]
-    NotMappable,
-    #[error("Image memory is already mapped")]
-    AlreadyMapped,
-    #[error("Image memory isn't mapped")]
-    NotMapped,
-    #[error("Image memory isn't owned by the engine (swapchain image)")]
-    NotOwned,
-    #[error("Allocator failed to map memory: {0}")]
-    AllocationError(#[from] vk::Result),
-    #[error("Incorrect Size and/or Offset given: ({0},{1})")]
-    InvalidDataSize(u64,u64),
-    #[error("Mapped pointer is not properly aligned for typed access: required alignment {0}")]
-    InvalidAlignment(usize),
-    #[error("Zero-sized types are not supported for typed mapped access")]
-    ZeroSizedType,
-    #[error("Buffer size {0} is not a multiple of element size {1}")]
-    InvalidElementCount(usize, usize),
-}
-
-pub struct Image {
-    pub image_description: ImageDescription,
-    pub(crate) vk: vk::Image,
-    memory: Arc<Mutex<ImageMemorySource>>,
-}
-
 impl ImageType {
     pub fn validate(&self, extent: [u32; 3]) -> Result<(), ImageDescriptionError> {
         if self.size <= 0 { return Err(ImageDescriptionError::InvalidArrayLayers(self.size)) }
@@ -92,6 +64,12 @@ impl ImageType {
 
         Ok(())
     }
+}
+
+pub struct Image {
+    pub image_description: ImageDescription,
+    pub(crate) vk: vk::Image,
+    memory: Arc<Mutex<ImageMemorySource>>,
 }
 
 impl Image {
@@ -147,7 +125,7 @@ impl Image {
 
         let mapped_ptr = NonNull::new(alloc_info.mapped_data.cast());
 
-        let memory_description = ImageMemoryInfo {
+        let memory_description = MemoryInfo {
             size:      alloc_info.size,
             offset:    alloc_info.offset,
             is_mapped: mapped_ptr.is_some(),
@@ -177,6 +155,20 @@ impl Image {
         Ok(context.resources.images.insert(image))
     }
 
+    pub(crate) fn from_swapchain(context: &Context, vk: vk::Image, index: usize, cfg: &ImageDescription) -> Result<ImageHandle, ImageCreateError> {
+        let memory = Arc::new(Mutex::new(ImageMemorySource::Swapchain(
+            SwapchainImageSource { image_index: index }
+        )));
+
+        let image = Self {
+            vk,
+            image_description: cfg.to_owned(),
+            memory
+        };
+
+        Ok(context.resources.images.insert(image))
+    }
+
     pub fn memory_guard(&self) -> ImageMemorySourceGuard<'_> {
         let lock = self.memory.lock().expect("Mutex to lock!");
         ImageMemorySourceGuard::from_lock(lock)
@@ -185,7 +177,8 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
-        gfx_trace!("Dropped Image");
+        let name = self.image_description.name.clone().unwrap_or("N/A".to_string());
+        gfx_trace!("Dropped Image: {name}");
 
         let mut memory_guard = self.memory_guard();
 

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, thread::sleep, time::Duration};
 
 use graphics::types::*;
 use smallvec::smallvec;
@@ -18,36 +18,67 @@ fn init_tracing() {
 fn windowed_init(
     window_cfg: &graphics::window::WindowCreateInfo,
     context_cfg: &graphics::context::ContextCreateInfo,
-) -> (Option<graphics::window::Window>, Arc<graphics::context::Context>) {
+) -> (Option<graphics::window::Window>, Box<dyn graphics::types::Presenter>, Arc<graphics::context::Context>) {
     let window = graphics::window::Window::new(window_cfg).unwrap();
-    let ctx = Arc::new(graphics::context::Context::new(Some(&window), context_cfg.clone()).unwrap());
 
-    (Some(window), ctx)
+    let mut context_cfg = context_cfg.clone();
+    context_cfg.features |= graphics::vulkan::features::Features::SWAPCHAIN;
+
+    let ctx = Arc::new(graphics::context::Context::new(Some(&window), context_cfg).unwrap());
+
+    let cfg = graphics::presenters::screen_presenter::ScreenPresenterCreateInfo {
+        sharing_mode: PresenterSharingMode::Concurrent,
+        color_mode: PresenterColorMode::Sdr8,
+        desired_image_count: None,
+        extent: window_cfg.size,
+        present_mode: SwapchainPresentMode::Mailbox,
+        image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_DST,
+    };
+
+    let swapchain = Box::new(
+        graphics::presenters::screen_presenter::ScreenPresenter::new(Arc::clone(&ctx), cfg).unwrap()
+    );
+
+    (Some(window), swapchain, ctx)
 }
 
 fn headless_init(
+    size: [u32; 2],
     context_cfg: &graphics::context::ContextCreateInfo,
-) -> (Option<graphics::window::Window>, Arc<graphics::context::Context>) {
+) -> (Option<graphics::window::Window>, Box<dyn graphics::types::Presenter>, Arc<graphics::context::Context>) {
     let ctx = Arc::new(graphics::context::Context::new(None, context_cfg.clone()).unwrap());
 
-    (None, ctx)
+    let cfg = graphics::presenters::file_presenter::FilePresenterCreateInfo {
+        extent: size,
+        color_mode: PresenterColorMode::Sdr8,
+        image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_DST | ImageUsage::COPY_SRC,
+        image_count: 3,
+    };
+
+    let file_presenter = Box::new(
+        graphics::presenters::file_presenter::FilePresenter::new(Arc::clone(&ctx), &cfg).unwrap()
+    );
+
+    (None, file_presenter, ctx)
 }
 
-fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Context>) -> anyhow::Result<()> {
-    let width = 800u32;
-    let height = 600u32;
-
+fn run(
+    size: [u32; 2],
+    _window: Option<graphics::window::Window>,
+    mut presenter: Box<dyn graphics::types::Presenter>,
+    ctx: Arc<graphics::context::Context>,
+) -> anyhow::Result<()> {
     // Create render target image
     let rt_image_cfg = ImageDescription {
         name: Some("render target".into()),
         image_type: ImageType::new(ImageDimension::D2, 1),
-        extent: [width, height, 1],
+        extent: [size[0], size[1], 1],
         mip_levels: 1,
         samples: SampleCount::X1,
         format: ImageFormat::R8G8B8A8Srgb,
         tiling: ImageTiling::Optimal,
         initial_layout: ImageLayout::Undefined,
-        image_usage: ImageUsage::COLOR_TARGET,
+        image_usage: ImageUsage::COLOR_TARGET | ImageUsage::COPY_SRC,
         memory_usage: MemoryUsage::GpuOnly,
         memory_flags: MemoryFlags::NONE,
     };
@@ -67,7 +98,7 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
     let rt_view = graphics::vulkan::image_view::ImageView::new(rt_image.clone(), &ctx, &view_cfg)?;
 
     // Build the render config
-    let render_area = RenderArea::from_xywh(0, 0, width, height);
+    let render_area = RenderArea::from_xywh(0, 0, size[0], size[1]);
 
     let render_config = RenderConfig::empty(RenderParams::single_layer(render_area))
         .with_color(ColorAttachmentConfig::clear_store(
@@ -85,11 +116,11 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
 
     // Record command buffer
     let command_info = graphics::vulkan::commands::pool::CommandPoolCreateInfo {
-        queue: ctx.device.queues.graphics.as_ref().unwrap(),
+        queue: ctx.device.queues.get_queue(QueueType::Graphics),
         transient: true,
     };
 
-    let mut command_pool = graphics::vulkan::commands::pool::CommandPool::new(Arc::clone(&ctx), command_info)?;
+    let mut command_pool = graphics::vulkan::commands::pool::CommandPool::new(&ctx, command_info)?;
     command_pool.allocate_primary_buffers(1)?;
 
     let mut bufs = command_pool.buffers_mut();
@@ -110,33 +141,81 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
     }
     // RenderPass dropped here -> cmd_end_rendering
 
-    // Transition image: Attachment -> General
+    // Transition image: Attachment -> CopySrc (for blitting to swapchain)
     recording.pipeline_barrier(&ctx, &[
         ImageBarrier::new(rt_image.clone(), Aspect::Color)
-            .with_layouts(ImageLayout::Attachment, ImageLayout::General)
+            .with_layouts(ImageLayout::Attachment, ImageLayout::CopySrc)
             .with_src(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE)
+            .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_READ),
+    ])?;
+
+    let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
+    let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
+    let render_fence = graphics::vulkan::fence::Fence::new(&ctx)?
+        .with_name("Render Fence");
+
+    render_fence.wait(u64::MAX)?;
+    render_fence.reset()?;
+
+    let sync = AcquireSync::Binary(&image_available);
+    let acquired = presenter.acquire_image(u64::MAX, &sync)?;
+
+    // Transition swapchain image: Undefined -> CopyDst
+    recording.pipeline_barrier(&ctx, &[
+        ImageBarrier::new(acquired.image, Aspect::Color)
+            .with_layouts(ImageLayout::Undefined, ImageLayout::CopyDst)
+            .with_src(PipelineStages::TOP_OF_PIPE, AccessFlags::NONE)
+            .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE),
+    ])?;
+
+    // Blit RT image -> swapchain image
+    let region = BlitRegion::color(
+        size,
+        size,
+    );
+
+    recording.blit_image(
+        &ctx,
+        &rt_image,
+        ImageLayout::CopySrc,
+        &acquired.image,
+        ImageLayout::CopyDst,
+        &[region],
+        BlitFilter::Linear,
+    )?;
+
+    // Transition swapchain image: CopyDst -> Present
+    recording.pipeline_barrier(&ctx, &[
+        ImageBarrier::new(acquired.image, Aspect::Color)
+            .with_layouts(ImageLayout::CopyDst, presenter.desired_layout())
+            .with_src(PipelineStages::TRANSFER, AccessFlags::TRANSFER_WRITE)
             .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
     ])?;
 
     let buf = recording.end()?;
 
-    let exec_over = graphics::vulkan::semaphore::TimelineSemaphore::new(0, &ctx)?;
-
-    let signal = graphics::vulkan::commands::submit::SignalSemaphore::Timeline(&exec_over, 1, PipelineStages::COLOR_ATTACHMENT_OUTPUT);
-
-    // Submit to queue
+    // Submit: wait on image_available, signal render_finished
     let queue = ctx.device.queues.graphics.as_ref().unwrap();
     let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
-        wait_semaphores: &[],
+        wait_semaphores: &[
+            WaitSemaphore::Binary(&image_available, PipelineStages::TRANSFER),
+        ],
         command_buffers: &[&buf],
-        signal_semaphores: &[signal],
+        signal_semaphores: &[
+            SignalSemaphore::Binary(&render_finished, PipelineStages::TRANSFER),
+        ],
     };
-    queue.submit(&ctx.device, &[submit_info])?;
+    queue.submit(&ctx.device, &[submit_info], Some(&render_fence))?;
 
-    exec_over.wait(1, u64::MAX)?;
-    drop(exec_over);
+    // Present: waits on render_finished
+    presenter.present(acquired, &render_finished)?;
 
-    println!("Submitted and executed render pass: cleared {}x{} target with cornflower blue", width, height);
+    render_fence.wait(u64::MAX)?;
+    sleep(Duration::from_millis(500));
+
+    println!("Rendered and presented {}x{} cornflower blue to swapchain", size[0], size[1]);
+
+    drop(presenter);
 
     // Cleanup
     ctx.resources.image_views.destroy(rt_view, 0)?;
@@ -149,8 +228,10 @@ fn run(_window: Option<graphics::window::Window>, ctx: Arc<graphics::context::Co
 fn main() -> anyhow::Result<()> {
     init_tracing();
 
+    let size = [800, 600];
+
     let window_cfg = graphics::window::WindowCreateInfo {
-        size: (800, 600),
+        size,
         title: "Cornflower Blue Clear".to_owned(),
     };
 
@@ -159,15 +240,15 @@ fn main() -> anyhow::Result<()> {
     };
 
     {
-        println!("Windowed Mode");
-        let (window, ctx) = windowed_init(&window_cfg, &context_cfg);
-        run(window, ctx)?;
+        println!("Windowed Mode:");
+        let (window, presenter, ctx) = windowed_init(&window_cfg, &context_cfg);
+        run(size, window, presenter, ctx)?;
     }
 
     {
-        println!("\nHeadless Mode");
-        let (window, ctx) = headless_init(&context_cfg);
-        run(window, ctx)?;
+        println!("\nHeadless Mode:");
+        let (window, presenter, ctx) = headless_init(size, &context_cfg);
+        run(size, window, presenter, ctx)?;
     }
 
     Ok(())

@@ -119,20 +119,20 @@ pub(crate) unsafe extern "system" fn debug_callback(
         return vk::FALSE;
     }
 
-    let data = &*cb_data;
+    let data = unsafe { &*cb_data };
 
     // Message text (lossy to avoid panics on invalid UTF-8)
     let message = if data.p_message.is_null() {
         std::borrow::Cow::Borrowed("<null>")
     } else {
-        CStr::from_ptr(data.p_message).to_string_lossy()
+        unsafe { CStr::from_ptr(data.p_message).to_string_lossy() }
     };
 
     // Optional name/number
     let message_id_name = if data.p_message_id_name.is_null() {
         std::borrow::Cow::Borrowed("<none>")
     } else {
-        CStr::from_ptr(data.p_message_id_name).to_string_lossy()
+        unsafe { CStr::from_ptr(data.p_message_id_name).to_string_lossy() }
     };
     let message_id_number = data.message_id_number;
 
