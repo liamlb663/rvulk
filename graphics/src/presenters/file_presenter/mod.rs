@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use image::{ImageBuffer, Rgba};
@@ -145,12 +146,32 @@ impl FrameResources {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct OutputConfig {
+    pub dir: PathBuf,
+    pub prefix: String,
+    pub ext: String,
+    pub zero_pad: usize,
+}
+
+impl Default for OutputConfig {
+    fn default() -> Self {
+        Self {
+            dir: PathBuf::from("./output"),
+            prefix: "frame_".to_string(),
+            ext: "png".to_string(),
+            zero_pad: 4,
+        }
+    }
+}
+
 pub struct FilePresenter {
     frame_resources: Vec<FrameResources>,
     frame_number: u32,
     next_index: u32,
     context: Arc<Context>,
     extent: [u32; 2],
+    output: OutputConfig
 }
 
 impl FilePresenter {
@@ -168,7 +189,39 @@ impl FilePresenter {
             next_index: 0,
             context,
             extent: cfg.extent,
+            output: OutputConfig::default(),
         })
+    }
+
+        pub fn set_output_dir<P: AsRef<std::path::Path>>(&mut self, dir: P) -> std::io::Result<()> {
+        let dir = dir.as_ref().to_path_buf();
+        std::fs::create_dir_all(&dir)?;
+        self.output.dir = dir;
+        Ok(())
+    }
+
+    pub fn set_output_naming<S1: Into<String>, S2: Into<String>>(
+        &mut self,
+        prefix: S1,
+        zero_pad: usize,
+        ext: S2,
+    ) {
+        self.output.prefix = prefix.into();
+        self.output.zero_pad = zero_pad;
+        self.output.ext = ext.into();
+    }
+
+    fn output_path(&self, frame_number: u32) -> std::path::PathBuf {
+        let name = format!(
+            "{}{:0width$}.{}",
+            self.output.prefix,
+            frame_number,
+
+            self.output.ext,
+            width = self.output.zero_pad
+        );
+        self.output.dir.join(name)
+
     }
 }
 
@@ -227,6 +280,7 @@ impl Presenter for FilePresenter {
     }
 
     fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), PresentError> {
+        let path = self.output_path(self.frame_number);
         let frame = &mut self.frame_resources[img.index as usize];
 
         let mut buffers = frame.pool.buffers_mut();
@@ -270,7 +324,7 @@ impl Presenter for FilePresenter {
                 .ok_or(PresentError::IoError)?;
 
         img_buf
-            .save(format!("frame_{:04}.png", self.frame_number))
+            .save(&path)
             .map_err(|_| PresentError::IoError)?;
 
         self.frame_number += 1;
