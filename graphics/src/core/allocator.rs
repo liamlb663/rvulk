@@ -4,8 +4,8 @@ use ash::vk;
 
 use vk_mem::{Allocator as VmaAllocator, AllocatorCreateInfo};
 
-use crate::vulkan::device::Device;
-use crate::vulkan::instance::Instance;
+use crate::core::device::Device;
+use crate::core::instance::Instance;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AllocatorCreateError {

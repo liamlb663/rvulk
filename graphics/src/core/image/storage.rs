@@ -2,7 +2,7 @@ use std::ptr::NonNull;
 use std::sync::{Arc, MutexGuard};
 
 use crate::types::*;
-use crate::vulkan::allocator::Allocator;
+use crate::core::allocator::Allocator;
 
 pub struct OwnedImageSource {
     pub(crate) allocation: vk_mem::Allocation,

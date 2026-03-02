@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::{context::Context, vulkan::device::Device};
+use crate::{context::Context, core::device::Device};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SemaphoreError {

@@ -2,7 +2,7 @@ use std::ffi::CString;
 
 use ash::{ext::debug_utils, vk};
 
-use crate::{util::logging::gfx_warn, vulkan::{buffer::Buffer, device::Device, fence::Fence, image::Image, image_view::ImageView, instance::Instance, semaphore::{BinarySemaphore, TimelineSemaphore}}};
+use crate::{util::logging::gfx_warn, core::{buffer::Buffer, device::Device, fence::Fence, image::Image, image_view::ImageView, instance::Instance, semaphore::{BinarySemaphore, TimelineSemaphore}}};
 
 pub struct DebugUtils {
     vk: Option<debug_utils::Device>,

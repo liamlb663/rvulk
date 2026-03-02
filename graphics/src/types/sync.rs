@@ -1,5 +1,5 @@
 use crate::types::*;
-use crate::vulkan::semaphore::{BinarySemaphore, TimelineSemaphore};
+use crate::core::semaphore::{BinarySemaphore, TimelineSemaphore};
 
 pub enum WaitSemaphore<'a> {
     Binary(&'a BinarySemaphore, PipelineStages),

@@ -2,7 +2,7 @@ use std::{ptr::NonNull, sync::{Arc, Mutex}};
 
 use ash::vk;
 use vk_mem::Alloc;
-use crate::{context::Context, types::*, util::logging::*, vulkan::buffer::memory::{BufferMemory, BufferMemoryGuard}};
+use crate::{context::Context, types::*, util::logging::*, core::buffer::memory::{BufferMemory, BufferMemoryGuard}};
 
 mod memory;
 

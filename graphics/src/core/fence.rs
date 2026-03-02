@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::{context::Context, vulkan::{debug_utils::DebugUtils, device::Device}};
+use crate::{context::Context, core::{debug_utils::DebugUtils, device::Device}};
 
 #[derive(PartialEq, Eq, Debug, thiserror::Error)]
 pub enum FenceError {

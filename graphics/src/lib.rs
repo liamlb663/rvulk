@@ -1,5 +1,5 @@
 pub mod context;
-pub mod vulkan;
+pub mod core;
 pub mod window;
 pub mod types;
 pub mod resource_store;

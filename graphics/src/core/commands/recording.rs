@@ -5,7 +5,7 @@ use super::buffer::{CommandBuffer, CommandError};
 use super::render_pass::{self, RenderPass};
 
 use crate::types::*;
-use crate::vulkan::device::Device;
+use crate::core::device::Device;
 use crate::context::Context;
 
 pub struct Recording<'a> {

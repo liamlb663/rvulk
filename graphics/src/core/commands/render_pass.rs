@@ -6,7 +6,7 @@ use crate::types::*;
 use crate::resource_store::ResourceStore;
 use super::buffer::CommandError;
 use super::recording::Recording;
-use crate::vulkan::device::Device;
+use crate::core::device::Device;
 
 pub struct RenderPass<'rec, 'dev> {
     device: &'dev Arc<Device>,

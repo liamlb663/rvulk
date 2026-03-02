@@ -5,7 +5,7 @@ use ash::vk;
 use crate::types::*;
 use super::buffer::CommandBuffer;
 use crate::context::Context;
-use crate::vulkan::device::Device;
+use crate::core::device::Device;
 
 pub struct CommandPoolCreateInfo<'a> {
     pub queue: &'a Queue,

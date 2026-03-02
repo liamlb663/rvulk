@@ -6,7 +6,7 @@ use ash::{
 };
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
-use crate::{vulkan::instance::Instance, window::Window};
+use crate::{core::instance::Instance, window::Window};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SurfaceCreateError {

@@ -4,9 +4,9 @@ use std::ffi::CStr;
 use ash::vk;
 
 use crate::types::QueueAllocationPolicy;
-use crate::vulkan::device::QueueFamilyInfos;
-use crate::vulkan::{device::DeviceCreateError, instance::Instance};
-use crate::vulkan::surface::Surface;
+use crate::core::device::QueueFamilyInfos;
+use crate::core::{device::DeviceCreateError, instance::Instance};
+use crate::core::surface::Surface;
 
 use super::{QueueCapabilities, QueueFamilyInfo, DeviceCandidate};
 

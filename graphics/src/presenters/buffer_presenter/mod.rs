@@ -3,15 +3,15 @@ use std::sync::Arc;
 use crate::resource_store::ResourceStore;
 use crate::types::*;
 use crate::util::logging::gfx_warn;
-use crate::vulkan::buffer::{Buffer, BufferCreateError};
-use crate::vulkan::commands::buffer::CommandError;
-use crate::vulkan::commands::pool::{CommandPool, CommandPoolCreateInfo, CommandPoolError};
-use crate::vulkan::commands::submit::SubmitInfo;
-use crate::vulkan::fence::{Fence, FenceError};
-use crate::vulkan::image::ImageCreateError;
-use crate::vulkan::image_view::{ImageView, ImageViewCreateInfo, ImageViewError};
-use crate::vulkan::semaphore::BinarySemaphore;
-use crate::{context::Context, vulkan::image::Image};
+use crate::core::buffer::{Buffer, BufferCreateError};
+use crate::core::commands::buffer::CommandError;
+use crate::core::commands::pool::{CommandPool, CommandPoolCreateInfo, CommandPoolError};
+use crate::core::commands::submit::SubmitInfo;
+use crate::core::fence::{Fence, FenceError};
+use crate::core::image::ImageCreateError;
+use crate::core::image_view::{ImageView, ImageViewCreateInfo, ImageViewError};
+use crate::core::semaphore::BinarySemaphore;
+use crate::{context::Context, core::image::Image};
 
 mod binary_cpu_semaphore;
 

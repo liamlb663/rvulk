@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::{context::Context, vulkan::surface::Surface};
+use crate::{context::Context, core::surface::Surface};
 
 fn swapchain_sharing(
     context: &Context,

@@ -22,7 +22,7 @@ fn windowed_init(
     let window = graphics::window::Window::new(window_cfg).unwrap();
 
     let mut context_cfg = context_cfg.clone();
-    context_cfg.features |= graphics::vulkan::features::Features::SWAPCHAIN;
+    context_cfg.features |= graphics::core::features::Features::SWAPCHAIN;
 
     let ctx = Arc::new(graphics::context::Context::new(Some(&window), context_cfg).unwrap());
 
@@ -83,10 +83,10 @@ fn run(
         memory_flags: MemoryFlags::NONE,
     };
 
-    let rt_image = graphics::vulkan::image::Image::new(&ctx, &rt_image_cfg)?;
+    let rt_image = graphics::core::image::Image::new(&ctx, &rt_image_cfg)?;
 
     // Create render target image view
-    let view_cfg = graphics::vulkan::image_view::ImageViewCreateInfo {
+    let view_cfg = graphics::core::image_view::ImageViewCreateInfo {
         name_override: None,
         image_type_override: None,
         base_mip: 0,
@@ -95,7 +95,7 @@ fn run(
         layer_count: None,
     };
 
-    let rt_view = graphics::vulkan::image_view::ImageView::new(rt_image.clone(), &ctx, &view_cfg)?;
+    let rt_view = graphics::core::image_view::ImageView::new(rt_image.clone(), &ctx, &view_cfg)?;
 
     // Build the render config
     let render_area = RenderArea::from_xywh(0, 0, size[0], size[1]);
@@ -115,12 +115,12 @@ fn run(
     let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
 
     // Record command buffer
-    let command_info = graphics::vulkan::commands::pool::CommandPoolCreateInfo {
+    let command_info = graphics::core::commands::pool::CommandPoolCreateInfo {
         queue: ctx.device.queues.get_queue(QueueType::Graphics),
         transient: true,
     };
 
-    let mut command_pool = graphics::vulkan::commands::pool::CommandPool::new(&ctx, command_info)?;
+    let mut command_pool = graphics::core::commands::pool::CommandPool::new(&ctx, command_info)?;
     command_pool.allocate_primary_buffers(1)?;
 
     let mut bufs = command_pool.buffers_mut();
@@ -149,9 +149,9 @@ fn run(
             .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_READ),
     ])?;
 
-    let image_available = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
-    let render_finished = graphics::vulkan::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
-    let render_fence = graphics::vulkan::fence::Fence::new(&ctx)?
+    let image_available = graphics::core::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
+    let render_finished = graphics::core::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
+    let render_fence = graphics::core::fence::Fence::new(&ctx)?
         .with_name("Render Fence");
 
     render_fence.wait(u64::MAX)?;
@@ -196,7 +196,7 @@ fn run(
 
     // Submit: wait on image_available, signal render_finished
     let queue = ctx.device.queues.graphics.as_ref().unwrap();
-    let submit_info = graphics::vulkan::commands::submit::SubmitInfo {
+    let submit_info = graphics::core::commands::submit::SubmitInfo {
         wait_semaphores: &[
             WaitSemaphore::Binary(&image_available, PipelineStages::TRANSFER),
         ],
@@ -237,7 +237,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let context_cfg = graphics::context::ContextCreateInfo {
-        features: graphics::vulkan::features::Features::mandatory()
+        features: graphics::core::features::Features::mandatory()
     };
 
     {

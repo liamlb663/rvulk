@@ -1,8 +1,8 @@
 use ash::vk;
 
 use crate::types::*;
-use crate::vulkan::device::Device;
-use crate::vulkan::fence::Fence;
+use crate::core::device::Device;
+use crate::core::fence::Fence;
 
 use super::buffer::CommandBuffer;
 

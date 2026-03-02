@@ -4,7 +4,7 @@ use ash::vk;
 use crate::{
     types::*,
     util::logging::gfx_info,
-    vulkan::surface::Surface
+    core::surface::Surface
 };
 
 use super::features::Features;

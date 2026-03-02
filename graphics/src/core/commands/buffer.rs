@@ -2,7 +2,7 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::recording::Recording;
-use crate::vulkan::device::Device;
+use crate::core::device::Device;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {

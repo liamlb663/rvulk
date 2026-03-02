@@ -1,9 +1,9 @@
 use ash::vk;
 
 use crate::types::*;
-use crate::vulkan::commands::submit::SubmitError;
-use crate::vulkan::fence::{Fence, FenceError};
-use crate::vulkan::semaphore::{BinarySemaphore, TimelineSemaphore};
+use crate::core::commands::submit::SubmitError;
+use crate::core::fence::{Fence, FenceError};
+use crate::core::semaphore::{BinarySemaphore, TimelineSemaphore};
 
 pub enum RecoveryHint {
     Retry,
