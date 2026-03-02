@@ -4,7 +4,7 @@ use std::sync::Arc;
 use image::{ImageBuffer, Rgba};
 
 use crate::prelude::*;
-use crate::core::semaphore::BinarySemaphore;
+use crate::core::sync::semaphore::BinarySemaphore;
 use crate::context::Context;
 
 use super::buffer_presenter::{BufferPresenter, BufferPresenterCreateInfo};

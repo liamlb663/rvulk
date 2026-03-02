@@ -2,7 +2,7 @@ use std::ptr::NonNull;
 use std::sync::{Arc, MutexGuard};
 
 use crate::prelude::*;
-use crate::core::allocator::Allocator;
+use crate::core::device::allocator::Allocator;
 
 pub struct OwnedImageSource {
     pub(crate) allocation: vk_mem::Allocation,
@@ -258,4 +258,3 @@ impl<'a> ImageMemorySourceGuard<'a> {
         &mut self.inner
     }
 }
-

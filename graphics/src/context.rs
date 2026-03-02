@@ -5,13 +5,13 @@ use std::sync::Arc;
 use ash::vk;
 
 use crate::resource_store::ResourceStore;
-use crate::core::debug_utils::DebugUtils;
+use crate::core::device::debug_utils::DebugUtils;
 use crate::prelude::QueueAllocationPolicy;
-use crate::core::features::*;
-use crate::core::instance::*;
+use crate::core::device::features::*;
+use crate::core::device::instance::*;
 use crate::core::device::*;
-use crate::core::surface::*;
-use crate::core::allocator::*;
+use crate::core::device::surface::*;
+use crate::core::device::allocator::*;
 
 use crate::window::*;
 

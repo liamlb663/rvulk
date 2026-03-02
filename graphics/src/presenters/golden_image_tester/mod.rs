@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::context::Context;
 use crate::prelude::*;
-use crate::core::semaphore::BinarySemaphore;
+use crate::core::sync::semaphore::BinarySemaphore;
 
 use super::buffer_presenter::{BufferPresenter, BufferPresenterCreateError, BufferPresenterCreateInfo};
 

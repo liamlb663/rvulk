@@ -2,8 +2,8 @@ use ash::vk;
 
 use crate::prelude::*;
 use crate::core::commands::submit::SubmitError;
-use crate::core::fence::{Fence, FenceError};
-use crate::core::semaphore::{BinarySemaphore, TimelineSemaphore};
+use crate::core::sync::fence::{Fence, FenceError};
+use crate::core::sync::semaphore::{BinarySemaphore, TimelineSemaphore};
 
 pub enum RecoveryHint {
     Retry,

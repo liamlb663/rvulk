@@ -2,7 +2,7 @@ use std::{ptr::NonNull, sync::{Arc, Mutex}};
 
 use ash::vk;
 use vk_mem::Alloc;
-use crate::{context::Context, prelude::*, util::logging::*, core::buffer::memory::{BufferMemory, BufferMemoryGuard}};
+use crate::{context::Context, prelude::*, util::logging::*, core::resources::buffer::memory::{BufferMemory, BufferMemoryGuard}};
 
 mod memory;
 
@@ -128,4 +128,3 @@ impl Drop for Buffer {
         }
     }
 }
-

@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use ash::vk;
 
 use super::{DeviceCreateInfo, DeviceCreateError};
-use super::super::features::{Features, DeviceFeatures};
-use super::super::instance::Instance;
+use super::features::{Features, DeviceFeatures};
+use super::instance::Instance;
 
 use super::{QueueFamilyInfo, QueueFamilyInfos, Queue, Queues, DeviceCandidate};
 

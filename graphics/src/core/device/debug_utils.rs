@@ -2,7 +2,12 @@ use std::ffi::CString;
 
 use ash::{ext::debug_utils, vk};
 
-use crate::{util::logging::gfx_warn, core::{buffer::Buffer, device::Device, fence::Fence, image::Image, image_view::ImageView, instance::Instance, semaphore::{BinarySemaphore, TimelineSemaphore}}};
+use crate::util::logging::gfx_warn;
+use crate::core::{
+    resources::{buffer::Buffer, image::Image, image_view::ImageView},
+    sync::{fence::Fence, semaphore::{BinarySemaphore, TimelineSemaphore}},
+};
+use super::{Device, instance::Instance};
 
 pub struct DebugUtils {
     vk: Option<debug_utils::Device>,
@@ -65,4 +70,3 @@ impl DebugUtils {
         self.name(vk::ObjectType::FENCE, fence.vk, name);
     }
 }
-

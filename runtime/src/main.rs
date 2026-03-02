@@ -22,7 +22,7 @@ fn windowed_init(
     let window = graphics::window::Window::new(window_cfg).unwrap();
 
     let mut context_cfg = context_cfg.clone();
-    context_cfg.features |= graphics::core::features::Features::SWAPCHAIN;
+    context_cfg.features |= graphics::core::device::features::Features::SWAPCHAIN;
 
     let ctx = Arc::new(graphics::context::Context::new(Some(&window), context_cfg).unwrap());
 
@@ -83,10 +83,10 @@ fn run(
         memory_flags: MemoryFlags::NONE,
     };
 
-    let rt_image = graphics::core::image::Image::new(&ctx, &rt_image_cfg)?;
+    let rt_image = graphics::core::resources::image::Image::new(&ctx, &rt_image_cfg)?;
 
     // Create render target image view
-    let view_cfg = graphics::core::image_view::ImageViewCreateInfo {
+    let view_cfg = graphics::core::resources::image_view::ImageViewCreateInfo {
         name_override: None,
         image_type_override: None,
         base_mip: 0,
@@ -95,7 +95,7 @@ fn run(
         layer_count: None,
     };
 
-    let rt_view = graphics::core::image_view::ImageView::new(rt_image.clone(), &ctx, &view_cfg)?;
+    let rt_view = graphics::core::resources::image_view::ImageView::new(rt_image.clone(), &ctx, &view_cfg)?;
 
     // Build the render config
     let render_area = RenderArea::from_xywh(0, 0, size[0], size[1]);
@@ -149,9 +149,9 @@ fn run(
             .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_READ),
     ])?;
 
-    let image_available = graphics::core::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
-    let render_finished = graphics::core::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
-    let render_fence = graphics::core::fence::Fence::new(&ctx)?
+    let image_available = graphics::core::sync::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Image Available"))?;
+    let render_finished = graphics::core::sync::semaphore::BinarySemaphore::new(Arc::clone(&ctx), Some("Render Finished"))?;
+    let render_fence = graphics::core::sync::fence::Fence::new(&ctx)?
         .with_name("Render Fence");
 
     render_fence.wait(u64::MAX)?;
@@ -237,7 +237,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let context_cfg = graphics::context::ContextCreateInfo {
-        features: graphics::core::features::Features::mandatory()
+        features: graphics::core::device::features::Features::mandatory()
     };
 
     {

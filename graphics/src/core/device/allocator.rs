@@ -4,8 +4,8 @@ use ash::vk;
 
 use vk_mem::{Allocator as VmaAllocator, AllocatorCreateInfo};
 
-use crate::core::device::Device;
-use crate::core::instance::Instance;
+use super::Device;
+use super::instance::Instance;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AllocatorCreateError {
@@ -37,4 +37,3 @@ impl Allocator {
         })
     }
 }
-

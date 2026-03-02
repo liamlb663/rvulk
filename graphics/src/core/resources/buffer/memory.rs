@@ -1,6 +1,6 @@
 use std::{ptr::NonNull, sync::{Arc, MutexGuard}};
 
-use crate::{prelude::*, core::allocator::Allocator};
+use crate::{prelude::*, core::device::allocator::Allocator};
 
 pub struct BufferMemory {
     pub(crate) allocation: vk_mem::Allocation,
@@ -210,4 +210,3 @@ impl<'a> BufferMemoryGuard<'a> {
         self.lock.invalidate(offset, size)
     }
 }
-

@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use crate::core::semaphore::{BinarySemaphore, TimelineSemaphore};
+use crate::core::sync::semaphore::{BinarySemaphore, TimelineSemaphore};
 
 pub enum WaitSemaphore<'a> {
     Binary(&'a BinarySemaphore, PipelineStages),

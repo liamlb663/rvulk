@@ -3,15 +3,15 @@ use std::sync::Arc;
 use crate::resource_store::ResourceStore;
 use crate::prelude::*;
 use crate::util::logging::gfx_warn;
-use crate::core::buffer::{Buffer, BufferCreateError};
+use crate::core::resources::buffer::{Buffer, BufferCreateError};
 use crate::core::commands::buffer::CommandError;
 use crate::core::commands::pool::{CommandPool, CommandPoolCreateInfo, CommandPoolError};
 use crate::core::commands::submit::SubmitInfo;
-use crate::core::fence::{Fence, FenceError};
-use crate::core::image::ImageCreateError;
-use crate::core::image_view::{ImageView, ImageViewCreateInfo, ImageViewError};
-use crate::core::semaphore::BinarySemaphore;
-use crate::{context::Context, core::image::Image};
+use crate::core::sync::fence::{Fence, FenceError};
+use crate::core::resources::image::{Image, ImageCreateError};
+use crate::core::resources::image_view::{ImageView, ImageViewCreateInfo, ImageViewError};
+use crate::core::sync::semaphore::BinarySemaphore;
+use crate::context::Context;
 
 mod binary_cpu_semaphore;
 

@@ -1,7 +1,7 @@
 use crate::prelude::*;
 use crate::util::logging::gfx_warn;
 
-use crate::core::{
+use crate::core::resources::{
     buffer::Buffer,
     image::Image,
     image_view::ImageView,

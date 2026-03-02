@@ -6,7 +6,8 @@ use ash::{
 };
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
-use crate::{core::instance::Instance, window::Window};
+use crate::window::Window;
+use super::instance::Instance;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SurfaceCreateError {
@@ -49,4 +50,3 @@ impl Drop for Surface {
         }
     }
 }
-

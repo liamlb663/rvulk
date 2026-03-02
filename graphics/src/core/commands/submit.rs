@@ -2,7 +2,7 @@ use ash::vk;
 
 use crate::prelude::*;
 use crate::core::device::Device;
-use crate::core::fence::Fence;
+use crate::core::sync::fence::Fence;
 
 use super::buffer::CommandBuffer;
 

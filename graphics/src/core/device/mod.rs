@@ -2,13 +2,17 @@ use std::{ffi::CString, sync::Arc};
 use ash::vk;
 use bitflags::bitflags;
 
-use crate::{
-    util::logging::gfx_info,
-    core::surface::Surface,
-};
+use crate::util::logging::gfx_info;
 
-use super::features::Features;
-use super::instance::Instance;
+use self::surface::Surface;
+use self::features::Features;
+use self::instance::Instance;
+
+pub mod instance;
+pub mod surface;
+pub mod features;
+pub mod allocator;
+pub mod debug_utils;
 
 mod selection;
 mod logical;

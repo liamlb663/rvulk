@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use crate::{prelude::*, core::{image::{Image, ImageCreateError}, image_view::{ImageView, ImageViewCreateInfo, ImageViewError}, semaphore::BinarySemaphore}};
+use crate::{prelude::*, core::{resources::{image::{Image, ImageCreateError}, image_view::{ImageView, ImageViewCreateInfo, ImageViewError}}, sync::semaphore::BinarySemaphore}};
 
 use ash::vk;
 

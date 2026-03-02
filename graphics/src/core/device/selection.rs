@@ -4,11 +4,10 @@ use std::ffi::CStr;
 use ash::vk;
 
 use crate::prelude::QueueAllocationPolicy;
-use crate::core::device::QueueFamilyInfos;
-use crate::core::{device::DeviceCreateError, instance::Instance};
-use crate::core::surface::Surface;
 
-use super::{QueueCapabilities, QueueFamilyInfo, DeviceCandidate};
+use super::{QueueFamilyInfos, DeviceCreateError, QueueCapabilities, QueueFamilyInfo, DeviceCandidate};
+use super::instance::Instance;
+use super::surface::Surface;
 
 pub fn get_physical_devices(instance: &Instance) -> Result<Vec<vk::PhysicalDevice>, DeviceCreateError> {
     let physical_devices = unsafe {

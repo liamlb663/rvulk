@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::{context::Context, core::{debug_utils::DebugUtils, device::Device}};
+use crate::{context::Context, core::device::{debug_utils::DebugUtils, Device}};
 
 #[derive(PartialEq, Eq, Debug, thiserror::Error)]
 pub enum FenceError {
@@ -80,4 +80,3 @@ impl Drop for Fence {
     }
 
 }
-
