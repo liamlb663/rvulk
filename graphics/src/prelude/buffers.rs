@@ -1,7 +1,7 @@
 use ash::vk;
 use bitflags::bitflags;
 
-use crate::types::*;
+use crate::prelude::*;
 
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]

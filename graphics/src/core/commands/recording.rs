@@ -4,7 +4,7 @@ use ash::vk;
 use super::buffer::{CommandBuffer, CommandError};
 use super::render_pass::{self, RenderPass};
 
-use crate::types::*;
+use crate::prelude::*;
 use crate::core::device::Device;
 use crate::context::Context;
 

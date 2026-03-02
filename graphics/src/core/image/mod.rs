@@ -5,7 +5,7 @@ use ash::vk;
 use vk_mem::Alloc;
 
 use crate::context::Context;
-use crate::types::*;
+use crate::prelude::*;
 use crate::util::logging::gfx_trace;
 
 mod storage;

@@ -1,4 +1,4 @@
-use crate::types::*;
+use crate::prelude::*;
 use crate::core::semaphore::{BinarySemaphore, TimelineSemaphore};
 
 pub enum WaitSemaphore<'a> {

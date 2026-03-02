@@ -1,6 +1,6 @@
 use std::{ptr::NonNull, sync::{Arc, MutexGuard}};
 
-use crate::{types::*, core::allocator::Allocator};
+use crate::{prelude::*, core::allocator::Allocator};
 
 pub struct BufferMemory {
     pub(crate) allocation: vk_mem::Allocation,

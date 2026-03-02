@@ -1,6 +1,6 @@
 use ash::vk;
 
-use crate::types::*;
+use crate::prelude::*;
 use crate::core::device::Device;
 use crate::core::fence::Fence;
 

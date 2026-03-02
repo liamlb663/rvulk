@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::types::*;
+use crate::prelude::*;
 use crate::resource_store::ResourceStore;
 use super::buffer::CommandError;
 use super::recording::Recording;

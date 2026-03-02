@@ -6,7 +6,7 @@ use ash::vk;
 
 use crate::resource_store::ResourceStore;
 use crate::core::debug_utils::DebugUtils;
-use crate::types::QueueAllocationPolicy;
+use crate::prelude::QueueAllocationPolicy;
 use crate::core::features::*;
 use crate::core::instance::*;
 use crate::core::device::*;

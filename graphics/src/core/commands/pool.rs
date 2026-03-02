@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::types::*;
+use crate::prelude::*;
 use super::buffer::CommandBuffer;
 use crate::context::Context;
 use crate::core::device::Device;

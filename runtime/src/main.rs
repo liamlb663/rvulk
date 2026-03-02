@@ -1,6 +1,6 @@
 use std::{sync::Arc, thread::sleep, time::Duration};
 
-use graphics::types::*;
+use graphics::prelude::*;
 use smallvec::smallvec;
 use tracing_subscriber::{fmt, EnvFilter};
 
@@ -18,7 +18,7 @@ fn init_tracing() {
 fn windowed_init(
     window_cfg: &graphics::window::WindowCreateInfo,
     context_cfg: &graphics::context::ContextCreateInfo,
-) -> (Option<graphics::window::Window>, Box<dyn graphics::types::Presenter>, Arc<graphics::context::Context>) {
+) -> (Option<graphics::window::Window>, Box<dyn graphics::prelude::Presenter>, Arc<graphics::context::Context>) {
     let window = graphics::window::Window::new(window_cfg).unwrap();
 
     let mut context_cfg = context_cfg.clone();
@@ -45,7 +45,7 @@ fn windowed_init(
 fn headless_init(
     size: [u32; 2],
     context_cfg: &graphics::context::ContextCreateInfo,
-) -> (Option<graphics::window::Window>, Box<dyn graphics::types::Presenter>, Arc<graphics::context::Context>) {
+) -> (Option<graphics::window::Window>, Box<dyn graphics::prelude::Presenter>, Arc<graphics::context::Context>) {
     let ctx = Arc::new(graphics::context::Context::new(None, context_cfg.clone()).unwrap());
 
     let cfg = graphics::presenters::file_presenter::FilePresenterCreateInfo {
@@ -65,7 +65,7 @@ fn headless_init(
 fn run(
     size: [u32; 2],
     _window: Option<graphics::window::Window>,
-    mut presenter: Box<dyn graphics::types::Presenter>,
+    mut presenter: Box<dyn graphics::prelude::Presenter>,
     ctx: Arc<graphics::context::Context>,
 ) -> anyhow::Result<()> {
     // Create render target image

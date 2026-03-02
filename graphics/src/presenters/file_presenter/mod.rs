@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use image::{ImageBuffer, Rgba};
 
-use crate::types::*;
+use crate::prelude::*;
 use crate::core::semaphore::BinarySemaphore;
 use crate::context::Context;
 

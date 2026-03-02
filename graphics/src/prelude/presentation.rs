@@ -1,6 +1,6 @@
 use ash::vk;
 
-use crate::types::*;
+use crate::prelude::*;
 use crate::core::commands::submit::SubmitError;
 use crate::core::fence::{Fence, FenceError};
 use crate::core::semaphore::{BinarySemaphore, TimelineSemaphore};

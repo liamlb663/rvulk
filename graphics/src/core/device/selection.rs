@@ -3,7 +3,7 @@ use std::ffi::CStr;
 
 use ash::vk;
 
-use crate::types::QueueAllocationPolicy;
+use crate::prelude::QueueAllocationPolicy;
 use crate::core::device::QueueFamilyInfos;
 use crate::core::{device::DeviceCreateError, instance::Instance};
 use crate::core::surface::Surface;

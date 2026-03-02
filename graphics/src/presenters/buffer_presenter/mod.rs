@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::resource_store::ResourceStore;
-use crate::types::*;
+use crate::prelude::*;
 use crate::util::logging::gfx_warn;
 use crate::core::buffer::{Buffer, BufferCreateError};
 use crate::core::commands::buffer::CommandError;

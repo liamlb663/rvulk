@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 use crate::{
-    context::Context, types::*, util::logging::gfx_trace, core::device::Device
+    context::Context, prelude::*, util::logging::gfx_trace, core::device::Device
 };
 
 #[derive(Debug, thiserror::Error)]

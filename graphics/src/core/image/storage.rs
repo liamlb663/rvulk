@@ -1,7 +1,7 @@
 use std::ptr::NonNull;
 use std::sync::{Arc, MutexGuard};
 
-use crate::types::*;
+use crate::prelude::*;
 use crate::core::allocator::Allocator;
 
 pub struct OwnedImageSource {
