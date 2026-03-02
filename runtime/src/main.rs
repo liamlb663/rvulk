@@ -212,6 +212,7 @@ fn run(
 
     render_fence.wait(u64::MAX)?;
     sleep(Duration::from_millis(500));
+    ctx.device.wait_idle();
 
     println!("Rendered and presented {}x{} cornflower blue to swapchain", size[0], size[1]);
 
