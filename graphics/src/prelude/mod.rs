@@ -28,3 +28,6 @@ pub use sync::*;
 pub mod buffers;
 pub use buffers::*;
 
+pub mod shaders;
+pub use shaders::*;
+
