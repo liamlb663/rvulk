@@ -62,12 +62,35 @@ fn headless_init(
     (None, file_presenter, ctx)
 }
 
+fn test_shader_compiler() {
+    use graphics::core::pipelines::shaders::compile::{Compiler, GlslCompiler, ShaderCompiler};
+    use graphics::core::pipelines::shaders::source::ShaderSource;
+    use graphics::prelude::{ShaderStage, ShaderLanguage};
+
+    let glsl_vert = r#"
+        #version 450
+        void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }
+    "#;
+
+    // Test GlslCompiler directly
+    let compiler = GlslCompiler::new();
+    let source = ShaderSource::new(ShaderStage::Vertex, ShaderLanguage::Glsl)
+        .code(glsl_vert);
+    compiler.compile(&source).expect("GlslCompiler: GLSL vertex compile failed");
+
+    // Test ShaderCompiler routing
+    let compiler = ShaderCompiler::new();
+    compiler.compile(&source).expect("ShaderCompiler: GLSL vertex compile failed");
+}
+
 fn run(
     size: [u32; 2],
     _window: Option<graphics::window::Window>,
     mut presenter: Box<dyn graphics::prelude::Presenter>,
     ctx: Arc<graphics::context::Context>,
 ) -> anyhow::Result<()> {
+    test_shader_compiler();
+
     // Create render target image
     let rt_image_cfg = ImageDescription {
         name: Some("render target".into()),
