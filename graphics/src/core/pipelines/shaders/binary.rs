@@ -1,6 +1,6 @@
 use ash::vk;
 
-use crate::core::pipelines::shader::ir::ShaderIr;
+use crate::core::pipelines::shaders::ir::ShaderIr;
 use crate::prelude::*;
 use crate::context::Context;
 
@@ -14,7 +14,7 @@ pub struct ShaderBinary {
     pub stage: ShaderStage,
     pub entry: String,
 
-    pub(crate) vk: vk::ShaderModule,
+    pub(crate) _vk: vk::ShaderModule,
 }
 
 impl ShaderBinary {
