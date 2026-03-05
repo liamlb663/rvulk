@@ -27,7 +27,7 @@ impl ShaderBinary {
                 .map_err(ShaderBinaryError::Create)?
         };
 
-        Ok(Self { stage, entry, vk: shader })
+        Ok(Self { stage, entry, _vk: shader })
     }
 
     pub fn from_ir(context: &Context, ir: ShaderIr) -> Result<Self, ShaderBinaryError> {

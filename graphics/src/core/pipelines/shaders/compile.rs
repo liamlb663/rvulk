@@ -1,4 +1,4 @@
-use shaderc::{CompileOptions, Compiler as ShadercCompiler, OptimizationLevel, ShaderKind, SourceLanguage};
+use shaderc::{CompileOptions, Compiler as ShadercCompiler, OptimizationLevel, ShaderKind};
 use shaderc::Error as ShadercError;
 
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
@@ -38,8 +38,11 @@ fn do_compile(
     let compiler = compiler.lock().unwrap();
     let mut opts = CompileOptions::new().map_err(CompileError::Compile)?;
 
-    opts.set_source_language(source.language.try_into()
-        .expect("ShaderCCompilation to only be performed on GLSL or HLSL"));
+    opts.set_source_language(
+        source.language
+            .try_into()
+            .map_err(|_| CompileError::UnsupportedLanguage(source.language))?
+    );
 
     for (k, v) in &source.defines {
         opts.add_macro_definition(k, v.as_deref());
