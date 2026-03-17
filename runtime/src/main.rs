@@ -118,7 +118,7 @@ fn run(
         layer_count: None,
     };
 
-    let rt_view = graphics::core::resources::image_view::ImageView::new(rt_image.clone(), &ctx, &view_cfg)?;
+    let rt_view = graphics::core::resources::image_view::ImageView::new(rt_image, &ctx, &view_cfg)?;
 
     // Build the render config
     let render_area = RenderArea::from_xywh(0, 0, size[0], size[1]);
@@ -132,7 +132,7 @@ fn run(
 
     // Bind the image view as the color target
     // Cornflower blue: rgb(100, 149, 237)
-    let color_binding = ColorTargetBinding::from_view(rt_view.clone(), ImageLayout::Attachment)
+    let color_binding = ColorTargetBinding::from_view(rt_view, ImageLayout::Attachment)
         .with_clear(ClearColor::ColorFloat([0.3922, 0.5843, 0.9294, 1.0]));
 
     let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
@@ -152,7 +152,7 @@ fn run(
 
     // Transition image: Undefined -> Attachment
     recording.pipeline_barrier(&ctx, &[
-        ImageBarrier::new(rt_image.clone(), Aspect::Color)
+        ImageBarrier::new(rt_image, Aspect::Color)
             .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
             .with_src(PipelineStages::TOP_OF_PIPE, AccessFlags::NONE)
             .with_dst(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE),
@@ -166,7 +166,7 @@ fn run(
 
     // Transition image: Attachment -> CopySrc (for blitting to swapchain)
     recording.pipeline_barrier(&ctx, &[
-        ImageBarrier::new(rt_image.clone(), Aspect::Color)
+        ImageBarrier::new(rt_image, Aspect::Color)
             .with_layouts(ImageLayout::Attachment, ImageLayout::CopySrc)
             .with_src(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE)
             .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_READ),
@@ -199,12 +199,14 @@ fn run(
 
     recording.blit_image(
         &ctx,
-        &rt_image,
-        ImageLayout::CopySrc,
-        &acquired.image,
-        ImageLayout::CopyDst,
-        &[region],
-        BlitFilter::Linear,
+        BlitImageInfo {
+            src: &rt_image,
+            src_layout: ImageLayout::CopySrc,
+            dst: &acquired.image,
+            dst_layout: ImageLayout::CopyDst,
+            regions: &[region],
+            filter: BlitFilter::Linear,
+        }
     )?;
 
     // Transition swapchain image: CopyDst -> Present

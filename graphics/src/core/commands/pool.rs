@@ -32,6 +32,10 @@ impl<'a> CommandBuffersMut<'a> {
         self.bufs.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.bufs.is_empty()
+    }
+
     pub fn get(&'a mut self, index: usize) -> CommandBuffer<'a> {
         let cb = self.bufs[index];
         CommandBuffer::new(self.device, cb)

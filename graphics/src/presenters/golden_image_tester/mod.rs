@@ -64,7 +64,7 @@ impl GoldenImageTester {
 }
 
 impl Presenter for GoldenImageTester {
-    fn acquire_image<'a>(
+    fn acquire_image(
         &mut self,
         timeout: u64,
         acquire: &AcquireSync,

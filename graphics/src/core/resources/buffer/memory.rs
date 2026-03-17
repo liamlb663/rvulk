@@ -13,7 +13,7 @@ unsafe impl Sync for BufferMemory {}
 
 impl BufferMemory {
     fn check_range(&self, offset: u64, size: u64) -> Result<(), MapError> {
-        let total = self.memory_description.size as u64;
+        let total = self.memory_description.size;
 
         if size == 0 {
             return Ok(());
@@ -101,7 +101,7 @@ impl BufferMemory {
         self.check_range(offset, byte_len as u64)?;
 
         let align = std::mem::align_of::<T>();
-        if (offset as usize) % align != 0 {
+        if !(offset as usize).is_multiple_of(align) {
             return Err(MapError::InvalidAlignment(align));
 
         }
@@ -142,7 +142,7 @@ impl BufferMemory {
 
         self.allocator
             .vk
-            .flush_allocation(&mut self.allocation, offset, size)?;
+            .flush_allocation(&self.allocation, offset, size)?;
 
         Ok(())
     }
@@ -155,7 +155,7 @@ impl BufferMemory {
 
         self.allocator
             .vk
-            .invalidate_allocation(&mut self.allocation, offset, size)?;
+            .invalidate_allocation(&self.allocation, offset, size)?;
 
         Ok(())
     }

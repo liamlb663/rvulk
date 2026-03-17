@@ -86,7 +86,7 @@ pub(super) fn get_color_attachments<'a>(rs: &ResourceStore, rt: &'a RenderTarget
     for (i, (cfg, bind)) in rt.render_config.colors.iter().zip(rt.colors.iter()).enumerate() {
         let image_view: vk::ImageView = match &bind.view {
             Some(h) => rs.image_views
-                .with(&h, |iv| iv.vk)
+                .with(h, |iv| iv.vk)
                 .map_err(|_| CommandError::InvalidColorView { index: i }),
             None => Ok(vk::ImageView::null()),
         }?;

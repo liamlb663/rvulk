@@ -6,6 +6,10 @@ pub struct BinarySemaphore {
     cv: Condvar,
 }
 
+impl Drop for BinarySemaphore {
+    fn drop(&mut self) {}
+}
+
 impl BinarySemaphore {
     pub fn new(initially_signaled: bool) -> Self {
         Self {

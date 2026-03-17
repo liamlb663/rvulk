@@ -14,7 +14,7 @@ pub struct Handle<K: Key, V> {
 impl<K: Key + Clone, V> Clone for Handle<K, V> {
     fn clone(&self) -> Self {
         Self {
-            key: self.key.clone(),
+            key: self.key,
             _marker: PhantomData,
         }
     }
@@ -61,6 +61,12 @@ pub enum ArenaError {
 pub struct Arena<K: Key, V: Send + Sync + 'static> {
     map: RwLock<SlotMap<K, Entry<V>>>,
     pending_free: Mutex<DestroyQueue<K>>,
+}
+
+impl<K: Key, V: Send + Sync + 'static> Default for Arena<K, V> {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {

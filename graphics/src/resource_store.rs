@@ -14,6 +14,12 @@ pub struct ResourceStore {
     pub image_views: Arena<ImageViewKey, ImageView>,
 }
 
+impl Default for ResourceStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ResourceStore {
     pub fn new() -> Self {
         Self {

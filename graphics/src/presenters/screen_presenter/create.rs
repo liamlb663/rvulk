@@ -193,11 +193,6 @@ pub fn pick_swapchain_description(cfg: &ScreenPresenterCreateInfo, context: &Con
         let (format, color_space) = pick_swapchain_color_mode(&formats, cfg.color_mode)
             .preferred_surface_format();
 
-        let format = ImageFormat::try_from(format)
-            .map_err(|_| ScreenPresenterCreateError::ImageFormatNotSupported(format))?;
-        let color_space = ColorSpace::try_from(color_space)
-            .map_err(|_| ScreenPresenterCreateError::ImageColorSpaceNotSupported(color_space))?;
-
         Ok((format, color_space))
     }?;
 

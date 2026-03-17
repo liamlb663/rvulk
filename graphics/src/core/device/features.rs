@@ -34,9 +34,9 @@ impl Features {
     }
 
     pub fn instance_extensions(&self) -> Vec<CString> {
-        let extensions = Vec::new();
+        
 
-        extensions
+        Vec::new()
     }
 
     pub fn device_extensions(&self) -> Vec<CString> {

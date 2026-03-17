@@ -92,7 +92,7 @@ impl FilePresenter {
 }
 
 impl Presenter for FilePresenter {
-    fn acquire_image<'a>(
+    fn acquire_image(
         &mut self,
         timeout: u64,
         acquire: &AcquireSync,

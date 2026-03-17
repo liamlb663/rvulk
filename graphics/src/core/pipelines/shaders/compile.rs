@@ -103,6 +103,12 @@ pub struct GlslCompiler {
     inner: OnceCell<Mutex<ShadercCompiler>>,
 }
 
+impl Default for GlslCompiler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GlslCompiler {
     pub fn new() -> Self {
         Self { inner: OnceCell::new() }
@@ -124,6 +130,12 @@ impl Compiler for GlslCompiler {
 
 pub struct HlslCompiler {
     inner: OnceCell<Mutex<ShadercCompiler>>,
+}
+
+impl Default for HlslCompiler {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl HlslCompiler {
@@ -150,6 +162,12 @@ impl Compiler for HlslCompiler {
 pub struct ShaderCompiler {
     glsl: GlslCompiler,
     hlsl: HlslCompiler,
+}
+
+impl Default for ShaderCompiler {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ShaderCompiler {
