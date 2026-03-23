@@ -6,12 +6,14 @@ use crate::core::resources::{
     image::Image,
     image_view::ImageView,
 };
+use crate::core::pipelines::layout::PipelineLayout;
 
 // Key Types
 pub struct ResourceStore {
     pub buffers: Arena<BufferKey, Buffer>,
     pub images: Arena<ImageKey, Image>,
     pub image_views: Arena<ImageViewKey, ImageView>,
+    pub pipeline_layouts: Arena<PipelineLayoutKey, PipelineLayout>,
 }
 
 impl Default for ResourceStore {
@@ -26,6 +28,7 @@ impl ResourceStore {
             buffers: Arena::new(),
             images: Arena::new(),
             image_views: Arena::new(),
+            pipeline_layouts: Arena::new(),
         }
     }
 
@@ -40,6 +43,10 @@ impl ResourceStore {
 
         for buf in self.buffers.collect_ready(completed) {
             drop(buf);
+        }
+
+        for layout in self.pipeline_layouts.collect_ready(completed) {
+            drop(layout);
         }
     }
 }
@@ -72,6 +79,14 @@ impl Drop for ResourceStore {
                 buffer.buffer_description.name.clone().unwrap_or("[unnamed]".into()));
 
             drop(buffer);
+        }
+
+        let layouts_left = self.pipeline_layouts.collect_all();
+        for layout in layouts_left {
+            gfx_warn!("PipelineLayout: {:?} not properly destroyed!",
+                layout.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(layout);
         }
     }
 }

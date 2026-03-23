@@ -19,3 +19,9 @@ new_key_type! { pub struct BufferKey; }
 pub type BufferHandle = Handle<BufferKey, Buffer>;
 impl Copy for BufferHandle {}
 
+// Pipeline Layout Handle
+use crate::core::pipelines::layout::PipelineLayout;
+new_key_type! { pub struct PipelineLayoutKey; }
+pub type PipelineLayoutHandle = Handle<PipelineLayoutKey, PipelineLayout>;
+impl Copy for PipelineLayoutHandle {}
+

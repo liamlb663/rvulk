@@ -6,6 +6,7 @@ use crate::util::logging::gfx_warn;
 use crate::core::{
     resources::{buffer::Buffer, image::Image, image_view::ImageView},
     sync::{fence::Fence, semaphore::{BinarySemaphore, TimelineSemaphore}},
+    pipelines::layout::PipelineLayout,
 };
 use super::{Device, instance::Instance};
 
@@ -68,5 +69,9 @@ impl DebugUtils {
 
     pub(crate) fn name_fence(&self, fence: &Fence, name: &str) {
         self.name(vk::ObjectType::FENCE, fence.vk, name);
+    }
+
+    pub(crate) fn name_pipeline_layout(&self, layout: &PipelineLayout, name: &str) {
+        self.name(vk::ObjectType::PIPELINE_LAYOUT, layout.vk, name);
     }
 }
