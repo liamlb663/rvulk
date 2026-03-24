@@ -67,7 +67,7 @@ impl PipelineLayout {
         };
 
         if let Some(name) = &info.name {
-            context.debug_utils.name_pipeline_layout(&pipeline_layout, &name);
+            context.debug_utils.name_pipeline_layout(&pipeline_layout, name);
         }
 
         Ok(context.resources.pipeline_layouts.insert(pipeline_layout))

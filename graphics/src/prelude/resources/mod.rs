@@ -11,13 +11,8 @@ pub struct Handle<K: Key, V> {
     _marker: PhantomData<fn() -> V>,
 }
 
-impl<K: Key + Clone, V> Clone for Handle<K, V> {
-    fn clone(&self) -> Self {
-        Self {
-            key: self.key,
-            _marker: PhantomData,
-        }
-    }
+impl<K: Key, V> Clone for Handle<K, V> {
+    fn clone(&self) -> Self { *self }
 }
 
 impl<K: Key, T> PartialEq for Handle<K, T> {

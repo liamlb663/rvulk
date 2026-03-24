@@ -345,7 +345,7 @@ pub struct ColorBlendState {
 impl ColorBlendState {
     pub fn disabled(count: usize) -> Self {
         Self {
-            attachments: std::iter::repeat(ColorBlendAttachment::disabled()).take(count).collect(),
+            attachments: std::iter::repeat_n(ColorBlendAttachment::disabled(), count).collect(),
             blend_constants: [0.0; 4],
         }
     }
@@ -433,6 +433,34 @@ impl Default for PipelineRenderingInfo {
     }
 }
 
+bitflags! {
+    #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct GraphicsPipelineLibraryStages: u32 {
+        const VERTEX_INPUT_INTERFACE    = 0x1;
+        const PRE_RASTERIZATION_SHADERS = 0x2;
+        const FRAGMENT_SHADER           = 0x4;
+        const FRAGMENT_OUTPUT_INTERFACE = 0x8;
+    }
+}
+
+impl From<GraphicsPipelineLibraryStages> for vk::GraphicsPipelineLibraryFlagsEXT {
+    fn from(s: GraphicsPipelineLibraryStages) -> Self {
+        vk::GraphicsPipelineLibraryFlagsEXT::from_raw(s.bits())
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub enum GraphicsPipelineLibraryStageInfo {
+    Monolithic,
+    Library(GraphicsPipelineLibraryStages),
+}
+
+impl GraphicsPipelineLibraryStageInfo {
+    pub fn is_library(&self) -> bool {
+        matches!(self, GraphicsPipelineLibraryStageInfo::Library(_))
+    }
+}
+
 #[derive(Clone, PartialEq)]
 pub struct GraphicsPipelineInfo {
     pub layout: PipelineLayoutHandle,
@@ -443,6 +471,7 @@ pub struct GraphicsPipelineInfo {
     pub color_blend: ColorBlendState,
     pub dynamic_state: DynamicState,
     pub rendering: PipelineRenderingInfo,
+    pub library_stages: GraphicsPipelineLibraryStageInfo,
     pub name: Option<String>,
     // vertex_input: TODO: Handle different vertex layouts
 }
