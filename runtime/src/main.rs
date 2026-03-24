@@ -83,6 +83,76 @@ fn test_shader_compiler() {
     compiler.compile(&source).expect("ShaderCompiler: GLSL vertex compile failed");
 }
 
+const VERT_SRC: &str = r#"
+    #version 450
+    void main() {
+        vec2 positions[3] = vec2[](vec2(0.0, -0.5), vec2(0.5, 0.5), vec2(-0.5, 0.5));
+        gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
+    }
+"#;
+
+const FRAG_SRC: &str = r#"
+    #version 450
+    layout(location = 0) out vec4 color;
+    void main() { color = vec4(1.0, 0.5, 0.2, 1.0); }
+"#;
+
+fn test_pipeline_cache(ctx: &graphics::context::Context) {
+    use graphics::core::pipelines::cache::PipelineCache;
+    use graphics::core::pipelines::shaders::compile::{Compiler, GlslCompiler};
+    use graphics::core::pipelines::shaders::source::ShaderSource;
+    use graphics::core::pipelines::shaders::binary::ShaderBinary;
+    use graphics::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
+    use graphics::core::pipelines::raster::{GraphicsPipeline, GraphicsPipelineBuilder};
+
+    // Compile shaders
+    let compiler = GlslCompiler::new();
+    let vert = ShaderBinary::from_ir(ctx,
+        compiler.compile(&ShaderSource::new(ShaderStage::Vertex, ShaderLanguage::Glsl).code(VERT_SRC))
+            .expect("Vertex shader compile failed")
+    ).expect("Vertex shader module failed");
+    let frag = ShaderBinary::from_ir(ctx,
+        compiler.compile(&ShaderSource::new(ShaderStage::Fragment, ShaderLanguage::Glsl).code(FRAG_SRC))
+            .expect("Fragment shader compile failed")
+    ).expect("Fragment shader module failed");
+
+    // Empty layout — no descriptors or push constants for this test
+    let layout_info = PipelineLayoutBuilder::new().build();
+    let layout = PipelineLayout::new(ctx, &layout_info)
+        .expect("Pipeline layout failed");
+
+    let pipeline_info = GraphicsPipelineBuilder::new(layout)
+        .rendering(PipelineRenderingInfo::new().with_color(ImageFormat::R8G8B8A8Srgb))
+        .build_with_name("test pipeline");
+
+    // --- Create pipeline with an empty cache ---
+    let cache = PipelineCache::new(Arc::clone(&ctx.device), None)
+        .expect("Failed to create pipeline cache");
+
+    let before = cache.data().len();
+    let pipeline = GraphicsPipeline::new(ctx, &pipeline_info, &[&vert, &frag], Some(&cache))
+        .expect("Graphics pipeline failed");
+    println!("Cache: {} -> {} bytes after compilation", before, cache.data().len());
+
+    // --- Serialize and reload (simulates saving to disk between runs) ---
+    let saved = cache.data();
+    let reloaded_cache = PipelineCache::new(Arc::clone(&ctx.device), Some(&saved))
+        .expect("Failed to reload pipeline cache");
+    println!("Reloaded cache: {} bytes", reloaded_cache.data().len());
+
+    // --- Per-thread merge pattern ---
+    let thread_cache = PipelineCache::new(Arc::clone(&ctx.device), None)
+        .expect("Failed to create thread cache");
+    // (thread_cache would be passed to worker threads to compile pipelines independently)
+    cache.merge(&[&thread_cache]).expect("Cache merge failed");
+    println!("After merge: {} bytes", cache.data().len());
+
+    // Cleanup
+    ctx.resources.graphics_pipelines.destroy(pipeline, 0).unwrap();
+    ctx.resources.pipeline_layouts.destroy(layout, 0).unwrap();
+    ctx.resources.free_ready(1);
+}
+
 fn run(
     size: [u32; 2],
     _window: Option<graphics::window::Window>,
@@ -90,6 +160,7 @@ fn run(
     ctx: Arc<graphics::context::Context>,
 ) -> anyhow::Result<()> {
     test_shader_compiler();
+    test_pipeline_cache(&ctx);
 
     // Create render target image
     let rt_image_cfg = ImageDescription {

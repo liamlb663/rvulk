@@ -2,6 +2,7 @@ use std::ffi::CString;
 
 use ash::{ext::debug_utils, vk};
 
+use crate::core::pipelines::raster::GraphicsPipeline;
 use crate::util::logging::gfx_warn;
 use crate::core::{
     resources::{buffer::Buffer, image::Image, image_view::ImageView},
@@ -73,5 +74,9 @@ impl DebugUtils {
 
     pub(crate) fn name_pipeline_layout(&self, layout: &PipelineLayout, name: &str) {
         self.name(vk::ObjectType::PIPELINE_LAYOUT, layout.vk, name);
+    }
+
+    pub(crate) fn name_graphics_pipeline(&self, layout: &GraphicsPipeline, name: &str) {
+        self.name(vk::ObjectType::PIPELINE, layout.vk, name);
     }
 }

@@ -5,7 +5,7 @@ use slotmap::{Key, SlotMap};
 pub mod keys;
 pub use keys::*;
 
-#[derive(Eq, PartialEq, Hash, Debug)]
+#[derive(Hash, Debug)]
 pub struct Handle<K: Key, V> {
     key: K,
     _marker: PhantomData<fn() -> V>,
@@ -19,6 +19,15 @@ impl<K: Key + Clone, V> Clone for Handle<K, V> {
         }
     }
 }
+
+impl<K: Key, T> PartialEq for Handle<K, T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+impl<K: Key, T> Eq for Handle<K, T> {}
+
+impl<K: Key, T> Copy for Handle<K, T> {}
 
 #[derive(Debug)]
 struct Entry<V> {

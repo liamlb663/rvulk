@@ -6,7 +6,10 @@ use crate::core::resources::{
     image::Image,
     image_view::ImageView,
 };
-use crate::core::pipelines::layout::PipelineLayout;
+use crate::core::pipelines::{
+    layout::PipelineLayout,
+    raster::GraphicsPipeline,
+};
 
 // Key Types
 pub struct ResourceStore {
@@ -14,6 +17,7 @@ pub struct ResourceStore {
     pub images: Arena<ImageKey, Image>,
     pub image_views: Arena<ImageViewKey, ImageView>,
     pub pipeline_layouts: Arena<PipelineLayoutKey, PipelineLayout>,
+    pub graphics_pipelines: Arena<GraphicsPipelineKey, GraphicsPipeline>,
 }
 
 impl Default for ResourceStore {
@@ -29,6 +33,7 @@ impl ResourceStore {
             images: Arena::new(),
             image_views: Arena::new(),
             pipeline_layouts: Arena::new(),
+            graphics_pipelines: Arena::new(),
         }
     }
 
@@ -47,6 +52,10 @@ impl ResourceStore {
 
         for layout in self.pipeline_layouts.collect_ready(completed) {
             drop(layout);
+        }
+
+        for pipeline in self.graphics_pipelines.collect_ready(completed) {
+            drop(pipeline);
         }
     }
 }
@@ -87,6 +96,14 @@ impl Drop for ResourceStore {
                 layout.name.clone().unwrap_or("[unnamed]".into()));
 
             drop(layout);
+        }
+
+        let gfx_pipelines_left = self.graphics_pipelines.collect_all();
+        for gfx_pipeline in gfx_pipelines_left {
+            gfx_warn!("Graphics Pipeline: {:?} not properly destroyed!",
+                gfx_pipeline.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(gfx_pipeline);
         }
     }
 }
