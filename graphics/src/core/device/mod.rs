@@ -121,10 +121,15 @@ pub enum DeviceCreateError {
     CreateDevice(vk::Result),
 }
 
+pub(crate) struct DeviceExtensions {
+    pub shader_object: Option<ash::ext::shader_object::Device>,
+}
+
 pub struct Device {
     pub(crate) physical: vk::PhysicalDevice,
     pub(crate) vk: ash::Device,
     pub queues: Queues,
+    pub(crate) ext: DeviceExtensions,
     _instance: Arc<Instance>,
 }
 
@@ -139,10 +144,16 @@ impl Device {
 
         let (logical_device, queues) = logical::build_logical_device(&instance, &physical_device, cfg.features, cfg)?;
 
+        let ext = DeviceExtensions {
+            shader_object: cfg.features.with_mandatory().contains(features::Features::SHADER_OBJECT)
+                .then(|| ash::ext::shader_object::Device::new(&instance.vk, &logical_device)),
+        };
+
         Ok(Self {
             physical: physical_device.device,
             vk: logical_device,
             queues,
+            ext,
             _instance: instance
         })
     }

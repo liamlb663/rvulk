@@ -28,6 +28,10 @@ pub enum CommandError {
     InvalidImage,
     #[error("Invalid buffer handle")]
     InvalidBuffer,
+    #[error("Invalid pipeline handle")]
+    InvalidPipeline,
+    #[error("Invalid shader object handle")]
+    InvalidShaderObject,
 }
 
 pub struct CommandBuffer<'a> {

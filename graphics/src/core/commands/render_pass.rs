@@ -4,9 +4,11 @@ use ash::vk;
 
 use crate::prelude::*;
 use crate::resource_store::ResourceStore;
+use crate::context::Context;
 use super::buffer::CommandError;
 use super::recording::Recording;
 use crate::core::device::Device;
+use crate::core::pipelines::shader_object::ShaderObjectSet;
 
 pub struct RenderPass<'rec, 'dev> {
     device: &'dev Arc<Device>,
@@ -16,6 +18,26 @@ pub struct RenderPass<'rec, 'dev> {
 impl<'rec, 'dev> RenderPass<'rec, 'dev> {
     pub(crate) fn new(device: &'dev Arc<Device>, recording: &'rec mut Recording<'dev>) -> Self {
         Self { device, recording }
+    }
+
+    pub fn bind_graphics_pipeline(
+        &mut self,
+        context: &Context,
+        pipeline: &GraphicsPipelineHandle,
+    ) -> Result<(), CommandError> {
+        let vk_pipeline = context.resources.graphics_pipelines
+            .with(pipeline, |p| p.vk)
+            .map_err(|_| CommandError::InvalidPipeline)?;
+
+        unsafe {
+            self.device.vk.cmd_bind_pipeline(
+                self.recording.vk,
+                vk::PipelineBindPoint::GRAPHICS,
+                vk_pipeline,
+            );
+        }
+
+        Ok(())
     }
 
     pub fn set_viewport(&mut self, viewport: Viewport) {
@@ -30,6 +52,36 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         unsafe {
             self.device.vk.cmd_set_scissor(self.recording.vk, 0, &[vk_scissor]);
         }
+    }
+
+    pub fn bind_shader_object_set(
+        &mut self,
+        context: &Context,
+        set: &ShaderObjectSet,
+    ) -> Result<(), CommandError> {
+        let ext = context.device.ext.shader_object.as_ref()
+            .ok_or(CommandError::InvalidShaderObject)?;
+
+        let mut stages: Vec<ash::vk::ShaderStageFlags> = Vec::with_capacity(set.shaders.len());
+        let mut vk_shaders: Vec<ash::vk::ShaderEXT> = Vec::with_capacity(set.shaders.len());
+
+        for handle in &set.shaders {
+            let (vk, stage) = context.resources.shader_objects
+                .with(handle, |s| (s.vk, s.stage))
+                .map_err(|_| CommandError::InvalidShaderObject)?;
+
+            stages.push(match stage {
+                ShaderStage::Vertex   => ash::vk::ShaderStageFlags::VERTEX,
+                ShaderStage::Fragment => ash::vk::ShaderStageFlags::FRAGMENT,
+            });
+            vk_shaders.push(vk);
+        }
+
+        unsafe {
+            ext.cmd_bind_shaders(self.recording.vk, &stages, &vk_shaders);
+        }
+
+        Ok(())
     }
 
     pub fn draw(&mut self, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) {

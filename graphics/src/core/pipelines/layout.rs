@@ -14,7 +14,8 @@ pub enum PipelineLayoutError {
 
 pub struct PipelineLayout {
     pub(crate) vk: vk::PipelineLayout,
-    set_layouts: Vec<vk::DescriptorSetLayout>,
+    pub(crate) set_layouts: Vec<vk::DescriptorSetLayout>,
+    pub(crate) push_constant_ranges: Vec<vk::PushConstantRange>,
     device: Arc<Device>,
     pub name: Option<String>,
 }
@@ -62,6 +63,7 @@ impl PipelineLayout {
         let pipeline_layout = Self {
             vk: layout,
             set_layouts,
+            push_constant_ranges,
             device: Arc::clone(&context.device),
             name: info.name.clone(),
         };

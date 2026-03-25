@@ -11,6 +11,7 @@ bitflags! {
         const MAINTENANCE_4         = 1 << 2;
         const TIMELINE_SEMAPHORES   = 1 << 3;
         const SWAPCHAIN             = 1 << 4;
+        const SHADER_OBJECT         = 1 << 5;
 
         const ACCELERATION_STRUCTURE = 1 << 61;
         const RAY_TRACING_PIPELINE = 1 << 62;
@@ -34,8 +35,6 @@ impl Features {
     }
 
     pub fn instance_extensions(&self) -> Vec<CString> {
-        
-
         Vec::new()
     }
 
@@ -59,6 +58,10 @@ impl Features {
             extensions.push(CString::new("VK_KHR_ray_query").unwrap());
         }
 
+        if self.contains(Self::SHADER_OBJECT) {
+            extensions.push(CString::new("VK_EXT_shader_object").unwrap());
+        }
+
         extensions
     }
 }
@@ -69,6 +72,7 @@ pub struct DeviceFeatures {
     pub(crate) acceleration_structure: vk::PhysicalDeviceAccelerationStructureFeaturesKHR<'static>,
     pub(crate) ray_tracing_pipeline: vk::PhysicalDeviceRayTracingPipelineFeaturesKHR<'static>,
     pub(crate) ray_query: vk::PhysicalDeviceRayQueryFeaturesKHR<'static>,
+    pub(crate) shader_object: vk::PhysicalDeviceShaderObjectFeaturesEXT<'static>,
     pub(crate) core: vk::PhysicalDeviceFeatures,
     flags: Features,
 }
@@ -95,6 +99,9 @@ impl DeviceFeatures {
         let ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default()
             .ray_query(features.contains(Features::RAY_QUERY));
 
+        let shader_object = vk::PhysicalDeviceShaderObjectFeaturesEXT::default()
+            .shader_object(features.contains(Features::SHADER_OBJECT));
+
         let core = vk::PhysicalDeviceFeatures::default();
 
         Self {
@@ -103,6 +110,7 @@ impl DeviceFeatures {
             acceleration_structure,
             ray_tracing_pipeline,
             ray_query,
+            shader_object,
             core,
             flags: features,
         }

@@ -4,6 +4,14 @@ use graphics::prelude::*;
 use smallvec::smallvec;
 use tracing_subscriber::{fmt, EnvFilter};
 
+use graphics::core::pipelines::cache::PipelineCache;
+use graphics::core::pipelines::shaders::compile::{Compiler, GlslCompiler, ShaderCompiler};
+use graphics::core::pipelines::shaders::source::ShaderSource;
+use graphics::core::pipelines::shaders::binary::ShaderBinary;
+use graphics::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
+use graphics::core::pipelines::raster::{GraphicsPipeline, GraphicsPipelineBuilder};
+use graphics::core::pipelines::shader_object::{ShaderObject, ShaderObjectSet};
+
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| "warn,gfx=trace,vulkan=trace".into());
@@ -63,10 +71,6 @@ fn headless_init(
 }
 
 fn test_shader_compiler() {
-    use graphics::core::pipelines::shaders::compile::{Compiler, GlslCompiler, ShaderCompiler};
-    use graphics::core::pipelines::shaders::source::ShaderSource;
-    use graphics::prelude::{ShaderStage, ShaderLanguage};
-
     let glsl_vert = r#"
         #version 450
         void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); }
@@ -86,7 +90,8 @@ fn test_shader_compiler() {
 const VERT_SRC: &str = r#"
     #version 450
     void main() {
-        vec2 positions[3] = vec2[](vec2(0.0, -0.5), vec2(0.5, 0.5), vec2(-0.5, 0.5));
+        // CCW winding in Vulkan NDC (Y-down): top-center, bottom-left, bottom-right
+        vec2 positions[3] = vec2[](vec2(0.0, -0.5), vec2(-0.5, 0.5), vec2(0.5, 0.5));
         gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
     }
 "#;
@@ -98,13 +103,6 @@ const FRAG_SRC: &str = r#"
 "#;
 
 fn test_pipeline_cache(ctx: &graphics::context::Context) {
-    use graphics::core::pipelines::cache::PipelineCache;
-    use graphics::core::pipelines::shaders::compile::{Compiler, GlslCompiler};
-    use graphics::core::pipelines::shaders::source::ShaderSource;
-    use graphics::core::pipelines::shaders::binary::ShaderBinary;
-    use graphics::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
-    use graphics::core::pipelines::raster::{GraphicsPipeline, GraphicsPipelineBuilder};
-
     // Compile shaders
     let compiler = GlslCompiler::new();
     let vert = ShaderBinary::from_ir(ctx,
@@ -153,6 +151,34 @@ fn test_pipeline_cache(ctx: &graphics::context::Context) {
     ctx.resources.free_ready(1);
 }
 
+fn test_shader_objects(ctx: &graphics::context::Context) {
+    let compiler = GlslCompiler::new();
+    let vert_ir = compiler.compile(&ShaderSource::new(ShaderStage::Vertex, ShaderLanguage::Glsl).code(VERT_SRC))
+        .expect("Vertex shader compile failed");
+    let frag_ir = compiler.compile(&ShaderSource::new(ShaderStage::Fragment, ShaderLanguage::Glsl).code(FRAG_SRC))
+        .expect("Fragment shader compile failed");
+
+    let layout_info = PipelineLayoutBuilder::new().build();
+    let layout = PipelineLayout::new(ctx, &layout_info)
+        .expect("Pipeline layout failed");
+
+    // Create individual single-stage shader objects
+    let vert = ShaderObject::named(ctx, &layout, &vert_ir, "triangle vert")
+        .expect("Vertex shader object failed");
+    let frag = ShaderObject::named(ctx, &layout, &frag_ir, "triangle frag")
+        .expect("Fragment shader object failed");
+
+    // Package them into a set for convenient binding
+    let _set = ShaderObjectSet::new(vec![vert.clone(), frag.clone()], Some("triangle set".into()));
+
+    println!("Shader objects created and packaged successfully");
+
+    ctx.resources.shader_objects.destroy(vert, 0).unwrap();
+    ctx.resources.shader_objects.destroy(frag, 0).unwrap();
+    ctx.resources.pipeline_layouts.destroy(layout, 0).unwrap();
+    ctx.resources.free_ready(1);
+}
+
 fn run(
     size: [u32; 2],
     _window: Option<graphics::window::Window>,
@@ -161,6 +187,7 @@ fn run(
 ) -> anyhow::Result<()> {
     test_shader_compiler();
     test_pipeline_cache(&ctx);
+    test_shader_objects(&ctx);
 
     // Create render target image
     let rt_image_cfg = ImageDescription {
@@ -208,6 +235,29 @@ fn run(
 
     let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
 
+    // Create triangle pipeline
+    let compiler = GlslCompiler::new();
+    let vert = ShaderBinary::from_ir(&ctx,
+        compiler.compile(&ShaderSource::new(ShaderStage::Vertex, ShaderLanguage::Glsl).code(VERT_SRC))
+            .expect("Vertex shader compile failed")
+    ).expect("Vertex shader module failed");
+    let frag = ShaderBinary::from_ir(&ctx,
+        compiler.compile(&ShaderSource::new(ShaderStage::Fragment, ShaderLanguage::Glsl).code(FRAG_SRC))
+            .expect("Fragment shader compile failed")
+    ).expect("Fragment shader module failed");
+
+    let layout_info = PipelineLayoutBuilder::new()
+        .build();
+    let layout = PipelineLayout::new(&ctx, &layout_info)
+        .expect("Pipeline layout failed");
+
+    let pipeline_info = GraphicsPipelineBuilder::new(layout)
+        .rendering(PipelineRenderingInfo::new().with_color(ImageFormat::R8G8B8A8Srgb))
+        .build_with_name("triangle pipeline");
+
+    let pipeline = GraphicsPipeline::new(&ctx, &pipeline_info, &[&vert, &frag], None)
+        .expect("Graphics pipeline failed");
+
     // Record command buffer
     let command_info = graphics::core::commands::pool::CommandPoolCreateInfo {
         queue: ctx.device.queues.get_queue(QueueType::Graphics),
@@ -229,9 +279,13 @@ fn run(
             .with_dst(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE),
     ])?;
 
-    // Begin rendering - clears the image with cornflower blue
+    // Begin rendering, clear with cornflower blue and draw triangle
     {
-        let _pass = recording.begin_rendering(&ctx, &render_targets)?;
+        let mut pass = recording.begin_rendering(&ctx, &render_targets)?;
+        pass.bind_graphics_pipeline(&ctx, &pipeline)?;
+        pass.set_viewport(Viewport::from_extent(size[0], size[1]));
+        pass.set_scissor(render_area);
+        pass.draw(3, 1, 0, 0);
     }
     // RenderPass dropped here -> cmd_end_rendering
 
@@ -315,6 +369,8 @@ fn run(
     drop(presenter);
 
     // Cleanup
+    ctx.resources.graphics_pipelines.destroy(pipeline, 0)?;
+    ctx.resources.pipeline_layouts.destroy(layout, 0)?;
     ctx.resources.image_views.destroy(rt_view, 0)?;
     ctx.resources.images.destroy(rt_image, 0)?;
     ctx.resources.free_ready(1);
@@ -334,6 +390,7 @@ fn main() -> anyhow::Result<()> {
 
     let context_cfg = graphics::context::ContextCreateInfo {
         features: graphics::core::device::features::Features::mandatory()
+            | graphics::core::device::features::Features::SHADER_OBJECT
     };
 
     {

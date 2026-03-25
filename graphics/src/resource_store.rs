@@ -9,6 +9,7 @@ use crate::core::resources::{
 use crate::core::pipelines::{
     layout::PipelineLayout,
     raster::GraphicsPipeline,
+    shader_object::ShaderObject,
 };
 
 // Key Types
@@ -18,6 +19,7 @@ pub struct ResourceStore {
     pub image_views: Arena<ImageViewKey, ImageView>,
     pub pipeline_layouts: Arena<PipelineLayoutKey, PipelineLayout>,
     pub graphics_pipelines: Arena<GraphicsPipelineKey, GraphicsPipeline>,
+    pub shader_objects: Arena<ShaderObjectKey, ShaderObject>,
 }
 
 impl Default for ResourceStore {
@@ -34,6 +36,7 @@ impl ResourceStore {
             image_views: Arena::new(),
             pipeline_layouts: Arena::new(),
             graphics_pipelines: Arena::new(),
+            shader_objects: Arena::new(),
         }
     }
 
@@ -56,6 +59,10 @@ impl ResourceStore {
 
         for pipeline in self.graphics_pipelines.collect_ready(completed) {
             drop(pipeline);
+        }
+
+        for shader in self.shader_objects.collect_ready(completed) {
+            drop(shader);
         }
     }
 }
@@ -104,6 +111,14 @@ impl Drop for ResourceStore {
                 gfx_pipeline.name.clone().unwrap_or("[unnamed]".into()));
 
             drop(gfx_pipeline);
+        }
+
+        let shader_objects_left = self.shader_objects.collect_all();
+        for shader in shader_objects_left {
+            gfx_warn!("Shader Object: {:?} not properly destroyed!",
+                shader.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(shader);
         }
     }
 }
