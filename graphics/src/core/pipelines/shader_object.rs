@@ -96,7 +96,7 @@ impl ShaderObject {
 
         let name = name.into();
         context.debug_utils.name_shader_object(&shader, &name);
-        shader.name = Some(name.into());
+        shader.name = Some(name);
 
         Ok(context.resources.shader_objects.insert(shader))
     }

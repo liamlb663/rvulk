@@ -169,7 +169,7 @@ fn test_shader_objects(ctx: &graphics::context::Context) {
         .expect("Fragment shader object failed");
 
     // Package them into a set for convenient binding
-    let _set = ShaderObjectSet::new(vec![vert.clone(), frag.clone()], Some("triangle set".into()));
+    let _set = ShaderObjectSet::new(vec![vert, frag], Some("triangle set".into()));
 
     println!("Shader objects created and packaged successfully");
 
