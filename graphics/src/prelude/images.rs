@@ -240,7 +240,7 @@ impl ImageType {
     pub fn num_layers(self) -> u32 {
         match self.dimension {
             ImageDimension::Cube => 6 * self.size,
-            _ => 1 * self.size,
+            _ => self.size,
         }
     }
 }

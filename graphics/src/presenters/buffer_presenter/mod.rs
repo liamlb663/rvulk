@@ -89,7 +89,7 @@ impl FrameResources {
             layer_count: None,
         };
 
-        let image_view = ImageView::new(image.clone(), context, &view_cfg)
+        let image_view = ImageView::new(image, context, &view_cfg)
             .map_err(BufferPresenterCreateError::ImageViewCreate)?;
 
         let buf_desc = BufferDescription {
@@ -211,7 +211,7 @@ impl BufferPresenter {
 }
 
 impl Presenter for BufferPresenter {
-    fn acquire_image<'a>(
+    fn acquire_image(
         &mut self,
         _timeout: u64,
         acquire: &AcquireSync,

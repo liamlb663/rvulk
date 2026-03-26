@@ -121,26 +121,6 @@ impl ImageBarrier {
         }
     }
 
-    pub fn layout_transition(
-        image: ImageHandle,
-        aspect: Aspect,
-        old_layout: ImageLayout,
-        new_layout: ImageLayout,
-        src_stage: PipelineStages,
-        src_access: AccessFlags,
-        dst_stage: PipelineStages,
-        dst_access: AccessFlags,
-    ) -> Self {
-        Self {
-            image, aspect,
-            old_layout, new_layout,
-            src_stage, src_access,
-            dst_stage, dst_access,
-            base_mip: 0, mip_count: 1,
-            base_layer: 0, layer_count: 1,
-        }
-    }
-
     pub fn with_src(mut self, stage: PipelineStages, access: AccessFlags) -> Self {
         self.src_stage = stage;
         self.src_access = access;
@@ -282,6 +262,16 @@ impl From<&BlitRegion> for vk::ImageBlit2<'_> {
                 vk::Offset3D { x: r.dst_offsets[1][0], y: r.dst_offsets[1][1], z: r.dst_offsets[1][2] },
             ])
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct BlitImageInfo<'a> {
+    pub src: &'a ImageHandle,
+    pub src_layout: ImageLayout,
+    pub dst: &'a ImageHandle,
+    pub dst_layout: ImageLayout,
+    pub regions: &'a [BlitRegion],
+    pub filter: BlitFilter,
 }
 
 #[derive(Clone, Copy, Debug)]

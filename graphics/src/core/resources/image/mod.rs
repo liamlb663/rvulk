@@ -35,7 +35,7 @@ pub enum ImageCreateError {
 
 impl ImageType {
     pub fn validate(&self, extent: [u32; 3]) -> Result<(), ImageDescriptionError> {
-        if self.size <= 0 { return Err(ImageDescriptionError::InvalidArrayLayers(self.size)) }
+        if self.size == 0 { return Err(ImageDescriptionError::InvalidArrayLayers(self.size)) }
 
         match self.dimension {
             ImageDimension::D1 => {

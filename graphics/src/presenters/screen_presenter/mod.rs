@@ -156,7 +156,7 @@ impl SwapchainBundle {
             .enumerate()
             .map(|(index, img)| {
                 view_cfg.name_override = Some(format!("Swapchain view: {index}"));
-                ImageView::new(img.clone(), context, &view_cfg).map_err(ScreenPresenterCreateError::ImageViewCreate)
+                ImageView::new(*img, context, &view_cfg).map_err(ScreenPresenterCreateError::ImageViewCreate)
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -261,7 +261,7 @@ impl ScreenPresenter {
 }
 
 impl Presenter for ScreenPresenter {
-    fn acquire_image<'a> (
+    fn acquire_image (
         &mut self,
         timeout: u64,
         acquire: &AcquireSync,
