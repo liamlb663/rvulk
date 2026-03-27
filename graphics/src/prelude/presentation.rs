@@ -26,6 +26,8 @@ pub struct AcquiredImage {
     pub index: u32,
     pub image: ImageHandle,
     pub view: ImageViewHandle,
+    pub extent: [u32; 2],
+    pub desired_layout: ImageLayout,
 }
 
 #[derive(Debug, thiserror::Error)]

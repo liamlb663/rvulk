@@ -41,30 +41,25 @@ impl ResourceStore {
     }
 
     pub fn free_ready(&self, completed: u64) {
-        for img in self.images.collect_ready(completed) {
-            drop(img);
-        }
-
-        for view in self.image_views.collect_ready(completed) {
-            drop(view);
-        }
-
-        for buf in self.buffers.collect_ready(completed) {
-            drop(buf);
-        }
-
-        for layout in self.pipeline_layouts.collect_ready(completed) {
-            drop(layout);
-        }
-
-        for pipeline in self.graphics_pipelines.collect_ready(completed) {
-            drop(pipeline);
-        }
-
-        for shader in self.shader_objects.collect_ready(completed) {
-            drop(shader);
-        }
+        drop(self.images.collect_ready(completed));
+        drop(self.image_views.collect_ready(completed));
+        drop(self.buffers.collect_ready(completed));
+        drop(self.pipeline_layouts.collect_ready(completed));
+        drop(self.graphics_pipelines.collect_ready(completed));
+        drop(self.shader_objects.collect_ready(completed));
     }
+
+    /// # Safety
+    /// Drops all resources immediately.
+    pub unsafe fn force_drop_all(&self) {
+        drop(self.images.collect_all());
+        drop(self.image_views.collect_all());
+        drop(self.buffers.collect_all());
+        drop(self.pipeline_layouts.collect_all());
+        drop(self.graphics_pipelines.collect_all());
+        drop(self.shader_objects.collect_all());
+    }
+
 }
 
 impl Drop for ResourceStore {
