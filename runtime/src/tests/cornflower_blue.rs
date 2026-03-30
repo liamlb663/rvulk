@@ -1,3 +1,4 @@
+use graphics::core::device::features::Features;
 use smallvec::smallvec;
 
 use crate::gfx_test::*;
@@ -5,7 +6,11 @@ use crate::gfx_test::*;
 pub struct CornflowerBlue {}
 
 impl GfxTest for CornflowerBlue {
-    fn name(&self) -> &str { "Cornflower Blue" }
+    fn name(&self) -> &str { "Cornflower_Blue" }
+
+    fn required_features(&self) -> Features {
+        Features::empty()
+    }
 
     fn setup(&mut self, _ctx: &Arc<Context>) -> anyhow::Result<TestStatus> {
         Ok(TestStatus::Pass)

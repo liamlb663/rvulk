@@ -1,5 +1,6 @@
 pub use std::sync::Arc;
 
+use graphics::core::device::features::Features;
 pub use graphics::{
     prelude::*,
     context::Context,
@@ -22,13 +23,10 @@ impl TestStatus {
     }
 }
 
-pub struct TestResult {
-    pub name: String,
-    pub status: TestStatus,
-}
-
 pub trait GfxTest {
     fn name(&self) -> &str;
+
+    fn required_features(&self) -> Features;
 
     fn setup(&mut self, ctx: &Arc<Context>) -> anyhow::Result<TestStatus>;
     fn setup_exec(&mut self, ctx: &Arc<Context>) -> TestStatus { TestStatus::from_error(self.setup(ctx)) }

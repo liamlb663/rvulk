@@ -17,7 +17,7 @@ use crate::window::*;
 
 use crate::util::logging::*;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ContextCreateInfo {
     pub features: Features,
 }

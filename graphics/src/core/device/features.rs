@@ -4,7 +4,7 @@ use ash::vk;
 use bitflags::bitflags;
 
 bitflags! {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct Features: u64 {
         const DYNAMIC_RENDERING     = 1 << 0;
         const SYNCHRONIZATION_2     = 1 << 1;
@@ -64,6 +64,10 @@ impl Features {
 
         extensions
     }
+}
+
+impl Default for Features {
+    fn default() -> Self { Self::mandatory() }
 }
 
 pub struct DeviceFeatures {
