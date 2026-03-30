@@ -1,24 +1,16 @@
-use std::{sync::Arc, thread::sleep, time::Duration};
+use std::sync::Arc;
 
 use graphics::prelude::*;
 use tracing_subscriber::{fmt, EnvFilter};
 
-use graphics::core::pipelines::cache::PipelineCache;
-use graphics::core::pipelines::shaders::compile::{Compiler, GlslCompiler, ShaderCompiler};
-use graphics::core::pipelines::shaders::source::ShaderSource;
-use graphics::core::pipelines::shaders::binary::ShaderBinary;
-use graphics::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
-use graphics::core::pipelines::raster::{GraphicsPipeline, GraphicsPipelineBuilder};
-use graphics::core::pipelines::shader_object::{ShaderObject, ShaderObjectSet};
-
-use crate::gfx_test::GfxTest;
+use crate::gfx_test::{GfxTest, TestStatus};
 
 mod gfx_test;
 mod tests;
 
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| "warn,gfx=trace,vulkan=trace".into());
+        .unwrap_or_else(|_| "warn,gfx=warn,vulkan=warn".into());
 
     fmt()
         .with_env_filter(filter)
@@ -74,12 +66,12 @@ fn headless_init(
     (None, file_presenter, ctx)
 }
 
-fn run(
-    size: [u32; 2],
+fn run_test(
     _window: Option<graphics::window::Window>,
     mut presenter: Box<dyn graphics::prelude::Presenter>,
     ctx: Arc<graphics::context::Context>,
-) -> anyhow::Result<()> {
+    test: &mut impl GfxTest,
+) -> anyhow::Result<TestStatus> {
     // Command buffer
     let command_info = graphics::core::commands::pool::CommandPoolCreateInfo {
         queue: ctx.device.queues.get_queue(QueueType::Graphics),
@@ -105,9 +97,7 @@ fn run(
     let sync = AcquireSync::Binary(&image_available);
     let acquired = presenter.acquire_image(u64::MAX, &sync)?;
 
-    let mut test = tests::cornflower_blue::CornflowerBlue {};
-
-    test.render(&ctx, &mut recording, &acquired)?;
+    let test_result = test.render_exec(&ctx, &mut recording, &acquired);
 
     let buf = recording.end()?;
 
@@ -128,17 +118,14 @@ fn run(
     presenter.present(acquired, &render_finished)?;
 
     render_fence.wait(u64::MAX)?;
-    sleep(Duration::from_millis(500));
     ctx.device.wait_idle();
-
-    println!("Rendered and presented {}x{} cornflower blue to swapchain", size[0], size[1]);
 
     drop(presenter);
 
     // Cleanup
-    ctx.resources.free_ready(1);
+    unsafe { ctx.resources.force_drop_all(); }
 
-    Ok(())
+    Ok(test_result)
 }
 
 fn main() -> anyhow::Result<()> {
@@ -156,16 +143,22 @@ fn main() -> anyhow::Result<()> {
             | graphics::core::device::features::Features::SHADER_OBJECT
     };
 
+
     {
         println!("Windowed Mode:");
         let (window, presenter, ctx) = windowed_init(&window_cfg, &context_cfg);
-        run(size, window, presenter, ctx)?;
+        let mut test = tests::cornflower_blue::CornflowerBlue {};
+        test.setup_exec(&ctx);
+        let result = run_test(window, presenter, ctx, &mut test)?;
+        println!("{:?}", result);
     }
 
     {
         println!("\nHeadless Mode:");
         let (window, presenter, ctx) = headless_init(size, &context_cfg);
-        run(size, window, presenter, ctx)?;
+        let mut test = tests::cornflower_blue::CornflowerBlue {};
+        test.setup_exec(&ctx);
+        run_test(window, presenter, ctx, &mut test)?;
     }
 
     Ok(())
