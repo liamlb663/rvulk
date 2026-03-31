@@ -1,0 +1,112 @@
+use graphics::core::device::features::Features;
+use graphics::core::pipelines::{
+    layout::{PipelineLayout, PipelineLayoutBuilder},
+    raster::{GraphicsPipeline, GraphicsPipelineBuilder},
+    shaders::{binary::ShaderBinary, compile::{Compiler, ShaderCompiler}, source::ShaderSource},
+};
+use runtime_macros::gfx_test;
+use smallvec::smallvec;
+
+use crate::gfx_test::*;
+
+const VERT_SRC: &str = r#"
+#version 450
+void main() {
+    vec2 positions[3] = vec2[](
+        vec2(-0.5,  0.5),
+        vec2( 0.5,  0.5),
+        vec2(-0.0, -0.5)
+    );
+    gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
+}
+"#;
+
+const FRAG_SRC: &str = r#"
+#version 450
+layout(location = 0) out vec4 outColor;
+void main() {
+    outColor = vec4(1.0, 1.0, 1.0, 1.0);
+}
+"#;
+
+struct State {
+    pipeline: GraphicsPipelineHandle,
+}
+
+#[gfx_test]
+#[derive(Default)]
+pub struct PipelineVanilla {
+    state: Option<State>,
+}
+
+impl GfxTest for PipelineVanilla {
+    fn name(&self) -> &str { "Pipeline_Vanilla" }
+
+    fn required_features(&self) -> Features { Features::empty() }
+
+    fn setup(&mut self, ctx: &Arc<Context>) -> anyhow::Result<TestStatus> {
+        let compiler = ShaderCompiler::new();
+        let vert_ir = compiler.compile(
+            &ShaderSource::new(ShaderStage::Vertex, ShaderLanguage::Glsl).code(VERT_SRC),
+        )?;
+        let frag_ir = compiler.compile(
+            &ShaderSource::new(ShaderStage::Fragment, ShaderLanguage::Glsl).code(FRAG_SRC),
+        )?;
+        let vert = ShaderBinary::from_ir(ctx, vert_ir)?;
+        let frag = ShaderBinary::from_ir(ctx, frag_ir)?;
+
+        let layout = PipelineLayout::new(ctx, &PipelineLayoutBuilder::new().build())?;
+
+        let pipeline_info = GraphicsPipelineBuilder::new(layout)
+            .rendering(PipelineRenderingInfo::new().with_color(ImageFormat::B8G8R8A8Unorm))
+            .no_depth_stencil()
+            .build();
+        let pipeline = GraphicsPipeline::new(ctx, &pipeline_info, &[&vert, &frag], None)?;
+
+        self.state = Some(State { pipeline });
+        Ok(TestStatus::Pass)
+    }
+
+    fn render(
+        &mut self,
+        ctx: &Arc<Context>,
+        cmd_record: &mut Recording,
+        acquired_image: &AcquiredImage,
+    ) -> anyhow::Result<TestStatus> {
+        let state = self.state.as_ref().unwrap();
+
+        cmd_record.pipeline_barrier(ctx, &[
+            ImageBarrier::new(acquired_image.image, Aspect::Color)
+                .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
+                .with_src(PipelineStages::TOP_OF_PIPE, AccessFlags::NONE)
+                .with_dst(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE),
+        ])?;
+
+        let render_config = RenderConfig::empty(
+            RenderParams::single_layer(RenderArea::from_extent(acquired_image.extent)),
+        ).with_color(ColorAttachmentConfig::clear_store(ImageFormat::B8G8R8A8Unorm, SampleCount::X1, None));
+
+        let color_binding = ColorTargetBinding::from_view(acquired_image.view, ImageLayout::Attachment)
+            .with_clear(ClearColor::ColorFloat([0.0, 0.0, 0.0, 1.0]));
+
+        let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
+
+        {
+            let mut pass = cmd_record.begin_rendering(ctx, &render_targets)?;
+            pass.bind_graphics_pipeline(ctx, &state.pipeline)?;
+            pass.set_viewport(Viewport::from_extent(acquired_image.extent[0], acquired_image.extent[1]));
+            pass.set_scissor(RenderArea::from_extent(acquired_image.extent));
+            pass.draw(3, 1, 0, 0);
+        }
+
+        cmd_record.pipeline_barrier(ctx, &[
+            ImageBarrier::new(acquired_image.image, Aspect::Color)
+                .with_layouts(ImageLayout::Attachment, acquired_image.desired_layout)
+                .with_src(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE)
+                .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
+        ])?;
+
+        Ok(TestStatus::Pass)
+    }
+}
+
