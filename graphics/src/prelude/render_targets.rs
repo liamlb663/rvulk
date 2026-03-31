@@ -94,6 +94,13 @@ impl RenderArea {
             extent: [extent_x, extent_y]
         }
     }
+
+    pub fn from_extent(extent: [u32; 2]) -> Self {
+        Self {
+            offset: [0, 0],
+            extent,
+        }
+    }
 }
 
 impl From<RenderArea> for vk::Rect2D {

@@ -290,6 +290,8 @@ impl Presenter for ScreenPresenter {
             index: image_index,
             image: self.bundle.images[image_index as usize],
             view: self.bundle.image_views[image_index as usize],
+            extent: self.cfg.extent,
+            desired_layout: self.desired_layout(),
         })
     }
 

@@ -227,6 +227,8 @@ impl Presenter for BufferPresenter {
             index,
             image: frame.image,
             view: frame.image_view,
+            extent: self.extent,
+            desired_layout: self.desired_layout(),
         };
 
         match acquire {

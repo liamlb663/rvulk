@@ -41,34 +41,17 @@ impl ResourceStore {
     }
 
     pub fn free_ready(&self, completed: u64) {
-        for img in self.images.collect_ready(completed) {
-            drop(img);
-        }
-
-        for view in self.image_views.collect_ready(completed) {
-            drop(view);
-        }
-
-        for buf in self.buffers.collect_ready(completed) {
-            drop(buf);
-        }
-
-        for layout in self.pipeline_layouts.collect_ready(completed) {
-            drop(layout);
-        }
-
-        for pipeline in self.graphics_pipelines.collect_ready(completed) {
-            drop(pipeline);
-        }
-
-        for shader in self.shader_objects.collect_ready(completed) {
-            drop(shader);
-        }
+        drop(self.images.collect_ready(completed));
+        drop(self.image_views.collect_ready(completed));
+        drop(self.buffers.collect_ready(completed));
+        drop(self.pipeline_layouts.collect_ready(completed));
+        drop(self.graphics_pipelines.collect_ready(completed));
+        drop(self.shader_objects.collect_ready(completed));
     }
-}
 
-impl Drop for ResourceStore {
-    fn drop(&mut self) {
+    /// # Safety
+    /// Drops all resources immediately.
+    pub unsafe fn force_drop_all(&self) {
         // Shutdown hook for debug purposes. This will catch all resources not dropped correctly
         // (aka if a resource holder were to shutdown without dropping it's resources it'll end up
         // here)
@@ -122,3 +105,10 @@ impl Drop for ResourceStore {
         }
     }
 }
+
+impl Drop for ResourceStore {
+    fn drop(&mut self) {
+        unsafe { self.force_drop_all() };
+    }
+}
+

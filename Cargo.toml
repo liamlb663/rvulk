@@ -1,5 +1,5 @@
 [workspace]
-members = ["graphics", "runtime"]
+members = ["graphics", "runtime", "runtime-macros"]
 resolver = "2"
 
 [workspace.package]

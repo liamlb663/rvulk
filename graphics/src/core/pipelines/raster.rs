@@ -216,12 +216,16 @@ impl GraphicsPipeline {
         Ok(context.resources.graphics_pipelines.insert(gfx_pipeline))
     }
 
-    /// Links previously compiled pipeline library pieces into a full pipeline.
-    pub fn link(
+    fn build_linked(
         context: &Context,
+        layout: PipelineLayoutHandle,
         libraries: &[GraphicsPipelineHandle],
         cache: Option<&PipelineCache>,
-    ) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
+    ) -> Result<Self, GraphicsPipelineError> {
+        let vk_layout = context.resources.pipeline_layouts
+            .with(&layout, |l| l.vk)
+            .map_err(|_| GraphicsPipelineError::InvalidLayout)?;
+
         let vk_libraries: Vec<vk::Pipeline> = libraries.iter()
             .map(|h| context.resources.graphics_pipelines.with(h, |p| p.vk))
             .collect::<Result<Vec<_>, _>>()
@@ -231,6 +235,7 @@ impl GraphicsPipeline {
             .libraries(&vk_libraries);
 
         let create_info = vk::GraphicsPipelineCreateInfo::default()
+            .layout(vk_layout)
             .push_next(&mut library_link_info);
 
         let pipeline = unsafe {
@@ -243,11 +248,36 @@ impl GraphicsPipeline {
                 .map_err(|(_, e)| GraphicsPipelineError::Create(e))?
         };
 
-        let gfx_pipeline = Self {
+        Ok(Self {
             vk: pipeline[0],
             device: Arc::clone(&context.device),
             name: None,
-        };
+        })
+    }
+
+    /// Links previously compiled pipeline library pieces into a full pipeline.
+    pub fn link(
+        context: &Context,
+        layout: PipelineLayoutHandle,
+        libraries: &[GraphicsPipelineHandle],
+        cache: Option<&PipelineCache>,
+    ) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
+        let gfx_pipeline = Self::build_linked(context, layout, libraries, cache)?;
+        Ok(context.resources.graphics_pipelines.insert(gfx_pipeline))
+    }
+
+    pub fn link_with_name(
+        context: &Context,
+        layout: PipelineLayoutHandle,
+        libraries: &[GraphicsPipelineHandle],
+        cache: Option<&PipelineCache>,
+        name: impl Into<String>,
+    ) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
+        let mut gfx_pipeline = Self::build_linked(context, layout, libraries, cache)?;
+
+        let name = name.into();
+        context.debug_utils.name_graphics_pipeline(&gfx_pipeline, &name);
+        gfx_pipeline.name = Some(name);
 
         Ok(context.resources.graphics_pipelines.insert(gfx_pipeline))
     }

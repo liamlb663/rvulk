@@ -4,14 +4,15 @@ use ash::vk;
 use bitflags::bitflags;
 
 bitflags! {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct Features: u64 {
         const DYNAMIC_RENDERING     = 1 << 0;
         const SYNCHRONIZATION_2     = 1 << 1;
         const MAINTENANCE_4         = 1 << 2;
         const TIMELINE_SEMAPHORES   = 1 << 3;
         const SWAPCHAIN             = 1 << 4;
-        const SHADER_OBJECT         = 1 << 5;
+        const PIPELINE_LIBRARY      = 1 << 5;
+        const SHADER_OBJECT         = 1 << 6;
 
         const ACCELERATION_STRUCTURE = 1 << 61;
         const RAY_TRACING_PIPELINE = 1 << 62;
@@ -62,8 +63,17 @@ impl Features {
             extensions.push(CString::new("VK_EXT_shader_object").unwrap());
         }
 
+        if self.contains(Self::PIPELINE_LIBRARY) {
+            extensions.push(vk::KHR_PIPELINE_LIBRARY_NAME.into());
+            extensions.push(vk::EXT_GRAPHICS_PIPELINE_LIBRARY_NAME.into());
+        }
+
         extensions
     }
+}
+
+impl Default for Features {
+    fn default() -> Self { Self::mandatory() }
 }
 
 pub struct DeviceFeatures {
@@ -72,6 +82,7 @@ pub struct DeviceFeatures {
     pub(crate) acceleration_structure: vk::PhysicalDeviceAccelerationStructureFeaturesKHR<'static>,
     pub(crate) ray_tracing_pipeline: vk::PhysicalDeviceRayTracingPipelineFeaturesKHR<'static>,
     pub(crate) ray_query: vk::PhysicalDeviceRayQueryFeaturesKHR<'static>,
+    pub(crate) pipeline_library: vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT<'static>,
     pub(crate) shader_object: vk::PhysicalDeviceShaderObjectFeaturesEXT<'static>,
     pub(crate) core: vk::PhysicalDeviceFeatures,
     flags: Features,
@@ -99,6 +110,9 @@ impl DeviceFeatures {
         let ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default()
             .ray_query(features.contains(Features::RAY_QUERY));
 
+        let pipeline_library = vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT::default()
+            .graphics_pipeline_library(features.contains(Features::PIPELINE_LIBRARY));
+
         let shader_object = vk::PhysicalDeviceShaderObjectFeaturesEXT::default()
             .shader_object(features.contains(Features::SHADER_OBJECT));
 
@@ -110,6 +124,7 @@ impl DeviceFeatures {
             acceleration_structure,
             ray_tracing_pipeline,
             ray_query,
+            pipeline_library,
             shader_object,
             core,
             flags: features,
