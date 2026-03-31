@@ -10,15 +10,15 @@ pub use graphics::{
 #[derive(Debug)]
 pub enum TestStatus {
     Pass,
-    Fail(anyhow::Error),
-    Skip(&'static str),
+    Fail,
+    _Skip(&'static str),
 }
 
 impl TestStatus {
     fn from_error(e: anyhow::Result<TestStatus>) -> Self {
         match e {
             Ok(status) => status,
-            Err(e) => Self::Fail(e),
+            Err(_e) => Self::Fail,
         }
     }
 }

@@ -37,12 +37,18 @@ pub fn run_save_golden(test: &mut dyn GfxTest) -> anyhow::Result<bool> {
         fp
     };
 
-    test.setup_exec(&ctx);
-    let (status, _) = run_test(None, file_presenter, ctx, test, |_| ())?;
+    let setup_status = test.setup_exec(&ctx);
+    let setup_passed = matches!(setup_status, TestStatus::Pass);
+    if !setup_passed {
+        println!("[{name}] setup: {} | render: {} | golden: unsaved", pass_str(setup_passed), pass_str(false));
+        return Ok(setup_passed);
+    }
 
-    let passed = matches!(status, TestStatus::Pass);
-    println!("[{name}] render: {} | golden: saved", pass_str(passed));
-    Ok(passed)
+    let (render_status, _) = run_test(None, file_presenter, ctx, test, |_| ())?;
+    let render_passed = matches!(render_status, TestStatus::Pass);
+
+    println!("[{name}] setup: {} | render: {} | golden: saved", pass_str(setup_passed), pass_str(render_passed));
+    Ok(render_passed)
 }
 
 pub fn run_windowed(test: &mut dyn GfxTest, size: [u32; 2]) -> anyhow::Result<bool> {
@@ -70,12 +76,18 @@ pub fn run_windowed(test: &mut dyn GfxTest, size: [u32; 2]) -> anyhow::Result<bo
         },
     )?;
 
-    test.setup_exec(&ctx);
-    let (status, _) = run_test(Some(window), screen_presenter, ctx, test, |_| ())?;
+    let setup_status = test.setup_exec(&ctx);
+    let setup_passed = matches!(setup_status, TestStatus::Pass);
+    if !setup_passed {
+        println!("[{name}] setup: {} | render: {}", pass_str(setup_passed), pass_str(false));
+        return Ok(setup_passed);
+    }
 
-    let passed = matches!(status, TestStatus::Pass);
-    println!("[{name}] render: {}", pass_str(passed));
-    Ok(passed)
+    let (render_status, _) = run_test(None, screen_presenter, ctx, test, |_| ())?;
+    let render_passed = matches!(render_status, TestStatus::Pass);
+
+    println!("[{name}] setup: {} | render: {}", pass_str(setup_passed), pass_str(render_passed));
+    Ok(render_passed)
 }
 
 pub fn run_headless_compare(test: &mut dyn GfxTest) -> anyhow::Result<bool> {
@@ -98,16 +110,27 @@ pub fn run_headless_compare(test: &mut dyn GfxTest) -> anyhow::Result<bool> {
     )?;
     tester.set_reference_dir(golden_dir(&name));
 
-    test.setup_exec(&ctx);
-    let (status, golden_pass) = run_test(None, tester, ctx, test, |t| t.all_passed())?;
+    let setup_status = test.setup_exec(&ctx);
+    let setup_passed = matches!(setup_status, TestStatus::Pass);
+    if !setup_passed {
+        println!("[{name}] setup: {} | render: {} | golden: {}",
+            pass_str(setup_passed),
+            pass_str(false),
+            pass_str(false),
+        );
+        return Ok(setup_passed);
+    }
 
-    let render_passed = matches!(status, TestStatus::Pass);
+    let (render_status, golden_passed) = run_test(None, tester, ctx, test, |t| t.all_passed())?;
+    let render_passed = matches!(render_status, TestStatus::Pass);
+
     println!(
-        "[{name}] render: {} | golden: {}",
+        "[{name}] setup: {} | render: {} | golden: {}",
+        pass_str(setup_passed),
         pass_str(render_passed),
-        pass_str(golden_pass),
+        pass_str(golden_passed),
     );
-    Ok(render_passed && golden_pass)
+    Ok(render_passed && golden_passed)
 }
 
 fn run_test<P, R>(
