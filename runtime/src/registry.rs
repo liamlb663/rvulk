@@ -1,10 +1,12 @@
 use std::collections::HashSet;
 
 use crate::gfx_test::GfxTest;
-use crate::tests;
 
-fn all_tests() -> Vec<Box<dyn GfxTest>> {
-    vec![Box::new(tests::cornflower_blue::CornflowerBlue {})]
+pub struct TestEntry(pub fn() -> Box<dyn GfxTest>);
+inventory::collect!(TestEntry);
+
+pub fn all_tests() -> Vec<Box<dyn GfxTest>> {
+    inventory::iter::<TestEntry>().map(|e| (e.0)()).collect()
 }
 
 pub fn resolve_tests(names: Vec<String>) -> Vec<Box<dyn GfxTest>> {
