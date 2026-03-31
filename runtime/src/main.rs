@@ -31,13 +31,12 @@ struct Args {
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
+    let single_test = args.tests.len() == 1;
     let to_run = registry::resolve_tests(args.tests);
     if to_run.is_empty() {
         eprintln!("No tests to run.");
         return Ok(());
     }
-
-    let single_test = to_run.len() == 1;
     init_tracing(if single_test { "trace" } else { "warn" });
 
     let mut any_failed = false;

@@ -184,6 +184,6 @@ fn sanitize_name(name: &str) -> String {
 }
 
 fn pass_str(passed: bool) -> &'static str {
-    if passed { "pass" } else { "FAIL" }
+    if passed { "\x1b[32mpass\x1b[0m" } else { "\x1b[31mFAIL\x1b[0m" }
 }
 
