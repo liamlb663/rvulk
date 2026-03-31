@@ -63,6 +63,9 @@ impl GfxTest for PipelineVanilla {
             .build();
         let pipeline = GraphicsPipeline::new(ctx, &pipeline_info, &[&vert, &frag], None)?;
 
+        ctx.resources.pipeline_layouts.destroy(layout, 0)?;
+        ctx.resources.graphics_pipelines.destroy(pipeline, 0)?;
+
         self.state = Some(State { pipeline });
         Ok(TestStatus::Pass)
     }

@@ -195,6 +195,11 @@ where
 
     let extra = on_present(&presenter);
     drop(presenter);
+
+    // Free correctly marked resources
+    ctx.resources.free_ready(0);
+
+    // Free incorrectly marked resources
     unsafe { ctx.resources.force_drop_all() };
 
     Ok((test_result, extra))

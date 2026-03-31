@@ -52,18 +52,6 @@ impl ResourceStore {
     /// # Safety
     /// Drops all resources immediately.
     pub unsafe fn force_drop_all(&self) {
-        drop(self.images.collect_all());
-        drop(self.image_views.collect_all());
-        drop(self.buffers.collect_all());
-        drop(self.pipeline_layouts.collect_all());
-        drop(self.graphics_pipelines.collect_all());
-        drop(self.shader_objects.collect_all());
-    }
-
-}
-
-impl Drop for ResourceStore {
-    fn drop(&mut self) {
         // Shutdown hook for debug purposes. This will catch all resources not dropped correctly
         // (aka if a resource holder were to shutdown without dropping it's resources it'll end up
         // here)
@@ -117,3 +105,10 @@ impl Drop for ResourceStore {
         }
     }
 }
+
+impl Drop for ResourceStore {
+    fn drop(&mut self) {
+        unsafe { self.force_drop_all() };
+    }
+}
+
