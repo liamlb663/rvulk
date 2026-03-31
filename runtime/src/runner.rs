@@ -54,7 +54,7 @@ pub fn run_save_golden(test: &mut dyn GfxTest) -> anyhow::Result<bool> {
 pub fn run_windowed(test: &mut dyn GfxTest, size: [u32; 2]) -> anyhow::Result<bool> {
     let name = test.name().to_owned();
 
-    let window = graphics::window::Window::new(&graphics::window::WindowCreateInfo {
+    let mut window = graphics::window::Window::new(&graphics::window::WindowCreateInfo {
         size,
         title: name.clone(),
     })?;
@@ -85,6 +85,10 @@ pub fn run_windowed(test: &mut dyn GfxTest, size: [u32; 2]) -> anyhow::Result<bo
 
     let (render_status, _) = run_test(None, screen_presenter, ctx, test, |_| ())?;
     let render_passed = matches!(render_status, TestStatus::Pass);
+
+    while !window.get_should_close() {
+        window.poll_events();
+    }
 
     println!("[{name}] setup: {} | render: {}", pass_str(setup_passed), pass_str(render_passed));
     Ok(render_passed)

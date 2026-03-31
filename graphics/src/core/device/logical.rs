@@ -107,6 +107,9 @@ pub fn build_logical_device(instance: &Instance, physical_device: &DeviceCandida
     if resolved_flags.contains(Features::RAY_QUERY) {
         device_info = device_info.push_next(&mut device_features.ray_query);
     }
+    if resolved_flags.contains(Features::PIPELINE_LIBRARY) {
+        device_info = device_info.push_next(&mut device_features.pipeline_library);
+    }
     if resolved_flags.contains(Features::SHADER_OBJECT) {
         device_info = device_info.push_next(&mut device_features.shader_object);
     }
