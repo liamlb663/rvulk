@@ -40,7 +40,7 @@ pub struct PipelineVanilla {
 }
 
 impl GfxTest for PipelineVanilla {
-    fn name(&self) -> &str { "Pipeline_Vanilla" }
+    fn name(&self) -> &str { "PipelineVanilla" }
 
     fn required_features(&self) -> Features { Features::empty() }
 

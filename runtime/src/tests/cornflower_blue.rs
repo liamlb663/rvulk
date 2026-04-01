@@ -9,7 +9,7 @@ use crate::gfx_test::*;
 pub struct CornflowerBlue {}
 
 impl GfxTest for CornflowerBlue {
-    fn name(&self) -> &str { "Cornflower_Blue" }
+    fn name(&self) -> &str { "CornflowerBlue" }
 
     fn required_features(&self) -> Features {
         Features::empty()

@@ -53,7 +53,7 @@ pub struct PipelineLibrary {
 }
 
 impl GfxTest for PipelineLibrary {
-    fn name(&self) -> &str { "Pipeline_Library" }
+    fn name(&self) -> &str { "PipelineLibrary" }
 
     fn required_features(&self) -> Features { Features::PIPELINE_LIBRARY }
 
