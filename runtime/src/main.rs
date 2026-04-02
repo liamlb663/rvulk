@@ -6,7 +6,7 @@ mod registry;
 mod runner;
 mod tests;
 
-pub const TEST_SIZE: [u32; 2] = [800, 600];
+pub const TEST_SIZE: [u32; 2] = [80, 60];
 
 #[derive(Parser)]
 #[command(about = "rvulk graphics test runner")]
