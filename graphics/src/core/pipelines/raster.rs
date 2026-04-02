@@ -67,14 +67,21 @@ impl GraphicsPipeline {
             })
             .collect();
 
+        // Dynamic state (computed early — needed to configure viewport state counts)
+        let vk_dynamic_states = info.dynamic_state.to_vk_states();
+
         // Pre-raster state
         let vertex_input = vk::PipelineVertexInputStateCreateInfo::default(); // TODO: vertex input system
         let input_assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
             .topology(info.topology.into())
             .primitive_restart_enable(false);
+
+        let vp_count = if vk_dynamic_states.contains(&vk::DynamicState::VIEWPORT_WITH_COUNT) { 0 } else { 1 };
+        let sc_count = if vk_dynamic_states.contains(&vk::DynamicState::SCISSOR_WITH_COUNT)  { 0 } else { 1 };
+
         let viewport_state = vk::PipelineViewportStateCreateInfo::default()
-            .viewport_count(1)
-            .scissor_count(1);
+            .viewport_count(vp_count)
+            .scissor_count(sc_count);
 
         let rs = &info.rasterization;
         let (bias_enable, bias_constant, bias_clamp, bias_slope) = match rs.depth_bias {
@@ -149,7 +156,6 @@ impl GraphicsPipeline {
             .stencil_attachment_format(info.rendering.stencil_format.map(vk::Format::from).unwrap_or(vk::Format::UNDEFINED));
 
         // Dynamic state
-        let vk_dynamic_states = info.dynamic_state.to_vk_states();
         let dynamic_state = vk::PipelineDynamicStateCreateInfo::default()
             .dynamic_states(&vk_dynamic_states);
 
@@ -296,7 +302,7 @@ pub struct GraphicsPipelineBuilder {
     multisample: MultisampleState,
     depth_stencil: Option<DepthStencilState>,
     color_blend: ColorBlendState,
-    dynamic_state: DynamicState,
+    dynamic_state: DynamicStateConfig,
     rendering: PipelineRenderingInfo,
     library_stages: GraphicsPipelineLibraryStageInfo,
     name: Option<String>,
@@ -311,7 +317,7 @@ impl GraphicsPipelineBuilder {
             multisample: MultisampleState::default(),
             depth_stencil: None,
             color_blend: ColorBlendState::default(),
-            dynamic_state: DynamicState::VIEWPORT | DynamicState::SCISSOR,
+            dynamic_state: DynamicStateConfig::VIEWPORT | DynamicStateConfig::SCISSOR,
             rendering: PipelineRenderingInfo::default(),
             library_stages: GraphicsPipelineLibraryStageInfo::Monolithic,
             name: None,
@@ -348,8 +354,13 @@ impl GraphicsPipelineBuilder {
         self
     }
 
-    pub fn dynamic_state(mut self, dynamic_state: DynamicState) -> Self {
+    pub fn dynamic_state(mut self, dynamic_state: DynamicStateConfig) -> Self {
         self.dynamic_state = dynamic_state;
+        self
+    }
+
+    pub fn dynamic_state_from(mut self, state: &DynamicState) -> Self {
+        self.dynamic_state = state.to_flags();
         self
     }
 

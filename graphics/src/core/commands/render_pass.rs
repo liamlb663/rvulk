@@ -40,20 +40,6 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         Ok(())
     }
 
-    pub fn set_viewport(&mut self, viewport: Viewport) {
-        let vk_viewport: vk::Viewport = viewport.into();
-        unsafe {
-            self.device.vk.cmd_set_viewport(self.recording.vk, 0, &[vk_viewport]);
-        }
-    }
-
-    pub fn set_scissor(&mut self, scissor: RenderArea) {
-        let vk_scissor: vk::Rect2D = scissor.into();
-        unsafe {
-            self.device.vk.cmd_set_scissor(self.recording.vk, 0, &[vk_scissor]);
-        }
-    }
-
     pub fn bind_shader_object_set(
         &mut self,
         context: &Context,
@@ -82,6 +68,120 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         }
 
         Ok(())
+    }
+
+    pub fn set_dynamic_state(&mut self, context: &Context, state: &DynamicState) {
+        // I got a little lazy with this function
+        let cmd = self.recording.vk;
+        let dev = &self.device.vk;
+
+        unsafe {
+            if let Some(v) = state.viewport {
+                let vk_v: vk::Viewport = v.into();
+                dev.cmd_set_viewport_with_count(cmd, &[vk_v]);
+            }
+            if let Some(s) = state.scissor {
+                let vk_s: vk::Rect2D = s.into();
+                dev.cmd_set_scissor_with_count(cmd, &[vk_s]);
+            }
+            if let Some(w) = state.line_width {
+                dev.cmd_set_line_width(cmd, w);
+            }
+            if let Some(b) = state.depth_bias {
+                dev.cmd_set_depth_bias(cmd, b.constant_factor, b.clamp, b.slope_factor);
+            }
+            if let Some(c) = state.blend_constants {
+                dev.cmd_set_blend_constants(cmd, &c);
+            }
+            if let Some((min, max)) = state.depth_bounds {
+                dev.cmd_set_depth_bounds(cmd, min, max);
+            }
+            if let Some(m) = state.cull_mode {
+                dev.cmd_set_cull_mode(cmd, m.into());
+            }
+            if let Some(f) = state.front_face {
+                dev.cmd_set_front_face(cmd, f.into());
+            }
+            if let Some(t) = state.primitive_topology {
+                dev.cmd_set_primitive_topology(cmd, t.into());
+            }
+            if let Some(e) = state.depth_test_enable {
+                dev.cmd_set_depth_test_enable(cmd, e);
+            }
+            if let Some(e) = state.depth_write_enable {
+                dev.cmd_set_depth_write_enable(cmd, e);
+            }
+            if let Some(op) = state.depth_compare_op {
+                dev.cmd_set_depth_compare_op(cmd, op.into());
+            }
+            if let Some(e) = state.stencil_test_enable {
+                dev.cmd_set_stencil_test_enable(cmd, e);
+            }
+            if let Some(s) = &state.stencil_op {
+                dev.cmd_set_stencil_op(
+                    cmd, vk::StencilFaceFlags::FRONT,
+                    s.front.fail_op.into(), s.front.pass_op.into(),
+                    s.front.depth_fail_op.into(), s.front.compare_op.into(),
+                );
+                dev.cmd_set_stencil_op(
+                    cmd, vk::StencilFaceFlags::BACK,
+                    s.back.fail_op.into(), s.back.pass_op.into(),
+                    s.back.depth_fail_op.into(), s.back.compare_op.into(),
+                );
+            }
+            if let Some(e) = state.rasterizer_discard_enable {
+                dev.cmd_set_rasterizer_discard_enable(cmd, e);
+            }
+            if let Some(e) = state.primitive_restart_enable {
+                dev.cmd_set_primitive_restart_enable(cmd, e);
+            }
+            if let Some(e) = state.depth_bias_enable {
+                dev.cmd_set_depth_bias_enable(cmd, e);
+            }
+
+            if let Some(ext3) = &context.device.ext.extended_dynamic_state3 {
+                if let Some(m) = state.polygon_mode {
+                    ext3.cmd_set_polygon_mode(cmd, m.into());
+                }
+                if let Some(s) = state.rasterization_samples {
+                    let samples: vk::SampleCountFlags = s.into();
+                    ext3.cmd_set_rasterization_samples(cmd, samples);
+                    let mask = state.sample_mask.unwrap_or(u32::MAX);
+                    ext3.cmd_set_sample_mask(cmd, samples, &[mask]);
+                }
+                if let Some(enables) = &state.color_blend_enables {
+                    let vk_enables: Vec<vk::Bool32> = enables.iter()
+                        .map(|&e| if e { vk::TRUE } else { vk::FALSE })
+                        .collect();
+                    ext3.cmd_set_color_blend_enable(cmd, 0, &vk_enables);
+                }
+                if let Some(equations) = &state.color_blend_equations {
+                    let vk_equations: Vec<vk::ColorBlendEquationEXT> = equations.iter()
+                        .map(|a| vk::ColorBlendEquationEXT {
+                            src_color_blend_factor: a.src_color.into(),
+                            dst_color_blend_factor: a.dst_color.into(),
+                            color_blend_op: a.color_op.into(),
+                            src_alpha_blend_factor: a.src_alpha.into(),
+                            dst_alpha_blend_factor: a.dst_alpha.into(),
+                            alpha_blend_op: a.alpha_op.into(),
+                        })
+                        .collect();
+                    ext3.cmd_set_color_blend_equation(cmd, 0, &vk_equations);
+                }
+                if let Some(masks) = &state.color_write_masks {
+                    let vk_masks: Vec<vk::ColorComponentFlags> = masks.iter()
+                        .map(|&m| m.into())
+                        .collect();
+                    ext3.cmd_set_color_write_mask(cmd, 0, &vk_masks);
+                }
+                if let Some(e) = state.alpha_to_coverage_enable {
+                    ext3.cmd_set_alpha_to_coverage_enable(cmd, e);
+                }
+                if let Some(e) = state.logic_op_enable {
+                    ext3.cmd_set_logic_op_enable(cmd, e);
+                }
+            }
+        }
     }
 
     pub fn draw(&mut self, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) {

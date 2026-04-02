@@ -34,7 +34,7 @@ impl From<PipelineStages> for vk::PipelineStageFlags2 {
         if s.contains(PipelineStages::FRAGMENT_SHADER)         { out |= vk::PipelineStageFlags2::FRAGMENT_SHADER; }
         if s.contains(PipelineStages::EARLY_FRAGMENT_TESTS)    { out |= vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS; }
         if s.contains(PipelineStages::LATE_FRAGMENT_TESTS)     { out |= vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS; }
-        if s.contains(PipelineStages::COLOR_ATTACHMENT_OUTPUT)  { out |= vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT; }
+        if s.contains(PipelineStages::COLOR_ATTACHMENT_OUTPUT) { out |= vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT; }
         if s.contains(PipelineStages::COMPUTE_SHADER)          { out |= vk::PipelineStageFlags2::COMPUTE_SHADER; }
         if s.contains(PipelineStages::TRANSFER)                { out |= vk::PipelineStageFlags2::ALL_TRANSFER; }
         if s.contains(PipelineStages::BOTTOM_OF_PIPE)          { out |= vk::PipelineStageFlags2::BOTTOM_OF_PIPE; }

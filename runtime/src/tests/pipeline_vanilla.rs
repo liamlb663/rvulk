@@ -40,7 +40,7 @@ pub struct PipelineVanilla {
 }
 
 impl GfxTest for PipelineVanilla {
-    fn name(&self) -> &str { "Pipeline_Vanilla" }
+    fn name(&self) -> &str { "PipelineVanilla" }
 
     fn required_features(&self) -> Features { Features::empty() }
 
@@ -94,11 +94,16 @@ impl GfxTest for PipelineVanilla {
 
         let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
 
+        let dynamic_state = DynamicState {
+            viewport: Some(Viewport::from_extent(acquired_image.extent[0], acquired_image.extent[1])),
+            scissor: Some(RenderArea::from_extent(acquired_image.extent)),
+            ..Default::default()
+        };
+
         {
             let mut pass = cmd_record.begin_rendering(ctx, &render_targets)?;
             pass.bind_graphics_pipeline(ctx, &state.pipeline)?;
-            pass.set_viewport(Viewport::from_extent(acquired_image.extent[0], acquired_image.extent[1]));
-            pass.set_scissor(RenderArea::from_extent(acquired_image.extent));
+            pass.set_dynamic_state(ctx, &dynamic_state);
             pass.draw(3, 1, 0, 0);
         }
 

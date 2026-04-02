@@ -2,7 +2,7 @@ use ash::vk;
 use bitflags::bitflags;
 use smallvec::SmallVec;
 
-use crate::prelude::{ImageFormat, PipelineLayoutHandle, SampleCount};
+use crate::prelude::{ImageFormat, PipelineLayoutHandle, SampleCount, Viewport, RenderArea};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PrimitiveTopology {
@@ -192,6 +192,12 @@ impl From<StencilOpState> for vk::StencilOpState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct StencilDynamicState {
+    pub front: StencilOpState,
+    pub back: StencilOpState,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DepthStencilState {
     pub depth_test: bool,
@@ -359,41 +365,47 @@ impl Default for ColorBlendState {
 
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-    pub struct DynamicState: u32 {
-        const VIEWPORT            = 1 << 0;
-        const SCISSOR             = 1 << 1;
-        const LINE_WIDTH          = 1 << 2;
-        const DEPTH_BIAS          = 1 << 3;
-        const BLEND_CONSTANTS     = 1 << 4;
-        const DEPTH_BOUNDS        = 1 << 5;
-        const CULL_MODE           = 1 << 6;
-        const FRONT_FACE          = 1 << 7;
-        const PRIMITIVE_TOPOLOGY  = 1 << 8;
-        const DEPTH_TEST_ENABLE   = 1 << 9;
-        const DEPTH_WRITE_ENABLE  = 1 << 10;
-        const DEPTH_COMPARE_OP    = 1 << 11;
-        const STENCIL_TEST_ENABLE = 1 << 12;
-        const STENCIL_OP          = 1 << 13;
+    pub struct DynamicStateConfig: u32 {
+        const VIEWPORT                      = 1 << 0;
+        const SCISSOR                       = 1 << 1;
+        const LINE_WIDTH                    = 1 << 2;
+        const DEPTH_BIAS                    = 1 << 3;
+        const BLEND_CONSTANTS               = 1 << 4;
+        const DEPTH_BOUNDS                  = 1 << 5;
+        const CULL_MODE                     = 1 << 6;
+        const FRONT_FACE                    = 1 << 7;
+        const PRIMITIVE_TOPOLOGY            = 1 << 8;
+        const DEPTH_TEST_ENABLE             = 1 << 9;
+        const DEPTH_WRITE_ENABLE            = 1 << 10;
+        const DEPTH_COMPARE_OP              = 1 << 11;
+        const STENCIL_TEST_ENABLE           = 1 << 12;
+        const STENCIL_OP                    = 1 << 13;
+        const RASTERIZER_DISCARD_ENABLE     = 1 << 14;
+        const PRIMITIVE_RESTART_ENABLE      = 1 << 15;
+        const DEPTH_BIAS_ENABLE             = 1 << 16;
     }
 }
 
-impl DynamicState {
+impl DynamicStateConfig {
     pub(crate) fn to_vk_states(self) -> Vec<vk::DynamicState> {
         let mut out = Vec::new();
-        if self.contains(Self::VIEWPORT)            { out.push(vk::DynamicState::VIEWPORT); }
-        if self.contains(Self::SCISSOR)             { out.push(vk::DynamicState::SCISSOR); }
-        if self.contains(Self::LINE_WIDTH)          { out.push(vk::DynamicState::LINE_WIDTH); }
-        if self.contains(Self::DEPTH_BIAS)          { out.push(vk::DynamicState::DEPTH_BIAS); }
-        if self.contains(Self::BLEND_CONSTANTS)     { out.push(vk::DynamicState::BLEND_CONSTANTS); }
-        if self.contains(Self::DEPTH_BOUNDS)        { out.push(vk::DynamicState::DEPTH_BOUNDS); }
-        if self.contains(Self::CULL_MODE)           { out.push(vk::DynamicState::CULL_MODE); }
-        if self.contains(Self::FRONT_FACE)          { out.push(vk::DynamicState::FRONT_FACE); }
-        if self.contains(Self::PRIMITIVE_TOPOLOGY)  { out.push(vk::DynamicState::PRIMITIVE_TOPOLOGY); }
-        if self.contains(Self::DEPTH_TEST_ENABLE)   { out.push(vk::DynamicState::DEPTH_TEST_ENABLE); }
-        if self.contains(Self::DEPTH_WRITE_ENABLE)  { out.push(vk::DynamicState::DEPTH_WRITE_ENABLE); }
-        if self.contains(Self::DEPTH_COMPARE_OP)    { out.push(vk::DynamicState::DEPTH_COMPARE_OP); }
-        if self.contains(Self::STENCIL_TEST_ENABLE) { out.push(vk::DynamicState::STENCIL_TEST_ENABLE); }
-        if self.contains(Self::STENCIL_OP)          { out.push(vk::DynamicState::STENCIL_OP); }
+        if self.contains(Self::VIEWPORT)                    { out.push(vk::DynamicState::VIEWPORT_WITH_COUNT); }
+        if self.contains(Self::SCISSOR)                     { out.push(vk::DynamicState::SCISSOR_WITH_COUNT); }
+        if self.contains(Self::LINE_WIDTH)                  { out.push(vk::DynamicState::LINE_WIDTH); }
+        if self.contains(Self::DEPTH_BIAS)                  { out.push(vk::DynamicState::DEPTH_BIAS); }
+        if self.contains(Self::BLEND_CONSTANTS)             { out.push(vk::DynamicState::BLEND_CONSTANTS); }
+        if self.contains(Self::DEPTH_BOUNDS)                { out.push(vk::DynamicState::DEPTH_BOUNDS); }
+        if self.contains(Self::CULL_MODE)                   { out.push(vk::DynamicState::CULL_MODE); }
+        if self.contains(Self::FRONT_FACE)                  { out.push(vk::DynamicState::FRONT_FACE); }
+        if self.contains(Self::PRIMITIVE_TOPOLOGY)          { out.push(vk::DynamicState::PRIMITIVE_TOPOLOGY); }
+        if self.contains(Self::DEPTH_TEST_ENABLE)           { out.push(vk::DynamicState::DEPTH_TEST_ENABLE); }
+        if self.contains(Self::DEPTH_WRITE_ENABLE)          { out.push(vk::DynamicState::DEPTH_WRITE_ENABLE); }
+        if self.contains(Self::DEPTH_COMPARE_OP)            { out.push(vk::DynamicState::DEPTH_COMPARE_OP); }
+        if self.contains(Self::STENCIL_TEST_ENABLE)         { out.push(vk::DynamicState::STENCIL_TEST_ENABLE); }
+        if self.contains(Self::STENCIL_OP)                  { out.push(vk::DynamicState::STENCIL_OP); }
+        if self.contains(Self::RASTERIZER_DISCARD_ENABLE)   { out.push(vk::DynamicState::RASTERIZER_DISCARD_ENABLE); }
+        if self.contains(Self::PRIMITIVE_RESTART_ENABLE)    { out.push(vk::DynamicState::PRIMITIVE_RESTART_ENABLE); }
+        if self.contains(Self::DEPTH_BIAS_ENABLE)           { out.push(vk::DynamicState::DEPTH_BIAS_ENABLE); }
         out
     }
 }
@@ -433,6 +445,62 @@ impl Default for PipelineRenderingInfo {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DynamicState {
+    pub viewport: Option<Viewport>,
+    pub scissor: Option<RenderArea>,
+    pub line_width: Option<f32>,
+    pub depth_bias: Option<DepthBias>,
+    pub blend_constants: Option<[f32; 4]>,
+    pub depth_bounds: Option<(f32, f32)>,
+
+    pub cull_mode: Option<CullMode>,
+    pub front_face: Option<FrontFace>,
+    pub primitive_topology: Option<PrimitiveTopology>,
+    pub depth_test_enable: Option<bool>,
+    pub depth_write_enable: Option<bool>,
+    pub depth_compare_op: Option<CompareOp>,
+    pub stencil_test_enable: Option<bool>,
+    pub stencil_op: Option<StencilDynamicState>,
+
+    pub rasterizer_discard_enable: Option<bool>,
+    pub primitive_restart_enable: Option<bool>,
+    pub depth_bias_enable: Option<bool>,
+
+    pub polygon_mode: Option<PolygonMode>,
+    pub rasterization_samples: Option<SampleCount>,
+    pub sample_mask: Option<u32>,
+    pub alpha_to_coverage_enable: Option<bool>,
+    pub logic_op_enable: Option<bool>,
+    pub color_blend_enables: Option<SmallVec<[bool; 4]>>,
+    pub color_blend_equations: Option<SmallVec<[ColorBlendAttachment; 4]>>,
+    pub color_write_masks: Option<SmallVec<[ColorComponents; 4]>>,
+}
+
+impl DynamicState {
+    pub fn to_flags(&self) -> DynamicStateConfig {
+        let mut flags = DynamicStateConfig::empty();
+        if self.viewport.is_some()                  { flags |= DynamicStateConfig::VIEWPORT; }
+        if self.scissor.is_some()                   { flags |= DynamicStateConfig::SCISSOR; }
+        if self.line_width.is_some()                { flags |= DynamicStateConfig::LINE_WIDTH; }
+        if self.depth_bias.is_some()                { flags |= DynamicStateConfig::DEPTH_BIAS; }
+        if self.blend_constants.is_some()           { flags |= DynamicStateConfig::BLEND_CONSTANTS; }
+        if self.depth_bounds.is_some()              { flags |= DynamicStateConfig::DEPTH_BOUNDS; }
+        if self.cull_mode.is_some()                 { flags |= DynamicStateConfig::CULL_MODE; }
+        if self.front_face.is_some()                { flags |= DynamicStateConfig::FRONT_FACE; }
+        if self.primitive_topology.is_some()        { flags |= DynamicStateConfig::PRIMITIVE_TOPOLOGY; }
+        if self.depth_test_enable.is_some()         { flags |= DynamicStateConfig::DEPTH_TEST_ENABLE; }
+        if self.depth_write_enable.is_some()        { flags |= DynamicStateConfig::DEPTH_WRITE_ENABLE; }
+        if self.depth_compare_op.is_some()          { flags |= DynamicStateConfig::DEPTH_COMPARE_OP; }
+        if self.stencil_test_enable.is_some()       { flags |= DynamicStateConfig::STENCIL_TEST_ENABLE; }
+        if self.stencil_op.is_some()                { flags |= DynamicStateConfig::STENCIL_OP; }
+        if self.rasterizer_discard_enable.is_some() { flags |= DynamicStateConfig::RASTERIZER_DISCARD_ENABLE; }
+        if self.primitive_restart_enable.is_some()  { flags |= DynamicStateConfig::PRIMITIVE_RESTART_ENABLE; }
+        if self.depth_bias_enable.is_some()         { flags |= DynamicStateConfig::DEPTH_BIAS_ENABLE; }
+        flags
+    }
+}
+
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct GraphicsPipelineLibraryStages: u32 {
@@ -469,7 +537,7 @@ pub struct GraphicsPipelineInfo {
     pub multisample: MultisampleState,
     pub depth_stencil: Option<DepthStencilState>,
     pub color_blend: ColorBlendState,
-    pub dynamic_state: DynamicState,
+    pub dynamic_state: DynamicStateConfig,
     pub rendering: PipelineRenderingInfo,
     pub library_stages: GraphicsPipelineLibraryStageInfo,
     pub name: Option<String>,
