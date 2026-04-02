@@ -11,7 +11,7 @@ use graphics::{
                 PipelineLayoutBuilder
             },
             shader_object::{ShaderObject, ShaderObjectSet},
-            shaders::{binary::ShaderBinary, compile::{Compiler, ShaderCompiler}, source::ShaderSource}
+            shaders::{compile::{Compiler, ShaderCompiler}, source::ShaderSource}
         },
     },
     prelude::*,
@@ -73,6 +73,10 @@ impl GfxTest for ShaderObjectTest {
 
         self.state = Some(State { vert, frag });
 
+        ctx.resources.pipeline_layouts.destroy(layout, 0)?;
+        ctx.resources.shader_objects.destroy(vert, 0)?;
+        ctx.resources.shader_objects.destroy(frag, 0)?;
+
         Ok(TestStatus::Pass)
     }
 
@@ -104,8 +108,30 @@ impl GfxTest for ShaderObjectTest {
             let set = ShaderObjectSet::new(vec![state.frag, state.vert], Some("Shader Object Test Set".to_string()));
             let mut pass = cmd_record.begin_rendering(ctx, &render_targets)?;
 
-            pass.set_viewport(Viewport::from_extent(acquired_image.extent[0], acquired_image.extent[1]));
-            pass.set_scissor(RenderArea::from_extent(acquired_image.extent));
+            let dynamic_state = DynamicState {
+                viewport: Some(Viewport::from_extent(acquired_image.extent[0], acquired_image.extent[1])),
+                scissor: Some(RenderArea::from_extent(acquired_image.extent)),
+                rasterizer_discard_enable: Some(false),
+                cull_mode: Some(CullMode::None),
+                front_face: Some(FrontFace::CounterClockwise),
+                primitive_topology: Some(PrimitiveTopology::TriangleList),
+                primitive_restart_enable: Some(false),
+                depth_test_enable: Some(false),
+                depth_write_enable: Some(false),
+                depth_compare_op: Some(CompareOp::Less),
+                depth_bias_enable: Some(false),
+                stencil_test_enable: Some(false),
+                polygon_mode: Some(PolygonMode::Fill),
+                rasterization_samples: Some(SampleCount::X1),
+                alpha_to_coverage_enable: Some(false),
+                logic_op_enable: Some(false),
+                color_blend_enables: Some(smallvec![false]),
+                color_blend_equations: Some(smallvec![ColorBlendAttachment::disabled()]),
+                color_write_masks: Some(smallvec![ColorComponents::all()]),
+                ..Default::default()
+            };
+
+            pass.set_dynamic_state(ctx, &dynamic_state);
             pass.bind_shader_object_set(ctx, &set)?;
             pass.draw(3, 1, 0, 0);
         }

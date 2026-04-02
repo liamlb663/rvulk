@@ -111,7 +111,9 @@ pub fn build_logical_device(instance: &Instance, physical_device: &DeviceCandida
         device_info = device_info.push_next(&mut device_features.pipeline_library);
     }
     if resolved_flags.contains(Features::SHADER_OBJECT) {
-        device_info = device_info.push_next(&mut device_features.shader_object);
+        device_info = device_info
+            .push_next(&mut device_features.shader_object)
+            .push_next(&mut device_features.extended_dynamic_state3);
     }
 
     let logical_device = unsafe {

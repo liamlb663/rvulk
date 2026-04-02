@@ -123,6 +123,7 @@ pub enum DeviceCreateError {
 
 pub(crate) struct DeviceExtensions {
     pub shader_object: Option<ash::ext::shader_object::Device>,
+    pub extended_dynamic_state3: Option<ash::ext::extended_dynamic_state3::Device>,
 }
 
 pub struct Device {
@@ -144,9 +145,12 @@ impl Device {
 
         let (logical_device, queues) = logical::build_logical_device(&instance, &physical_device, cfg.features, cfg)?;
 
+        let has_shader_object = cfg.features.with_mandatory().contains(features::Features::SHADER_OBJECT);
         let ext = DeviceExtensions {
-            shader_object: cfg.features.with_mandatory().contains(features::Features::SHADER_OBJECT)
+            shader_object: has_shader_object
                 .then(|| ash::ext::shader_object::Device::new(&instance.vk, &logical_device)),
+            extended_dynamic_state3: has_shader_object
+                .then(|| ash::ext::extended_dynamic_state3::Device::new(&instance.vk, &logical_device)),
         };
 
         Ok(Self {

@@ -61,6 +61,7 @@ impl Features {
 
         if self.contains(Self::SHADER_OBJECT) {
             extensions.push(CString::new("VK_EXT_shader_object").unwrap());
+            extensions.push(CString::new("VK_EXT_extended_dynamic_state3").unwrap());
         }
 
         if self.contains(Self::PIPELINE_LIBRARY) {
@@ -84,6 +85,7 @@ pub struct DeviceFeatures {
     pub(crate) ray_query: vk::PhysicalDeviceRayQueryFeaturesKHR<'static>,
     pub(crate) pipeline_library: vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT<'static>,
     pub(crate) shader_object: vk::PhysicalDeviceShaderObjectFeaturesEXT<'static>,
+    pub(crate) extended_dynamic_state3: vk::PhysicalDeviceExtendedDynamicState3FeaturesEXT<'static>,
     pub(crate) core: vk::PhysicalDeviceFeatures,
     flags: Features,
 }
@@ -116,6 +118,17 @@ impl DeviceFeatures {
         let shader_object = vk::PhysicalDeviceShaderObjectFeaturesEXT::default()
             .shader_object(features.contains(Features::SHADER_OBJECT));
 
+        let needs_ext3 = features.contains(Features::SHADER_OBJECT);
+        let extended_dynamic_state3 = vk::PhysicalDeviceExtendedDynamicState3FeaturesEXT::default()
+            .extended_dynamic_state3_polygon_mode(needs_ext3)
+            .extended_dynamic_state3_rasterization_samples(needs_ext3)
+            .extended_dynamic_state3_sample_mask(needs_ext3)
+            .extended_dynamic_state3_alpha_to_coverage_enable(needs_ext3)
+            .extended_dynamic_state3_logic_op_enable(needs_ext3)
+            .extended_dynamic_state3_color_blend_enable(needs_ext3)
+            .extended_dynamic_state3_color_blend_equation(needs_ext3)
+            .extended_dynamic_state3_color_write_mask(needs_ext3);
+
         let core = vk::PhysicalDeviceFeatures::default();
 
         Self {
@@ -126,6 +139,7 @@ impl DeviceFeatures {
             ray_query,
             pipeline_library,
             shader_object,
+            extended_dynamic_state3,
             core,
             flags: features,
         }
