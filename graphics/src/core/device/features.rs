@@ -1,7 +1,10 @@
-use std::ffi::CString;
+use std::collections::HashSet;
+use std::ffi::{CStr, CString};
 
 use ash::vk;
 use bitflags::bitflags;
+
+use super::instance::Instance;
 
 bitflags! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -39,6 +42,16 @@ impl Features {
         Vec::new()
     }
 
+    pub fn min_api_version(&self) -> u32 {
+        if self.intersects(Self::DYNAMIC_RENDERING | Self::SYNCHRONIZATION_2 | Self::MAINTENANCE_4) {
+            vk::make_api_version(0, 1, 3, 0)
+        } else if self.contains(Self::TIMELINE_SEMAPHORES) {
+            vk::make_api_version(0, 1, 2, 0)
+        } else {
+            vk::make_api_version(0, 1, 0, 0)
+        }
+    }
+
     pub fn device_extensions(&self) -> Vec<CString> {
         let mut extensions = Vec::new();
 
@@ -70,6 +83,85 @@ impl Features {
         }
 
         extensions
+    }
+
+    pub fn supported_by(&self, instance: &Instance, dev: vk::PhysicalDevice) -> bool {
+        let required = self.with_mandatory();
+
+        // Check required extensions are present before querying features backed by them
+        let required_extensions = required.device_extensions();
+        if !required_extensions.is_empty() {
+            let available = unsafe {
+                instance.vk.enumerate_device_extension_properties(dev).unwrap_or_default()
+            };
+            let available_names: HashSet<&CStr> = available
+                .iter()
+                .map(|ext| unsafe { CStr::from_ptr(ext.extension_name.as_ptr()) })
+                .collect();
+            if !required_extensions.iter().all(|req| available_names.contains(req.as_c_str())) {
+                return false;
+            }
+        }
+
+        // Query device features via pNext chain
+        let mut vulkan12 = vk::PhysicalDeviceVulkan12Features::default();
+        let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default();
+        let mut acceleration_structure = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
+        let mut ray_tracing_pipeline = vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default();
+        let mut ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
+        let mut pipeline_library = vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT::default();
+        let mut shader_object = vk::PhysicalDeviceShaderObjectFeaturesEXT::default();
+        let mut extended_dynamic_state3 = vk::PhysicalDeviceExtendedDynamicState3FeaturesEXT::default();
+
+        let mut features2 = vk::PhysicalDeviceFeatures2::default()
+            .push_next(&mut vulkan12)
+            .push_next(&mut vulkan13);
+
+        if required.contains(Self::ACCELERATION_STRUCTURE) {
+            features2 = features2.push_next(&mut acceleration_structure);
+        }
+        if required.contains(Self::RAY_TRACING_PIPELINE) {
+            features2 = features2.push_next(&mut ray_tracing_pipeline);
+        }
+        if required.contains(Self::RAY_QUERY) {
+            features2 = features2.push_next(&mut ray_query);
+        }
+        if required.contains(Self::PIPELINE_LIBRARY) {
+            features2 = features2.push_next(&mut pipeline_library);
+        }
+        if required.contains(Self::SHADER_OBJECT) {
+            features2 = features2
+                .push_next(&mut shader_object)
+                .push_next(&mut extended_dynamic_state3);
+        }
+
+        unsafe { instance.vk.get_physical_device_features2(dev, &mut features2); }
+
+        if required.contains(Self::TIMELINE_SEMAPHORES) && vulkan12.timeline_semaphore != vk::TRUE { return false; }
+        if required.contains(Self::ACCELERATION_STRUCTURE) && vulkan12.buffer_device_address != vk::TRUE { return false; }
+
+        if required.contains(Self::DYNAMIC_RENDERING) && vulkan13.dynamic_rendering != vk::TRUE { return false; }
+        if required.contains(Self::SYNCHRONIZATION_2) && vulkan13.synchronization2 != vk::TRUE { return false; }
+        if required.contains(Self::MAINTENANCE_4) && vulkan13.maintenance4 != vk::TRUE { return false; }
+
+        if required.contains(Self::ACCELERATION_STRUCTURE) && acceleration_structure.acceleration_structure != vk::TRUE { return false; }
+        if required.contains(Self::RAY_TRACING_PIPELINE) && ray_tracing_pipeline.ray_tracing_pipeline != vk::TRUE { return false; }
+        if required.contains(Self::RAY_QUERY) && ray_query.ray_query != vk::TRUE { return false; }
+        if required.contains(Self::PIPELINE_LIBRARY) && pipeline_library.graphics_pipeline_library != vk::TRUE { return false; }
+
+        if required.contains(Self::SHADER_OBJECT) {
+            if shader_object.shader_object != vk::TRUE { return false; }
+            if extended_dynamic_state3.extended_dynamic_state3_polygon_mode != vk::TRUE { return false; }
+            if extended_dynamic_state3.extended_dynamic_state3_rasterization_samples != vk::TRUE { return false; }
+            if extended_dynamic_state3.extended_dynamic_state3_sample_mask != vk::TRUE { return false; }
+            if extended_dynamic_state3.extended_dynamic_state3_alpha_to_coverage_enable != vk::TRUE { return false; }
+            if extended_dynamic_state3.extended_dynamic_state3_logic_op_enable != vk::TRUE { return false; }
+            if extended_dynamic_state3.extended_dynamic_state3_color_blend_enable != vk::TRUE { return false; }
+            if extended_dynamic_state3.extended_dynamic_state3_color_blend_equation != vk::TRUE { return false; }
+            if extended_dynamic_state3.extended_dynamic_state3_color_write_mask != vk::TRUE { return false; }
+        }
+
+        true
     }
 }
 

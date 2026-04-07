@@ -6,6 +6,7 @@ use ash::vk;
 use crate::prelude::QueueAllocationPolicy;
 
 use super::{QueueFamilyInfos, DeviceCreateError, QueueCapabilities, QueueFamilyInfo, DeviceCandidate};
+use super::features::Features;
 use super::instance::Instance;
 use super::surface::Surface;
 
@@ -180,12 +181,21 @@ fn filter_incompatible_devices(
     instance: &Instance,
     surface: Option<&Surface>,
     queue_policy: QueueAllocationPolicy,
+    features: Features,
 ) -> Result<Vec<DeviceCandidate>, DeviceCreateError> {
     let compatible: Vec<DeviceCandidate> = physical_devices.iter()
         .filter_map(|dev| {
             let props = unsafe { instance.vk.get_physical_device_properties(*dev) };
             let device_name = unsafe { CStr::from_ptr(props.device_name.as_ptr()) }.to_owned();
             let device_type = props.device_type;
+
+            if props.api_version < features.with_mandatory().min_api_version() {
+                return None;
+            }
+
+            if !features.supported_by(instance, *dev) {
+                return None;
+            }
 
             let families = {
                 let vk_families = unsafe { instance.vk.get_physical_device_queue_family_properties(*dev) };
@@ -271,8 +281,9 @@ pub fn select_physical_device(
     instance: &Instance,
     surface: Option<&Surface>,
     queue_policy: QueueAllocationPolicy,
+    features: Features,
 ) -> Result<DeviceCandidate, DeviceCreateError> {
-    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface, queue_policy)?;
+    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface, queue_policy, features)?;
 
     candidates.sort_by_key(|d| Reverse(rank_device(d)));
 

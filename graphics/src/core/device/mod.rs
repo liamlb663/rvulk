@@ -138,7 +138,7 @@ impl Device {
     pub fn new(instance: Arc<Instance>, surface: Option<Arc<Surface>>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
         let physical_device = {
             let physical_devices = selection::get_physical_devices(&instance)?;
-            selection::select_physical_device(&physical_devices, &instance, surface.as_deref(), cfg.queue_policy)?
+            selection::select_physical_device(&physical_devices, &instance, surface.as_deref(), cfg.queue_policy, cfg.features)?
         };
 
         gfx_info!("GPU: {}", physical_device.device_name.to_string_lossy());
