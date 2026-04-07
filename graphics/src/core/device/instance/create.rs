@@ -23,10 +23,21 @@ pub fn create_instance(entry: &Entry, cfg: &InstanceCreateInfo) -> Result<ash::I
     let layer_raw: Vec<*const i8> = layer_names.iter().map(|s| s.as_ptr()).collect();
     let ext_raw: Vec<*const i8> = ext_names.iter().map(|s| s.as_ptr()).collect();
 
-    let create_info = vk::InstanceCreateInfo::default()
+    let mut create_info = vk::InstanceCreateInfo::default()
         .application_info(&app_info)
         .enabled_layer_names(&layer_raw)
         .enabled_extension_names(&ext_raw);
+
+    let validation_enables = [
+        vk::ValidationFeatureEnableEXT::BEST_PRACTICES,
+        vk::ValidationFeatureEnableEXT::SYNCHRONIZATION_VALIDATION,
+    ];
+    let mut validation_features = vk::ValidationFeaturesEXT::default()
+        .enabled_validation_features(&validation_enables);
+
+    if cfg.validation {
+        create_info = create_info.push_next(&mut validation_features);
+    }
 
     unsafe { entry.create_instance(&create_info, None).map_err(InstanceCreateError::Create) }
 }

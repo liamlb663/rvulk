@@ -183,7 +183,7 @@ where
             command_buffers: &[&buf],
             signal_semaphores: &[SignalSemaphore::Binary(
                 &render_finished,
-                PipelineStages::TRANSFER,
+                PipelineStages::COLOR_ATTACHMENT_OUTPUT,
             )],
         }],
         Some(&render_fence),

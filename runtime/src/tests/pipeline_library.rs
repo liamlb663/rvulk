@@ -175,7 +175,7 @@ impl GfxTest for PipelineLibrary {
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Attachment, acquired_image.desired_layout)
                 .with_src(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE)
-                .with_dst(PipelineStages::BOTTOM_OF_PIPE, AccessFlags::NONE),
+                .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_READ),
         ])?;
 
         Ok(TestStatus::Pass)
