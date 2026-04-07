@@ -195,9 +195,10 @@ impl GraphicsPipeline {
         if has_frag_output {
             create_info = create_info
                 .multisample_state(&multisample)
-                .color_blend_state(&color_blend)
-                .push_next(&mut rendering_info);
+                .color_blend_state(&color_blend);
         }
+
+        create_info = create_info.push_next(&mut rendering_info);
 
         let pipeline = unsafe {
             context.device.vk

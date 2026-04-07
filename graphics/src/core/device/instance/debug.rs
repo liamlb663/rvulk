@@ -136,8 +136,18 @@ pub(crate) unsafe extern "system" fn debug_callback(
     };
     let message_id_number = data.message_id_number;
 
-    let hidden_messages = [0x822806fa];
-    if hidden_messages.contains(&(message_id_number as u32)) {
+    // Suppress bad messages to debug level
+    let hidden_messages: &[(u32, &str)] = &[
+    (0x822806fa, "TODO: why is this suppressed?"),
+    (0xb3f87f7d, "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
+                  warning fires on pipeline library pieces even when it's present"),
+    ];
+
+    if let Some((_, reason)) = hidden_messages
+        .iter()
+        .find(|(id, _)| *id == message_id_number as u32)
+    {
+        vk_debug!("Suppressed validation message {:#010x}: {}", message_id_number as u32, reason);
         return vk::FALSE;
     }
 
