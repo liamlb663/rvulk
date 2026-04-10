@@ -2,4 +2,5 @@ pub mod cornflower_blue;
 pub mod pipeline_vanilla;
 pub mod pipeline_library;
 pub mod shader_object;
+pub mod descriptors;
 
