@@ -5,6 +5,10 @@ use crate::core::resources::{
     buffer::Buffer,
     image::Image,
     image_view::ImageView,
+    descriptor::{
+        pool::DescriptorPool,
+        set::DescriptorSet,
+    },
 };
 use crate::core::pipelines::{
     layout::PipelineLayout,
@@ -20,6 +24,8 @@ pub struct ResourceStore {
     pub pipeline_layouts: Arena<PipelineLayoutKey, PipelineLayout>,
     pub graphics_pipelines: Arena<GraphicsPipelineKey, GraphicsPipeline>,
     pub shader_objects: Arena<ShaderObjectKey, ShaderObject>,
+    pub descriptor_pools: Arena<DescriptorPoolKey, DescriptorPool>,
+    pub descriptor_sets: Arena<DescriptorSetKey, DescriptorSet>,
 }
 
 impl Default for ResourceStore {
@@ -37,6 +43,8 @@ impl ResourceStore {
             pipeline_layouts: Arena::new(),
             graphics_pipelines: Arena::new(),
             shader_objects: Arena::new(),
+            descriptor_pools: Arena::new(),
+            descriptor_sets: Arena::new(),
         }
     }
 
@@ -47,6 +55,8 @@ impl ResourceStore {
         drop(self.pipeline_layouts.collect_ready(completed));
         drop(self.graphics_pipelines.collect_ready(completed));
         drop(self.shader_objects.collect_ready(completed));
+        drop(self.descriptor_sets.collect_ready(completed));
+        drop(self.descriptor_pools.collect_ready(completed));
     }
 
     /// # Safety
@@ -102,6 +112,23 @@ impl ResourceStore {
                 shader.name.clone().unwrap_or("[unnamed]".into()));
 
             drop(shader);
+        }
+
+        // Sets before pools
+        let descriptor_sets_left = self.descriptor_sets.collect_all();
+        for set in descriptor_sets_left {
+            gfx_warn!("Descriptor Set: {:?} not properly destroyed!",
+                set.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(set);
+        }
+
+        let descriptor_pools_left = self.descriptor_pools.collect_all();
+        for pool in descriptor_pools_left {
+            gfx_warn!("Descriptor Pool: {:?} not properly destroyed!",
+                pool.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(pool);
         }
     }
 }

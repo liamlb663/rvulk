@@ -6,7 +6,12 @@ use crate::core::pipelines::raster::GraphicsPipeline;
 use crate::core::pipelines::shader_object::ShaderObject;
 use crate::util::logging::gfx_warn;
 use crate::core::{
-    resources::{buffer::Buffer, image::Image, image_view::ImageView},
+    resources::{
+        buffer::Buffer,
+        image::Image,
+        image_view::ImageView,
+        descriptor::{pool::DescriptorPool, set::DescriptorSet},
+    },
     sync::{fence::Fence, semaphore::{BinarySemaphore, TimelineSemaphore}},
     pipelines::layout::PipelineLayout,
 };
@@ -83,5 +88,13 @@ impl DebugUtils {
 
     pub(crate) fn name_shader_object(&self, shader: &ShaderObject, name: &str) {
         self.name(vk::ObjectType::SHADER_EXT, shader.vk, name);
+    }
+
+    pub(crate) fn name_descriptor_pool(&self, pool: &DescriptorPool, name: &str) {
+        self.name(vk::ObjectType::DESCRIPTOR_POOL, pool.vk, name);
+    }
+
+    pub(crate) fn name_descriptor_set(&self, set: &DescriptorSet, name: &str) {
+        self.name(vk::ObjectType::DESCRIPTOR_SET, set.vk, name);
     }
 }

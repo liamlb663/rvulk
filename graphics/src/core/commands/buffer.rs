@@ -32,6 +32,10 @@ pub enum CommandError {
     InvalidPipeline,
     #[error("Invalid shader object handle")]
     InvalidShaderObject,
+    #[error("Invalid pipeline layout handle")]
+    InvalidLayout,
+    #[error("Invalid descriptor set handle")]
+    InvalidDescriptorSet,
 }
 
 pub struct CommandBuffer<'a> {
