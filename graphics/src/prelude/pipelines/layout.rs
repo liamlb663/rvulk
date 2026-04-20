@@ -1,20 +1,42 @@
 use ash::vk;
 use bitflags::bitflags;
+use crate::prelude::{BufferHandle, ImageViewHandle, ImageLayout, DescriptorPoolHandle, PipelineLayoutHandle};
+
+bitflags! {
+    #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct DescriptorBindingFlags: u32 {
+        const UPDATE_AFTER_BIND         = 1 << 0;
+        const PARTIALLY_BOUND           = 1 << 1;
+        const VARIABLE_DESCRIPTOR_COUNT = 1 << 2;
+    }
+}
+
+impl From<DescriptorBindingFlags> for vk::DescriptorBindingFlags {
+    fn from(f: DescriptorBindingFlags) -> Self {
+        let mut out = vk::DescriptorBindingFlags::empty();
+        if f.contains(DescriptorBindingFlags::UPDATE_AFTER_BIND)            { out |= vk::DescriptorBindingFlags::UPDATE_AFTER_BIND; }
+        if f.contains(DescriptorBindingFlags::PARTIALLY_BOUND)              { out |= vk::DescriptorBindingFlags::PARTIALLY_BOUND; }
+        if f.contains(DescriptorBindingFlags::VARIABLE_DESCRIPTOR_COUNT)    { out |= vk::DescriptorBindingFlags::VARIABLE_DESCRIPTOR_COUNT; }
+        out
+    }
+}
 
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct ShaderStages: u32 {
-        const VERTEX       = 0x00000001;
-        const FRAGMENT     = 0x00000010;
-        const COMPUTE      = 0x00000020;
-        const ALL_GRAPHICS = 0x0000001F;
-        const ALL          = 0x7FFFFFFF;
+        const VERTEX       = 1 << 0;
+        const FRAGMENT     = 1 << 1;
+        const COMPUTE      = 1 << 2;
     }
 }
 
 impl From<ShaderStages> for vk::ShaderStageFlags {
     fn from(stages: ShaderStages) -> Self {
-        vk::ShaderStageFlags::from_raw(stages.bits())
+        let mut out = vk::ShaderStageFlags::empty();
+        if stages.contains(ShaderStages::VERTEX) { out |= vk::ShaderStageFlags::VERTEX; }
+        if stages.contains(ShaderStages::FRAGMENT) { out |= vk::ShaderStageFlags::FRAGMENT; }
+        if stages.contains(ShaderStages::COMPUTE) { out |= vk::ShaderStageFlags::COMPUTE; }
+        out
     }
 }
 
@@ -53,6 +75,7 @@ pub struct DescriptorBinding {
     pub descriptor_type: DescriptorType,
     pub count: u32,
     pub stages: ShaderStages,
+    pub flags: DescriptorBindingFlags,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,5 +95,34 @@ pub struct PipelineLayoutInfo {
     pub set_layouts: Vec<DescriptorSetLayoutInfo>,
     pub push_constants: Vec<PushConstantRange>,
     pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DescriptorPoolSize {
+    pub descriptor_type: DescriptorType,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DescriptorPoolInfo {
+    pub max_sets: u32,
+    pub pool_sizes: Vec<DescriptorPoolSize>,
+    pub allow_individual_free: bool,
+    pub update_after_bind: bool,
+    pub name: Option<String>,
+}
+
+pub struct DescriptorSetInfo {
+    pub pool: DescriptorPoolHandle,
+    pub layout: PipelineLayoutHandle,
+    pub set_index: u32,
+    pub name: Option<String>,
+}
+
+pub enum DescriptorWrite {
+    UniformBuffer { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
+    StorageBuffer  { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
+    SampledImage   { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
+    StorageImage   { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
 }
 

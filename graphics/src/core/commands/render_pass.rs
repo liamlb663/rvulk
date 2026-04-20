@@ -184,6 +184,89 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         }
     }
 
+    pub fn bind_descriptor_sets(
+        &mut self,
+        context: &Context,
+        layout: &PipelineLayoutHandle,
+        first_set: u32,
+        sets: &[DescriptorSetHandle],
+        dynamic_offsets: &[u32],
+    ) -> Result<(), CommandError> {
+        let vk_layout = context.resources.pipeline_layouts
+            .with(layout, |l| l.vk)
+            .map_err(|_| CommandError::InvalidLayout)?;
+
+        let vk_sets: Vec<vk::DescriptorSet> = sets.iter()
+            .map(|h| context.resources.descriptor_sets.with(h, |s| s.vk))
+            .collect::<Result<_, _>>()
+            .map_err(|_| CommandError::InvalidDescriptorSet)?;
+
+        unsafe {
+            self.device.vk.cmd_bind_descriptor_sets(
+                self.recording.vk,
+                vk::PipelineBindPoint::GRAPHICS,
+                vk_layout,
+                first_set,
+                &vk_sets,
+                dynamic_offsets,
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn push_constants<T: Sized>(
+        &mut self,
+        context: &Context,
+        layout: &PipelineLayoutHandle,
+        stages: ShaderStages,
+        offset: u32,
+        data: &T,
+    ) -> Result<(), CommandError> {
+        let vk_layout = context.resources.pipeline_layouts
+            .with(layout, |l| l.vk)
+            .map_err(|_| CommandError::InvalidLayout)?;
+
+        let bytes = unsafe {
+            std::slice::from_raw_parts(data as *const T as *const u8, std::mem::size_of::<T>())
+        };
+
+        unsafe {
+            self.device.vk.cmd_push_constants(
+                self.recording.vk,
+                vk_layout,
+                stages.into(),
+                offset,
+                bytes,
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn bind_index_buffer(
+        &mut self,
+        context: &Context,
+        buffer: &BufferHandle,
+        offset: u64,
+        index_type: IndexType,
+    ) -> Result<(), CommandError> {
+        let vk_buffer = context.resources.buffers
+            .with(buffer, |b| b.vk)
+            .map_err(|_| CommandError::InvalidBuffer)?;
+
+        unsafe {
+            self.device.vk.cmd_bind_index_buffer(
+                self.recording.vk,
+                vk_buffer,
+                offset,
+                index_type.into(),
+            );
+        }
+
+        Ok(())
+    }
+
     pub fn draw(&mut self, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) {
         unsafe {
             self.device.vk.cmd_draw(

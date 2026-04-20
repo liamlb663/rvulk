@@ -33,8 +33,23 @@ impl PipelineLayout {
                     .stage_flags(b.stages.into())
             }).collect();
 
-            let set_info = vk::DescriptorSetLayoutCreateInfo::default()
-                .bindings(&bindings);
+            let binding_flags: Vec<vk::DescriptorBindingFlags> = set.bindings.iter()
+                .map(|b| b.flags.into())
+                .collect();
+
+            let has_update_after_bind = set.bindings.iter()
+                .any(|b| b.flags.contains(DescriptorBindingFlags::UPDATE_AFTER_BIND));
+
+            let mut flags_info = vk::DescriptorSetLayoutBindingFlagsCreateInfo::default()
+                .binding_flags(&binding_flags);
+
+            let mut set_info = vk::DescriptorSetLayoutCreateInfo::default()
+                .bindings(&bindings)
+                .push_next(&mut flags_info);
+
+            if has_update_after_bind {
+                set_info = set_info.flags(vk::DescriptorSetLayoutCreateFlags::UPDATE_AFTER_BIND_POOL);
+            }
 
             let set_layout = unsafe {
                 context.device.vk.create_descriptor_set_layout(&set_info, None)

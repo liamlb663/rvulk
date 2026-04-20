@@ -33,6 +33,21 @@ impl From<BufferUsage> for vk::BufferUsageFlags {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndexType {
+    U16,
+    U32,
+}
+
+impl From<IndexType> for vk::IndexType {
+    fn from(t: IndexType) -> Self {
+        match t {
+            IndexType::U16 => vk::IndexType::UINT16,
+            IndexType::U32 => vk::IndexType::UINT32,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BufferDescription {
     pub name: Option<String>,
