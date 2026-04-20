@@ -4,4 +4,5 @@ pub mod pipeline_library;
 pub mod shader_object;
 pub mod descriptors;
 pub mod draw_indexed;
+pub mod draw_instanced;
 
