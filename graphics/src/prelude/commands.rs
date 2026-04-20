@@ -88,6 +88,23 @@ impl From<AccessFlags> for vk::AccessFlags2 {
     }
 }
 
+pub struct SyncPoint {
+    pub stage: PipelineStages,
+    pub access: AccessFlags,
+}
+
+impl SyncPoint {
+    pub fn new(stage: PipelineStages, access: AccessFlags) -> Self {
+        Self { stage, access }
+    }
+
+    pub const NONE: Self = Self { stage: PipelineStages::NONE, access: AccessFlags::NONE };
+    pub const TRANSFER_READ: Self = Self { stage: PipelineStages::TRANSFER, access: AccessFlags::TRANSFER_READ };
+    pub const TRANSFER_WRITE: Self = Self { stage: PipelineStages::TRANSFER, access: AccessFlags::TRANSFER_WRITE };
+    pub const COLOR_ATTACHMENT_WRITE: Self = Self { stage: PipelineStages::COLOR_ATTACHMENT_OUTPUT, access: AccessFlags::COLOR_ATTACHMENT_WRITE };
+    pub const SHADER_READ: Self = Self { stage: PipelineStages::FRAGMENT_SHADER, access: AccessFlags::SHADER_READ };
+}
+
 pub struct ImageBarrier {
     pub image: ImageHandle,
     pub aspect: Aspect,
@@ -121,15 +138,15 @@ impl ImageBarrier {
         }
     }
 
-    pub fn with_src(mut self, stage: PipelineStages, access: AccessFlags) -> Self {
-        self.src_stage = stage;
-        self.src_access = access;
+    pub fn with_src(mut self, sync: SyncPoint) -> Self {
+        self.src_stage = sync.stage;
+        self.src_access = sync.access;
         self
     }
 
-    pub fn with_dst(mut self, stage: PipelineStages, access: AccessFlags) -> Self {
-        self.dst_stage = stage;
-        self.dst_access = access;
+    pub fn with_dst(mut self, sync: SyncPoint) -> Self {
+        self.dst_stage = sync.stage;
+        self.dst_access = sync.access;
         self
     }
 

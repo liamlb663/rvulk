@@ -81,8 +81,8 @@ impl GfxTest for PipelineVanilla {
         cmd_record.pipeline_barrier(ctx, &[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
-                .with_src(PipelineStages::TOP_OF_PIPE, AccessFlags::NONE)
-                .with_dst(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE),
+                .with_src(SyncPoint::NONE)
+                .with_dst(SyncPoint::COLOR_ATTACHMENT_WRITE),
         ])?;
 
         let render_config = RenderConfig::empty(
@@ -110,8 +110,8 @@ impl GfxTest for PipelineVanilla {
         cmd_record.pipeline_barrier(ctx, &[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Attachment, acquired_image.desired_layout)
-                .with_src(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::COLOR_ATTACHMENT_WRITE)
-                .with_dst(PipelineStages::TRANSFER, AccessFlags::TRANSFER_READ),
+                .with_src(SyncPoint::COLOR_ATTACHMENT_WRITE)
+                .with_dst(SyncPoint::TRANSFER_READ),
         ])?;
 
         Ok(TestStatus::Pass)
