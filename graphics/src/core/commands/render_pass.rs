@@ -244,6 +244,29 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         Ok(())
     }
 
+    pub fn bind_index_buffer(
+        &mut self,
+        context: &Context,
+        buffer: &BufferHandle,
+        offset: u64,
+        index_type: IndexType,
+    ) -> Result<(), CommandError> {
+        let vk_buffer = context.resources.buffers
+            .with(buffer, |b| b.vk)
+            .map_err(|_| CommandError::InvalidBuffer)?;
+
+        unsafe {
+            self.device.vk.cmd_bind_index_buffer(
+                self.recording.vk,
+                vk_buffer,
+                offset,
+                index_type.into(),
+            );
+        }
+
+        Ok(())
+    }
+
     pub fn draw(&mut self, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) {
         unsafe {
             self.device.vk.cmd_draw(
