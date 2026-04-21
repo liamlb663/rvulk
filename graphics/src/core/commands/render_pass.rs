@@ -57,6 +57,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
             stages.push(match stage {
                 ShaderStage::Vertex   => ash::vk::ShaderStageFlags::VERTEX,
                 ShaderStage::Fragment => ash::vk::ShaderStageFlags::FRAGMENT,
+                ShaderStage::Compute  => ash::vk::ShaderStageFlags::COMPUTE,
             });
             vk_shaders.push(vk);
         }

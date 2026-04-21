@@ -2,6 +2,7 @@ use ash::vk;
 
 use super::buffer::{CommandBuffer, CommandError};
 use super::render_pass::{self, RenderPass};
+use super::compute_pass::ComputePass;
 
 use crate::prelude::*;
 use crate::context::Context;
@@ -94,6 +95,12 @@ impl<'a> Recording<'a> {
         }
 
         Ok(RenderPass::new(self.context, self))
+    }
+
+    pub fn begin_compute<'rec>(
+        &'rec mut self,
+    ) -> Result<ComputePass<'rec, 'a>, CommandError> {
+        Ok(ComputePass::new(self.context, self))
     }
 
     pub fn blit_image(

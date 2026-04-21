@@ -8,4 +8,6 @@ pub mod draw_instanced;
 pub mod vertex_input_builder;
 pub mod vertex_input_derive;
 pub mod vertex_input_instanced;
+pub mod compute_pipeline;
+pub mod compute_shader_object;
 
