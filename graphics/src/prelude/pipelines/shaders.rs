@@ -4,13 +4,15 @@ use shaderc::{ShaderKind, SourceLanguage};
 pub enum ShaderStage {
     Vertex,
     Fragment,
+    Compute,
 }
 
 impl From<ShaderStage> for ShaderKind {
     fn from(stage: ShaderStage) -> Self {
         match stage {
-            ShaderStage::Vertex => ShaderKind::Vertex,
+            ShaderStage::Vertex   => ShaderKind::Vertex,
             ShaderStage::Fragment => ShaderKind::Fragment,
+            ShaderStage::Compute  => ShaderKind::Compute,
         }
     }
 }

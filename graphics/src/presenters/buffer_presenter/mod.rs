@@ -125,11 +125,11 @@ impl FrameResources {
         let mut buffers = pool.buffers_mut();
         let cmd_buffer = buffers.get(0);
         let mut recording = cmd_buffer
-            .begin()
+            .begin(context)
             .map_err(BufferPresenterCreateError::CommandError)?;
 
         recording
-            .copy_image_to_buffer(context, &image, ImageLayout::CopySrc, &buffer, &[
+            .copy_image_to_buffer(&image, ImageLayout::CopySrc, &buffer, &[
                 BufferImageCopy {
                     buffer_offset: 0,
                     buffer_row_length: 0,

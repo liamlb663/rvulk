@@ -54,11 +54,13 @@ impl GraphicsPipeline {
             .filter(|(s, _)| match s.stage {
                 ShaderStage::Vertex   => has_pre_raster,
                 ShaderStage::Fragment => has_frag_shader,
+                ShaderStage::Compute  => false,
             })
             .map(|(s, entry)| {
                 let stage_flag = match s.stage {
                     ShaderStage::Vertex   => vk::ShaderStageFlags::VERTEX,
                     ShaderStage::Fragment => vk::ShaderStageFlags::FRAGMENT,
+                    ShaderStage::Compute  => vk::ShaderStageFlags::COMPUTE,
                 };
                 vk::PipelineShaderStageCreateInfo::default()
                     .stage(stage_flag)

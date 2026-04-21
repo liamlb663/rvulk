@@ -2,7 +2,7 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::recording::Recording;
-use crate::core::device::Device;
+use crate::{context::Context, core::device::Device};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
@@ -48,13 +48,13 @@ impl<'a> CommandBuffer<'a> {
         Self { device, vk }
     }
 
-    pub fn begin(self) -> Result<Recording<'a>, CommandError> {
+    pub fn begin(self, context: &'a Context) -> Result<Recording<'a>, CommandError> {
         let info = vk::CommandBufferBeginInfo::default();
         unsafe {
             self.device.vk.begin_command_buffer(self.vk, &info)
                 .map_err(CommandError::VulkanError)?;
         }
-        Ok(Recording::new(self.device, self.vk))
+        Ok(Recording::new(context, self.vk))
     }
 }
 

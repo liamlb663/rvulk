@@ -144,13 +144,12 @@ impl GfxTest for VertexInputInstanced {
 
     fn render(
         &mut self,
-        ctx: &Arc<Context>,
         cmd_record: &mut Recording,
         acquired_image: &AcquiredImage,
     ) -> anyhow::Result<TestStatus> {
         let state = self.state.as_ref().unwrap();
 
-        cmd_record.pipeline_barrier(ctx, &[
+        cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
                 .with_src(SyncPoint::NONE)
@@ -174,15 +173,15 @@ impl GfxTest for VertexInputInstanced {
         };
 
         {
-            let mut pass = cmd_record.begin_rendering(ctx, &render_targets)?;
-            pass.bind_graphics_pipeline(ctx, &state.pipeline)?;
-            pass.set_dynamic_state(ctx, &dynamic_state);
-            pass.bind_vertex_buffer(ctx, 0, &state.vertex_buffer, 0)?;
-            pass.bind_vertex_buffer(ctx, 1, &state.instance_buffer, 0)?;
+            let mut pass = cmd_record.begin_rendering(&render_targets)?;
+            pass.bind_graphics_pipeline(&state.pipeline)?;
+            pass.set_dynamic_state(&dynamic_state);
+            pass.bind_vertex_buffer(0, &state.vertex_buffer, 0)?;
+            pass.bind_vertex_buffer(1, &state.instance_buffer, 0)?;
             pass.draw(3, 3, 0, 0); // 3 verts, 3 instances
         }
 
-        cmd_record.pipeline_barrier(ctx, &[
+        cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Attachment, acquired_image.desired_layout)
                 .with_src(SyncPoint::COLOR_ATTACHMENT_WRITE)

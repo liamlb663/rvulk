@@ -46,10 +46,12 @@ impl ShaderObject {
         let stage = match ir.stage {
             ShaderStage::Vertex   => vk::ShaderStageFlags::VERTEX,
             ShaderStage::Fragment => vk::ShaderStageFlags::FRAGMENT,
+            ShaderStage::Compute  => vk::ShaderStageFlags::COMPUTE,
         };
         let next_stage = match ir.stage {
             ShaderStage::Vertex   => vk::ShaderStageFlags::FRAGMENT,
             ShaderStage::Fragment => vk::ShaderStageFlags::empty(),
+            ShaderStage::Compute  => vk::ShaderStageFlags::empty(),
         };
         let code: &[u8] = unsafe {
             std::slice::from_raw_parts(ir.spirv.as_ptr() as *const u8, ir.spirv.len() * 4)

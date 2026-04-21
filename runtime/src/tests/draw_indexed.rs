@@ -178,13 +178,12 @@ impl GfxTest for DrawIndexed {
 
     fn render(
         &mut self,
-        ctx: &Arc<Context>,
         cmd_record: &mut Recording,
         acquired_image: &AcquiredImage,
     ) -> anyhow::Result<TestStatus> {
         let state = self.state.as_ref().unwrap();
 
-        cmd_record.pipeline_barrier(ctx, &[
+        cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
                 .with_src(SyncPoint::NONE)
@@ -208,15 +207,15 @@ impl GfxTest for DrawIndexed {
         };
 
         {
-            let mut pass = cmd_record.begin_rendering(ctx, &render_targets)?;
-            pass.bind_graphics_pipeline(ctx, &state.pipeline)?;
-            pass.set_dynamic_state(ctx, &dynamic_state);
-            pass.bind_descriptor_sets(ctx, &state.layout, 0, &[state.descriptor_set], &[])?;
-            pass.bind_index_buffer(ctx, &state.index_buffer, 0, IndexType::U32)?;
+            let mut pass = cmd_record.begin_rendering(&render_targets)?;
+            pass.bind_graphics_pipeline(&state.pipeline)?;
+            pass.set_dynamic_state(&dynamic_state);
+            pass.bind_descriptor_sets(&state.layout, 0, &[state.descriptor_set], &[])?;
+            pass.bind_index_buffer(&state.index_buffer, 0, IndexType::U32)?;
             pass.draw_indexed(INDEX_COUNT, 1, 0, 0, 0);
         }
 
-        cmd_record.pipeline_barrier(ctx, &[
+        cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Attachment, acquired_image.desired_layout)
                 .with_src(SyncPoint::COLOR_ATTACHMENT_WRITE)

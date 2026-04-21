@@ -1,40 +1,41 @@
-use std::sync::Arc;
 use ash::vk;
 
 use super::buffer::{CommandBuffer, CommandError};
 use super::render_pass::{self, RenderPass};
+use super::compute_pass::ComputePass;
 
 use crate::prelude::*;
-use crate::core::device::Device;
 use crate::context::Context;
 
 pub struct Recording<'a> {
-    device: &'a Arc<Device>,
+    context: &'a Context,
     pub(crate) vk: vk::CommandBuffer,
 }
 
 impl<'a> Recording<'a> {
-    pub(crate) fn new(device: &'a Arc<Device>, vk: vk::CommandBuffer) -> Self {
-        Self { device, vk }
+    pub(crate) fn new(
+        context: &'a Context,
+        vk: vk::CommandBuffer
+    ) -> Self {
+        Self { context, vk }
     }
 
     pub fn end(self) -> Result<CommandBuffer<'a>, CommandError> {
         unsafe {
-            self.device.vk.end_command_buffer(self.vk)
+            self.context.device.vk.end_command_buffer(self.vk)
                 .map_err(CommandError::VulkanError)?;
         }
-        Ok(CommandBuffer::new(self.device, self.vk))
+        Ok(CommandBuffer::new(&self.context.device, self.vk))
     }
 
     pub fn pipeline_barrier(
         &mut self,
-        context: &Context,
         image_barriers: &[ImageBarrier],
     ) -> Result<(), CommandError> {
         let vk_barriers: Vec<vk::ImageMemoryBarrier2> = image_barriers
             .iter()
             .map(|b| {
-                let vk_image = context.resources.images
+                let vk_image = self.context.resources.images
                     .with(&b.image, |img| img.vk)
                     .map_err(|_| CommandError::InvalidImage)?;
 
@@ -60,7 +61,7 @@ impl<'a> Recording<'a> {
             .image_memory_barriers(&vk_barriers);
 
         unsafe {
-            self.device.vk.cmd_pipeline_barrier2(self.vk, &dependency_info);
+            self.context.device.vk.cmd_pipeline_barrier2(self.vk, &dependency_info);
         }
 
         Ok(())
@@ -68,13 +69,12 @@ impl<'a> Recording<'a> {
 
     pub fn begin_rendering<'rec>(
         &'rec mut self,
-        context: &Context,
         rt: &RenderTargets,
     ) -> Result<RenderPass<'rec, 'a>, CommandError> {
         let color_attachments =
-            render_pass::get_color_attachments(&context.resources, rt)?;
+            render_pass::get_color_attachments(&self.context.resources, rt)?;
         let (depth_attachment, stencil_attachment) =
-            render_pass::get_depth_stencil_attachments(&context.resources, rt)?;
+            render_pass::get_depth_stencil_attachments(&self.context.resources, rt)?;
 
         let mut rendering_info = vk::RenderingInfo::default()
             .render_area(rt.render_config.info.render_area.into())
@@ -91,22 +91,27 @@ impl<'a> Recording<'a> {
         }
 
         unsafe {
-            self.device.vk.cmd_begin_rendering(self.vk, &rendering_info);
+            self.context.device.vk.cmd_begin_rendering(self.vk, &rendering_info);
         }
 
-        Ok(RenderPass::new(self.device, self))
+        Ok(RenderPass::new(self.context, self))
+    }
+
+    pub fn begin_compute<'rec>(
+        &'rec mut self,
+    ) -> Result<ComputePass<'rec, 'a>, CommandError> {
+        Ok(ComputePass::new(self.context, self))
     }
 
     pub fn blit_image(
         &mut self,
-        context: &Context,
         info: BlitImageInfo,
     ) -> Result<(), CommandError> {
-        let src_image = context.resources.images
+        let src_image = self.context.resources.images
             .with(info.src, |img| img.vk)
             .map_err(|_| CommandError::InvalidImage)?;
 
-        let dst_image = context.resources.images
+        let dst_image = self.context.resources.images
             .with(info.dst, |img| img.vk)
             .map_err(|_| CommandError::InvalidImage)?;
 
@@ -123,7 +128,7 @@ impl<'a> Recording<'a> {
             .filter(info.filter.into());
 
         unsafe {
-            self.device.vk.cmd_blit_image2(self.vk, &blit_info);
+            self.context.device.vk.cmd_blit_image2(self.vk, &blit_info);
         }
 
         Ok(())
@@ -131,17 +136,16 @@ impl<'a> Recording<'a> {
 
     pub fn copy_image_to_buffer(
         &mut self,
-        context: &Context,
         src: &ImageHandle,
         src_layout: ImageLayout,
         dst: &BufferHandle,
         regions: &[BufferImageCopy],
     ) -> Result<(), CommandError> {
-        let src_image = context.resources.images
+        let src_image = self.context.resources.images
             .with(src, |img| img.vk)
             .map_err(|_| CommandError::InvalidImage)?;
 
-        let dst_buffer = context.resources.buffers
+        let dst_buffer = self.context.resources.buffers
             .with(dst, |img| img.vk)
             .map_err(|_| CommandError::InvalidBuffer)?;
 
@@ -149,7 +153,7 @@ impl<'a> Recording<'a> {
             regions.iter().copied().map(Into::into).collect();
 
         unsafe {
-            self.device.vk.cmd_copy_image_to_buffer(self.vk, src_image, src_layout.into(), dst_buffer, &vk_regions);
+            self.context.device.vk.cmd_copy_image_to_buffer(self.vk, src_image, src_layout.into(), dst_buffer, &vk_regions);
         }
 
         Ok(())

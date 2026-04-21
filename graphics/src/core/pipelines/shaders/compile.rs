@@ -26,8 +26,9 @@ pub trait Compiler: Send + Sync {
 
 fn shaderc_kind(stage: ShaderStage) -> ShaderKind {
     match stage {
-        ShaderStage::Vertex => ShaderKind::Vertex,
+        ShaderStage::Vertex   => ShaderKind::Vertex,
         ShaderStage::Fragment => ShaderKind::Fragment,
+        ShaderStage::Compute  => ShaderKind::Compute,
     }
 }
 
@@ -73,6 +74,7 @@ fn do_compile(
 
     opts.set_generate_debug_info();
     opts.set_optimization_level(OptimizationLevel::Performance);
+    opts.set_target_env(shaderc::TargetEnv::Vulkan, shaderc::EnvVersion::Vulkan1_3 as u32);
 
     let virtual_path = source.path.as_deref()
         .unwrap_or(Path::new("<inline>"));

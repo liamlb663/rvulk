@@ -13,6 +13,7 @@ use crate::core::resources::{
 use crate::core::pipelines::{
     layout::PipelineLayout,
     raster::GraphicsPipeline,
+    compute::ComputePipeline,
     shader_object::ShaderObject,
 };
 
@@ -23,6 +24,7 @@ pub struct ResourceStore {
     pub image_views: Arena<ImageViewKey, ImageView>,
     pub pipeline_layouts: Arena<PipelineLayoutKey, PipelineLayout>,
     pub graphics_pipelines: Arena<GraphicsPipelineKey, GraphicsPipeline>,
+    pub compute_pipelines: Arena<ComputePipelineKey, ComputePipeline>,
     pub shader_objects: Arena<ShaderObjectKey, ShaderObject>,
     pub descriptor_pools: Arena<DescriptorPoolKey, DescriptorPool>,
     pub descriptor_sets: Arena<DescriptorSetKey, DescriptorSet>,
@@ -42,6 +44,7 @@ impl ResourceStore {
             image_views: Arena::new(),
             pipeline_layouts: Arena::new(),
             graphics_pipelines: Arena::new(),
+            compute_pipelines: Arena::new(),
             shader_objects: Arena::new(),
             descriptor_pools: Arena::new(),
             descriptor_sets: Arena::new(),
@@ -54,6 +57,7 @@ impl ResourceStore {
         drop(self.buffers.collect_ready(completed));
         drop(self.pipeline_layouts.collect_ready(completed));
         drop(self.graphics_pipelines.collect_ready(completed));
+        drop(self.compute_pipelines.collect_ready(completed));
         drop(self.shader_objects.collect_ready(completed));
         drop(self.descriptor_sets.collect_ready(completed));
         drop(self.descriptor_pools.collect_ready(completed));
@@ -104,6 +108,14 @@ impl ResourceStore {
                 gfx_pipeline.name.clone().unwrap_or("[unnamed]".into()));
 
             drop(gfx_pipeline);
+        }
+
+        let compute_pipelines_left = self.compute_pipelines.collect_all();
+        for compute_pipeline in compute_pipelines_left {
+            gfx_warn!("Compute Pipeline: {:?} not properly destroyed!",
+                compute_pipeline.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(compute_pipeline);
         }
 
         let shader_objects_left = self.shader_objects.collect_all();

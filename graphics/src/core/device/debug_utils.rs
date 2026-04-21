@@ -3,6 +3,7 @@ use std::ffi::CString;
 use ash::{ext::debug_utils, vk};
 
 use crate::core::pipelines::raster::GraphicsPipeline;
+use crate::core::pipelines::compute::ComputePipeline;
 use crate::core::pipelines::shader_object::ShaderObject;
 use crate::util::logging::gfx_warn;
 use crate::core::{
@@ -84,6 +85,10 @@ impl DebugUtils {
 
     pub(crate) fn name_graphics_pipeline(&self, layout: &GraphicsPipeline, name: &str) {
         self.name(vk::ObjectType::PIPELINE, layout.vk, name);
+    }
+
+    pub(crate) fn name_compute_pipeline(&self, pipeline: &ComputePipeline, name: &str) {
+        self.name(vk::ObjectType::PIPELINE, pipeline.vk, name);
     }
 
     pub(crate) fn name_shader_object(&self, shader: &ShaderObject, name: &str) {

@@ -156,7 +156,7 @@ where
 
     let mut bufs = command_pool.buffers_mut();
     let buf = bufs.get(0);
-    let mut recording = buf.begin()?;
+    let mut recording = buf.begin(&ctx)?;
 
     let image_available = BinarySemaphore::new(
         Arc::clone(&ctx),
@@ -172,7 +172,7 @@ where
     render_fence.reset()?;
 
     let acquired = presenter.acquire_image(u64::MAX, &AcquireSync::Binary(&image_available))?;
-    let test_result = test.render_exec(&ctx, &mut recording, &acquired);
+    let test_result = test.render_exec(&mut recording, &acquired);
     let buf = recording.end()?;
 
     let queue = ctx.device.queues.graphics.as_ref().unwrap();

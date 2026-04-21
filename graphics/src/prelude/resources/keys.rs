@@ -26,6 +26,11 @@ use crate::core::pipelines::raster::GraphicsPipeline;
 new_key_type! { pub struct GraphicsPipelineKey; }
 pub type GraphicsPipelineHandle = Handle<GraphicsPipelineKey, GraphicsPipeline>;
 
+// Compute Pipeline Handle
+use crate::core::pipelines::compute::ComputePipeline;
+new_key_type! { pub struct ComputePipelineKey; }
+pub type ComputePipelineHandle = Handle<ComputePipelineKey, ComputePipeline>;
+
 // Shader Object Handle
 use crate::core::pipelines::shader_object::ShaderObject;
 new_key_type! { pub struct ShaderObjectKey; }
