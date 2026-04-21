@@ -33,18 +33,16 @@ pub trait GfxTest {
 
     fn render(
         &mut self,
-        ctx: &Arc<Context>,
         cmd_record: &mut Recording,
         acquired_image: &AcquiredImage,
     ) -> anyhow::Result<TestStatus>;
 
     fn render_exec(
         &mut self,
-        ctx: &Arc<Context>,
         cmd_record: &mut Recording,
         acquired_image: &AcquiredImage,
     ) -> TestStatus {
-        TestStatus::from_error(self.render(ctx, cmd_record, acquired_image))
+        TestStatus::from_error(self.render(cmd_record, acquired_image))
     }
 }
 

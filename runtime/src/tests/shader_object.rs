@@ -82,13 +82,12 @@ impl GfxTest for ShaderObjectTest {
 
     fn render(
         &mut self,
-        ctx: &Arc<Context>,
         cmd_record: &mut Recording,
         acquired_image: &AcquiredImage,
     ) -> anyhow::Result<TestStatus> {
         let state = self.state.as_ref().unwrap();
 
-        cmd_record.pipeline_barrier(ctx, &[
+        cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
                 .with_src(SyncPoint::NONE)
@@ -106,7 +105,7 @@ impl GfxTest for ShaderObjectTest {
 
         {
             let set = ShaderObjectSet::new(vec![state.frag, state.vert], Some("Shader Object Test Set".to_string()));
-            let mut pass = cmd_record.begin_rendering(ctx, &render_targets)?;
+            let mut pass = cmd_record.begin_rendering(&render_targets)?;
 
             let dynamic_state = DynamicState {
                 viewport: Some(Viewport::from_extent(acquired_image.extent[0], acquired_image.extent[1])),
@@ -136,7 +135,7 @@ impl GfxTest for ShaderObjectTest {
             pass.draw(3, 1, 0, 0);
         }
 
-        cmd_record.pipeline_barrier(ctx, &[
+        cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Attachment, acquired_image.desired_layout)
                 .with_src(SyncPoint::COLOR_ATTACHMENT_WRITE)

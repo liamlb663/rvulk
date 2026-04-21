@@ -21,12 +21,11 @@ impl GfxTest for CornflowerBlue {
 
     fn render(
         &mut self,
-        ctx: &Arc<Context>,
         cmd_record: &mut Recording,
         acquired_image: &AcquiredImage,
     ) -> anyhow::Result<TestStatus> {
         // Transition image: Undefined -> Attachment
-        cmd_record.pipeline_barrier(ctx, &[
+        cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
                 .with_src(SyncPoint::NONE)
@@ -46,11 +45,11 @@ impl GfxTest for CornflowerBlue {
         let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
 
         {
-            let mut _pass = cmd_record.begin_rendering(ctx, &render_targets)?;
+            let mut _pass = cmd_record.begin_rendering(&render_targets)?;
         }
 
         // Transition image: Undefined -> Attachment
-        cmd_record.pipeline_barrier(ctx, &[
+        cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Attachment, acquired_image.desired_layout)
                 .with_src(SyncPoint::COLOR_ATTACHMENT_WRITE)
