@@ -72,6 +72,12 @@ impl VertexLayout {
         VertexLayoutBuilder { bindings: Vec::new(), attributes: Vec::new() }
     }
 
+    pub fn extend(mut self, other: VertexLayout) -> Self {
+        self.bindings.extend(other.bindings);
+        self.attributes.extend(other.attributes);
+        self
+    }
+
     pub(crate) fn to_vk_bindings(&self) -> Vec<vk::VertexInputBindingDescription> {
         self.bindings.iter().map(|b| {
             vk::VertexInputBindingDescription::default()

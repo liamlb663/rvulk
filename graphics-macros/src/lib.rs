@@ -4,6 +4,8 @@ use quote::quote;
 use syn::{
     Data, DeriveInput, Expr, Fields, Lit, LitInt, Type,
     parse_macro_input,
+    punctuated::Punctuated,
+    Token,
 };
 
 /// Derives `HasVertexLayout` for a struct.
@@ -80,17 +82,27 @@ fn parse_vertex_binding_attr(attrs: &[syn::Attribute]) -> (u32, TokenStream2) {
         if !attr.path().is_ident("vertex_binding") {
             continue;
         }
-        let mut binding: u32 = 0;
-        let mut rate = quote! { ::graphics::prelude::VertexInputRate::Vertex };
 
-        let _ = attr.parse_nested_meta(|meta| {
-            if let Ok(lit) = meta.value().and_then(|v| v.parse::<LitInt>()) {
-                binding = lit.base10_parse().unwrap_or(0);
-            } else if meta.path.is_ident("Instance") {
-                rate = quote! { ::graphics::prelude::VertexInputRate::Instance };
-            }
-            Ok(())
-        });
+        // Parse #[vertex_binding(N)] or #[vertex_binding(N, Instance)]
+        // as a comma-separated list of expressions.
+        let Ok(args) = attr.parse_args_with(
+            Punctuated::<Expr, Token![,]>::parse_terminated
+        ) else {
+            continue;
+        };
+
+        let mut args = args.iter();
+
+        let binding = args.next()
+            .and_then(|e| if let Expr::Lit(el) = e { Some(&el.lit) } else { None })
+            .and_then(|l| if let Lit::Int(li) = l { li.base10_parse().ok() } else { None })
+            .unwrap_or(0u32);
+
+        let rate = args.next()
+            .and_then(|e| if let Expr::Path(ep) = e { Some(&ep.path) } else { None })
+            .filter(|p| p.is_ident("Instance"))
+            .map(|_| quote! { ::graphics::prelude::VertexInputRate::Instance })
+            .unwrap_or_else(|| quote! { ::graphics::prelude::VertexInputRate::Vertex });
 
         return (binding, rate);
     }
