@@ -109,6 +109,7 @@ impl Context {
                 Allocator::new(
                     Arc::clone(&instance),
                     Arc::clone(&device),
+                    cfg.features.with_mandatory(),
                 ).map_err(ContextCreateError::AllocatorCreateError)?
             )
         };

@@ -16,6 +16,7 @@ bitflags! {
         const SWAPCHAIN             = 1 << 4;
         const PIPELINE_LIBRARY      = 1 << 5;
         const SHADER_OBJECT         = 1 << 6;
+        const BUFFER_DEVICE_ADDRESS = 1 << 7;
 
         const ACCELERATION_STRUCTURE = 1 << 61;
         const RAY_TRACING_PIPELINE = 1 << 62;
@@ -33,6 +34,9 @@ impl Features {
 
         if features.intersects(Self::RAY_TRACING_PIPELINE | Self::RAY_QUERY) {
             features |= Self::ACCELERATION_STRUCTURE;
+        }
+        if features.contains(Self::ACCELERATION_STRUCTURE) {
+            features |= Self::BUFFER_DEVICE_ADDRESS;
         }
 
         features
@@ -138,7 +142,7 @@ impl Features {
         unsafe { instance.vk.get_physical_device_features2(dev, &mut features2); }
 
         if required.contains(Self::TIMELINE_SEMAPHORES) && vulkan12.timeline_semaphore != vk::TRUE { return false; }
-        if required.contains(Self::ACCELERATION_STRUCTURE) && vulkan12.buffer_device_address != vk::TRUE { return false; }
+        if required.contains(Self::BUFFER_DEVICE_ADDRESS) && vulkan12.buffer_device_address != vk::TRUE { return false; }
 
         if required.contains(Self::DYNAMIC_RENDERING) && vulkan13.dynamic_rendering != vk::TRUE { return false; }
         if required.contains(Self::SYNCHRONIZATION_2) && vulkan13.synchronization2 != vk::TRUE { return false; }
@@ -188,7 +192,7 @@ impl DeviceFeatures {
 
         let vulkan12 = vk::PhysicalDeviceVulkan12Features::default()
             .timeline_semaphore(features.contains(Features::TIMELINE_SEMAPHORES))
-            .buffer_device_address(features.contains(Features::ACCELERATION_STRUCTURE));
+            .buffer_device_address(features.contains(Features::BUFFER_DEVICE_ADDRESS));
 
         let vulkan13 = vk::PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(features.contains(Features::DYNAMIC_RENDERING))
