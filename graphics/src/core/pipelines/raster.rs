@@ -71,7 +71,26 @@ impl GraphicsPipeline {
         let vk_dynamic_states = info.dynamic_state.to_vk_states();
 
         // Pre-raster state
-        let vertex_input = vk::PipelineVertexInputStateCreateInfo::default(); // TODO: vertex input system
+        let vk_bindings: Vec<vk::VertexInputBindingDescription>;
+        let vk_attributes: Vec<vk::VertexInputAttributeDescription>;
+
+        let vertex_input = match &info.vertex_input {
+            Some(layout) => {
+                vk_bindings = layout.to_vk_bindings();
+                vk_attributes = layout.to_vk_attributes();
+                vk::PipelineVertexInputStateCreateInfo::default()
+                    .vertex_binding_descriptions(&vk_bindings)
+                    .vertex_attribute_descriptions(&vk_attributes)
+            }
+            None => {
+                vk_bindings = Vec::new();
+                vk_attributes = Vec::new();
+                vk::PipelineVertexInputStateCreateInfo::default()
+                    .vertex_binding_descriptions(&vk_bindings)
+                    .vertex_attribute_descriptions(&vk_attributes)
+            }
+        };
+
         let input_assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
             .topology(info.topology.into())
             .primitive_restart_enable(false);
@@ -306,6 +325,7 @@ pub struct GraphicsPipelineBuilder {
     dynamic_state: DynamicStateConfig,
     rendering: PipelineRenderingInfo,
     library_stages: GraphicsPipelineLibraryStageInfo,
+    vertex_input: Option<VertexLayout>,
     name: Option<String>,
 }
 
@@ -321,6 +341,7 @@ impl GraphicsPipelineBuilder {
             dynamic_state: DynamicStateConfig::VIEWPORT | DynamicStateConfig::SCISSOR,
             rendering: PipelineRenderingInfo::default(),
             library_stages: GraphicsPipelineLibraryStageInfo::Monolithic,
+            vertex_input: None,
             name: None,
         }
     }
@@ -375,6 +396,11 @@ impl GraphicsPipelineBuilder {
         self
     }
 
+    pub fn vertex_input(mut self, layout: VertexLayout) -> Self {
+        self.vertex_input = Some(layout);
+        self
+    }
+
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
@@ -391,6 +417,7 @@ impl GraphicsPipelineBuilder {
             dynamic_state: self.dynamic_state,
             rendering: self.rendering,
             library_stages: self.library_stages,
+            vertex_input: self.vertex_input,
             name: self.name,
         }
     }
@@ -406,6 +433,7 @@ impl GraphicsPipelineBuilder {
             dynamic_state: self.dynamic_state,
             rendering: self.rendering,
             library_stages: self.library_stages,
+            vertex_input: self.vertex_input,
             name: Some(name.into()),
         }
     }

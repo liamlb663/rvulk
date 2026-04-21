@@ -613,6 +613,7 @@ dependencies = [
  "ash-window",
  "bitflags 2.11.0",
  "glfw",
+ "graphics-macros",
  "image",
  "once_cell",
  "raw-window-handle",
@@ -622,6 +623,15 @@ dependencies = [
  "thiserror",
  "tracing",
  "vk-mem",
+]
+
+[[package]]
+name = "graphics-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]

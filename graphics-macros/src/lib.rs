@@ -1,0 +1,149 @@
+use proc_macro::TokenStream;
+use proc_macro2::TokenStream as TokenStream2;
+use quote::quote;
+use syn::{
+    Data, DeriveInput, Expr, Fields, Lit, LitInt, Type,
+    parse_macro_input,
+};
+
+/// Derives `HasVertexLayout` for a struct.
+///
+/// Fields annotated with `#[location(N)]` are included as vertex attributes.
+/// Format is inferred from the Rust type (`f32`, `[f32; 3]`, `u32`, etc.).
+/// Stride is `size_of::<Self>()` and offsets use `offset_of!`.
+///
+/// Struct-level `#[vertex_binding(N)]` or `#[vertex_binding(N, Instance)]` sets
+/// the binding index and input rate (default: binding 0, Vertex rate).
+///
+/// The struct must be `#[repr(C)]` for offsets to be well-defined.
+#[proc_macro_derive(VertexInput, attributes(location, vertex_binding))]
+pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    let name = &input.ident;
+
+    let (binding_idx, rate_tokens) = parse_vertex_binding_attr(&input.attrs);
+
+    let fields = match &input.data {
+        Data::Struct(s) => match &s.fields {
+            Fields::Named(f) => &f.named,
+            _ => panic!("VertexInput only supports structs with named fields"),
+        },
+        _ => panic!("VertexInput only supports structs"),
+    };
+
+    let mut attribute_entries: Vec<TokenStream2> = Vec::new();
+
+    for field in fields {
+        let location = field.attrs.iter().find_map(|attr| {
+            if attr.path().is_ident("location") {
+                let lit: LitInt = attr.parse_args().ok()?;
+                lit.base10_parse::<u32>().ok()
+            } else {
+                None
+            }
+        });
+
+        let Some(location) = location else { continue };
+
+        let field_name = field.ident.as_ref().unwrap();
+        let format = type_to_format(&field.ty).unwrap_or_else(|| {
+            panic!("VertexInput: unsupported type for field `{field_name}`. \
+                    Supported: f32, u32, i32, [f32/u32/i32; 2..=4]")
+        });
+
+        attribute_entries.push(quote! {
+            .attribute(
+                #location,
+                #binding_idx,
+                #format,
+                ::std::mem::offset_of!(#name, #field_name) as u32,
+            )
+        });
+    }
+
+    let stride = quote! { ::std::mem::size_of::<#name>() as u32 };
+
+    TokenStream::from(quote! {
+        impl ::graphics::prelude::HasVertexLayout for #name {
+            fn vertex_layout() -> ::graphics::prelude::VertexLayout {
+                ::graphics::prelude::VertexLayout::builder()
+                    .binding(#binding_idx, #stride, #rate_tokens)
+                    #(#attribute_entries)*
+                    .build()
+            }
+        }
+    })
+}
+
+fn parse_vertex_binding_attr(attrs: &[syn::Attribute]) -> (u32, TokenStream2) {
+    for attr in attrs {
+        if !attr.path().is_ident("vertex_binding") {
+            continue;
+        }
+        let mut binding: u32 = 0;
+        let mut rate = quote! { ::graphics::prelude::VertexInputRate::Vertex };
+
+        let _ = attr.parse_nested_meta(|meta| {
+            if let Ok(lit) = meta.value().and_then(|v| v.parse::<LitInt>()) {
+                binding = lit.base10_parse().unwrap_or(0);
+            } else if meta.path.is_ident("Instance") {
+                rate = quote! { ::graphics::prelude::VertexInputRate::Instance };
+            }
+            Ok(())
+        });
+
+        return (binding, rate);
+    }
+    (0, quote! { ::graphics::prelude::VertexInputRate::Vertex })
+}
+
+fn type_to_format(ty: &Type) -> Option<TokenStream2> {
+    match ty {
+        Type::Path(tp) if tp.qself.is_none() => {
+            match tp.path.get_ident().map(|i| i.to_string()).as_deref() {
+                Some("f32") => Some(quote! { ::graphics::prelude::VertexFormat::Float }),
+                Some("u32") => Some(quote! { ::graphics::prelude::VertexFormat::Uint }),
+                Some("i32") => Some(quote! { ::graphics::prelude::VertexFormat::Int }),
+                _ => None,
+            }
+        }
+        Type::Array(ta) => {
+            let scalar = type_to_scalar(&ta.elem)?;
+            let len = match &ta.len {
+                Expr::Lit(el) => match &el.lit {
+                    Lit::Int(li) => li.base10_parse::<usize>().ok()?,
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            Some(match (scalar, len) {
+                ("f32", 2) => quote! { ::graphics::prelude::VertexFormat::Vec2 },
+                ("f32", 3) => quote! { ::graphics::prelude::VertexFormat::Vec3 },
+                ("f32", 4) => quote! { ::graphics::prelude::VertexFormat::Vec4 },
+                ("u32", 2) => quote! { ::graphics::prelude::VertexFormat::UVec2 },
+                ("u32", 3) => quote! { ::graphics::prelude::VertexFormat::UVec3 },
+                ("u32", 4) => quote! { ::graphics::prelude::VertexFormat::UVec4 },
+                ("i32", 2) => quote! { ::graphics::prelude::VertexFormat::IVec2 },
+                ("i32", 3) => quote! { ::graphics::prelude::VertexFormat::IVec3 },
+                ("i32", 4) => quote! { ::graphics::prelude::VertexFormat::IVec4 },
+                _ => return None,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn type_to_scalar(ty: &Type) -> Option<&'static str> {
+    match ty {
+        Type::Path(tp) if tp.qself.is_none() => {
+            match tp.path.get_ident().map(|i| i.to_string()).as_deref() {
+                Some("f32") => Some("f32"),
+                Some("u32") => Some("u32"),
+                Some("i32") => Some("i32"),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+

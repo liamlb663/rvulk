@@ -244,6 +244,29 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         Ok(())
     }
 
+    pub fn bind_vertex_buffer(
+        &mut self,
+        context: &Context,
+        binding: u32,
+        buffer: &BufferHandle,
+        offset: u64,
+    ) -> Result<(), CommandError> {
+        let vk_buffer = context.resources.buffers
+            .with(buffer, |b| b.vk)
+            .map_err(|_| CommandError::InvalidBuffer)?;
+
+        unsafe {
+            self.device.vk.cmd_bind_vertex_buffers(
+                self.recording.vk,
+                binding,
+                &[vk_buffer],
+                &[offset],
+            );
+        }
+
+        Ok(())
+    }
+
     pub fn bind_index_buffer(
         &mut self,
         context: &Context,

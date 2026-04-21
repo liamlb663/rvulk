@@ -2,7 +2,7 @@ use ash::vk;
 use bitflags::bitflags;
 use smallvec::SmallVec;
 
-use crate::prelude::{ImageFormat, PipelineLayoutHandle, SampleCount, Viewport, RenderArea};
+use crate::prelude::{ImageFormat, PipelineLayoutHandle, SampleCount, Viewport, RenderArea, VertexLayout};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PrimitiveTopology {
@@ -87,7 +87,7 @@ impl Default for RasterizationState {
     fn default() -> Self {
         Self {
             polygon_mode: PolygonMode::Fill,
-            cull_mode: CullMode::Back,
+            cull_mode: CullMode::None,
             front_face: FrontFace::CounterClockwise,
             line_width: 1.0,
             depth_clamp: false,
@@ -540,7 +540,7 @@ pub struct GraphicsPipelineInfo {
     pub dynamic_state: DynamicStateConfig,
     pub rendering: PipelineRenderingInfo,
     pub library_stages: GraphicsPipelineLibraryStageInfo,
+    pub vertex_input: Option<VertexLayout>,
     pub name: Option<String>,
-    // vertex_input: TODO: Handle different vertex layouts
 }
 

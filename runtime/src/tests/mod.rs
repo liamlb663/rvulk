@@ -5,4 +5,6 @@ pub mod shader_object;
 pub mod descriptors;
 pub mod draw_indexed;
 pub mod draw_instanced;
+pub mod vertex_input_builder;
+pub mod vertex_input_derive;
 
