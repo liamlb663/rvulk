@@ -131,8 +131,8 @@ impl GfxTest for ShaderObjectTest {
                 ..Default::default()
             };
 
-            pass.set_dynamic_state(ctx, &dynamic_state);
-            pass.bind_shader_object_set(ctx, &set)?;
+            pass.set_dynamic_state(&dynamic_state);
+            pass.bind_shader_object_set(&set)?;
             pass.draw(3, 1, 0, 0);
         }
 

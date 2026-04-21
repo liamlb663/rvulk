@@ -102,8 +102,8 @@ impl GfxTest for PipelineVanilla {
 
         {
             let mut pass = cmd_record.begin_rendering(ctx, &render_targets)?;
-            pass.bind_graphics_pipeline(ctx, &state.pipeline)?;
-            pass.set_dynamic_state(ctx, &dynamic_state);
+            pass.bind_graphics_pipeline(&state.pipeline)?;
+            pass.set_dynamic_state(&dynamic_state);
             pass.draw(3, 1, 0, 0);
         }
 

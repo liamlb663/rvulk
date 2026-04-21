@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use ash::vk;
 
 use crate::prelude::*;
@@ -7,30 +5,31 @@ use crate::resource_store::ResourceStore;
 use crate::context::Context;
 use super::buffer::CommandError;
 use super::recording::Recording;
-use crate::core::device::Device;
 use crate::core::pipelines::shader_object::ShaderObjectSet;
 
 pub struct RenderPass<'rec, 'dev> {
-    device: &'dev Arc<Device>,
+    context: &'rec Context,
     recording: &'rec mut Recording<'dev>,
 }
 
 impl<'rec, 'dev> RenderPass<'rec, 'dev> {
-    pub(crate) fn new(device: &'dev Arc<Device>, recording: &'rec mut Recording<'dev>) -> Self {
-        Self { device, recording }
+    pub(crate) fn new(
+        context: &'rec Context,
+        recording: &'rec mut Recording<'dev>,
+    ) -> Self {
+        Self { context, recording }
     }
 
     pub fn bind_graphics_pipeline(
         &mut self,
-        context: &Context,
         pipeline: &GraphicsPipelineHandle,
     ) -> Result<(), CommandError> {
-        let vk_pipeline = context.resources.graphics_pipelines
+        let vk_pipeline = self.context.resources.graphics_pipelines
             .with(pipeline, |p| p.vk)
             .map_err(|_| CommandError::InvalidPipeline)?;
 
         unsafe {
-            self.device.vk.cmd_bind_pipeline(
+            self.context.device.vk.cmd_bind_pipeline(
                 self.recording.vk,
                 vk::PipelineBindPoint::GRAPHICS,
                 vk_pipeline,
@@ -42,17 +41,16 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
     pub fn bind_shader_object_set(
         &mut self,
-        context: &Context,
         set: &ShaderObjectSet,
     ) -> Result<(), CommandError> {
-        let ext = context.device.ext.shader_object.as_ref()
+        let ext = self.context.device.ext.shader_object.as_ref()
             .ok_or(CommandError::InvalidShaderObject)?;
 
         let mut stages: Vec<ash::vk::ShaderStageFlags> = Vec::with_capacity(set.shaders.len());
         let mut vk_shaders: Vec<ash::vk::ShaderEXT> = Vec::with_capacity(set.shaders.len());
 
         for handle in &set.shaders {
-            let (vk, stage) = context.resources.shader_objects
+            let (vk, stage) = self.context.resources.shader_objects
                 .with(handle, |s| (s.vk, s.stage))
                 .map_err(|_| CommandError::InvalidShaderObject)?;
 
@@ -70,10 +68,10 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         Ok(())
     }
 
-    pub fn set_dynamic_state(&mut self, context: &Context, state: &DynamicState) {
+    pub fn set_dynamic_state(&mut self, state: &DynamicState) {
         // I got a little lazy with this function
         let cmd = self.recording.vk;
-        let dev = &self.device.vk;
+        let dev = &self.context.device.vk;
 
         unsafe {
             if let Some(v) = state.viewport {
@@ -139,7 +137,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
                 dev.cmd_set_depth_bias_enable(cmd, e);
             }
 
-            if let Some(ext3) = &context.device.ext.extended_dynamic_state3 {
+            if let Some(ext3) = &self.context.device.ext.extended_dynamic_state3 {
                 if let Some(m) = state.polygon_mode {
                     ext3.cmd_set_polygon_mode(cmd, m.into());
                 }
@@ -186,23 +184,22 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
     pub fn bind_descriptor_sets(
         &mut self,
-        context: &Context,
         layout: &PipelineLayoutHandle,
         first_set: u32,
         sets: &[DescriptorSetHandle],
         dynamic_offsets: &[u32],
     ) -> Result<(), CommandError> {
-        let vk_layout = context.resources.pipeline_layouts
+        let vk_layout = self.context.resources.pipeline_layouts
             .with(layout, |l| l.vk)
             .map_err(|_| CommandError::InvalidLayout)?;
 
         let vk_sets: Vec<vk::DescriptorSet> = sets.iter()
-            .map(|h| context.resources.descriptor_sets.with(h, |s| s.vk))
+            .map(|h| self.context.resources.descriptor_sets.with(h, |s| s.vk))
             .collect::<Result<_, _>>()
             .map_err(|_| CommandError::InvalidDescriptorSet)?;
 
         unsafe {
-            self.device.vk.cmd_bind_descriptor_sets(
+            self.context.device.vk.cmd_bind_descriptor_sets(
                 self.recording.vk,
                 vk::PipelineBindPoint::GRAPHICS,
                 vk_layout,
@@ -217,13 +214,12 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
     pub fn push_constants<T: Sized>(
         &mut self,
-        context: &Context,
         layout: &PipelineLayoutHandle,
         stages: ShaderStages,
         offset: u32,
         data: &T,
     ) -> Result<(), CommandError> {
-        let vk_layout = context.resources.pipeline_layouts
+        let vk_layout = self.context.resources.pipeline_layouts
             .with(layout, |l| l.vk)
             .map_err(|_| CommandError::InvalidLayout)?;
 
@@ -232,7 +228,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         };
 
         unsafe {
-            self.device.vk.cmd_push_constants(
+            self.context.device.vk.cmd_push_constants(
                 self.recording.vk,
                 vk_layout,
                 stages.into(),
@@ -246,17 +242,16 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
     pub fn bind_vertex_buffer(
         &mut self,
-        context: &Context,
         binding: u32,
         buffer: &BufferHandle,
         offset: u64,
     ) -> Result<(), CommandError> {
-        let vk_buffer = context.resources.buffers
+        let vk_buffer = self.context.resources.buffers
             .with(buffer, |b| b.vk)
             .map_err(|_| CommandError::InvalidBuffer)?;
 
         unsafe {
-            self.device.vk.cmd_bind_vertex_buffers(
+            self.context.device.vk.cmd_bind_vertex_buffers(
                 self.recording.vk,
                 binding,
                 &[vk_buffer],
@@ -269,17 +264,16 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
     pub fn bind_index_buffer(
         &mut self,
-        context: &Context,
         buffer: &BufferHandle,
         offset: u64,
         index_type: IndexType,
     ) -> Result<(), CommandError> {
-        let vk_buffer = context.resources.buffers
+        let vk_buffer = self.context.resources.buffers
             .with(buffer, |b| b.vk)
             .map_err(|_| CommandError::InvalidBuffer)?;
 
         unsafe {
-            self.device.vk.cmd_bind_index_buffer(
+            self.context.device.vk.cmd_bind_index_buffer(
                 self.recording.vk,
                 vk_buffer,
                 offset,
@@ -292,7 +286,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
     pub fn draw(&mut self, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) {
         unsafe {
-            self.device.vk.cmd_draw(
+            self.context.device.vk.cmd_draw(
                 self.recording.vk,
                 vertex_count,
                 instance_count,
@@ -311,7 +305,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         first_instance: u32,
     ) {
         unsafe {
-            self.device.vk.cmd_draw_indexed(
+            self.context.device.vk.cmd_draw_indexed(
                 self.recording.vk,
                 index_count,
                 instance_count,
@@ -325,7 +319,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
 impl<'rec, 'dev> Drop for RenderPass<'rec, 'dev> {
     fn drop(&mut self) {
-        unsafe { self.device.vk.cmd_end_rendering(self.recording.vk); }
+        unsafe { self.context.device.vk.cmd_end_rendering(self.recording.vk); }
     }
 }
 

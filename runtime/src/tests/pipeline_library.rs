@@ -164,10 +164,10 @@ impl GfxTest for PipelineLibrary {
 
         {
             let mut pass = cmd_record.begin_rendering(ctx, &render_targets)?;
-            pass.bind_graphics_pipeline(ctx, &state.left_pipeline)?;
-            pass.set_dynamic_state(ctx, &dynamic_state);
+            pass.bind_graphics_pipeline(&state.left_pipeline)?;
+            pass.set_dynamic_state(&dynamic_state);
             pass.draw(3, 1, 0, 0);
-            pass.bind_graphics_pipeline(ctx, &state.right_pipeline)?;
+            pass.bind_graphics_pipeline(&state.right_pipeline)?;
             pass.draw(3, 1, 0, 0);
         }
 

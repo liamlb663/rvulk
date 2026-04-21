@@ -68,7 +68,7 @@ impl<'a> Recording<'a> {
 
     pub fn begin_rendering<'rec>(
         &'rec mut self,
-        context: &Context,
+        context: &'rec Context,
         rt: &RenderTargets,
     ) -> Result<RenderPass<'rec, 'a>, CommandError> {
         let color_attachments =
@@ -94,7 +94,7 @@ impl<'a> Recording<'a> {
             self.device.vk.cmd_begin_rendering(self.vk, &rendering_info);
         }
 
-        Ok(RenderPass::new(self.device, self))
+        Ok(RenderPass::new(context, self))
     }
 
     pub fn blit_image(
