@@ -55,7 +55,7 @@ pub struct DescriptorTest {
 }
 
 impl GfxTest for DescriptorTest {
-    fn name(&self) -> &str { "DescriptorTest" }
+    fn name(&self) -> &str { "Descriptor" }
 
     fn required_features(&self) -> Features { Features::empty() }
 

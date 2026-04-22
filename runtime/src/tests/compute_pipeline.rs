@@ -52,7 +52,7 @@ pub struct ComputePipelineTest {
 }
 
 impl GfxTest for ComputePipelineTest {
-    fn name(&self) -> &str { "ComputePipelineTest" }
+    fn name(&self) -> &str { "ComputePipeline" }
 
     fn required_features(&self) -> Features { Features::empty() }
 
@@ -124,7 +124,7 @@ impl GfxTest for ComputePipelineTest {
         let comp = ShaderBinary::from_ir(ctx, comp_ir)?;
 
         let pipeline_info = ComputePipelineBuilder::new(layout)
-            .build_with_name("Compute Pipeline Test");
+            .build_with_name("Compute Pipeline pipeline");
         let pipeline = ComputePipeline::new(ctx, &pipeline_info, &comp, None)?;
 
         ctx.resources.pipeline_layouts.destroy(layout, 0)?;

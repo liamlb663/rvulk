@@ -10,4 +10,5 @@ pub mod vertex_input_derive;
 pub mod vertex_input_instanced;
 pub mod compute_pipeline;
 pub mod compute_shader_object;
+pub mod push_constants;
 

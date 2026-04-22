@@ -53,7 +53,7 @@ pub struct ShaderObjectTest {
 }
 
 impl GfxTest for ShaderObjectTest {
-    fn name(&self) -> &str { "ShaderObjectTest" }
+    fn name(&self) -> &str { "ShaderObject" }
 
     fn required_features(&self) -> Features { Features::SHADER_OBJECT }
 
