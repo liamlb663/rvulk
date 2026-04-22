@@ -124,6 +124,32 @@ impl DescriptorSet {
                     image_range: Some(start..image_infos.len()),
                 })
             },
+            DescriptorWrite::Sampler { binding, array_element, sampler } => {
+                let vk_sampler = context.resources.samplers.with(sampler, |s| s.vk).ok()?;
+                let start = image_infos.len();
+                image_infos.push(vk::DescriptorImageInfo::default().sampler(vk_sampler));
+                Some(Entry {
+                    binding: *binding,
+                    array_element: *array_element,
+                    ty: vk::DescriptorType::SAMPLER,
+                    buffer_range: None,
+                    image_range: Some(start..image_infos.len()),
+                })
+            },
+            DescriptorWrite::CombinedImageSampler { binding, array_element, sampler, view, layout } => {
+                let vk_sampler = context.resources.samplers.with(sampler, |s| s.vk).ok()?;
+                let vk_view = context.resources.image_views.with(view, |v| v.vk).ok()?;
+                let start = image_infos.len();
+                image_infos.push(vk::DescriptorImageInfo::default()
+                    .sampler(vk_sampler).image_view(vk_view).image_layout((*layout).into()));
+                Some(Entry {
+                    binding: *binding,
+                    array_element: *array_element,
+                    ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                    buffer_range: None,
+                    image_range: Some(start..image_infos.len()),
+                })
+            },
         }).collect();
 
         let vk_writes: Vec<vk::WriteDescriptorSet> = entries.iter().map(|e| {

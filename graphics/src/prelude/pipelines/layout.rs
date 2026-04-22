@@ -1,6 +1,6 @@
 use ash::vk;
 use bitflags::bitflags;
-use crate::prelude::{BufferHandle, ImageViewHandle, ImageLayout, DescriptorPoolHandle, PipelineLayoutHandle};
+use crate::prelude::{BufferHandle, ImageViewHandle, ImageLayout, DescriptorPoolHandle, PipelineLayoutHandle, SamplerHandle};
 
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -120,9 +120,11 @@ pub struct DescriptorSetInfo {
 }
 
 pub enum DescriptorWrite {
-    UniformBuffer { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
-    StorageBuffer  { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
-    SampledImage   { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
-    StorageImage   { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
+    UniformBuffer        { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
+    StorageBuffer        { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
+    SampledImage         { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
+    StorageImage         { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
+    Sampler              { binding: u32, array_element: u32, sampler: SamplerHandle },
+    CombinedImageSampler { binding: u32, array_element: u32, sampler: SamplerHandle, view: ImageViewHandle, layout: ImageLayout },
 }
 

@@ -5,6 +5,7 @@ use crate::core::resources::{
     buffer::Buffer,
     image::Image,
     image_view::ImageView,
+    sampler::Sampler,
     descriptor::{
         pool::DescriptorPool,
         set::DescriptorSet,
@@ -22,6 +23,7 @@ pub struct ResourceStore {
     pub buffers: Arena<BufferKey, Buffer>,
     pub images: Arena<ImageKey, Image>,
     pub image_views: Arena<ImageViewKey, ImageView>,
+    pub samplers: Arena<SamplerKey, Sampler>,
     pub pipeline_layouts: Arena<PipelineLayoutKey, PipelineLayout>,
     pub graphics_pipelines: Arena<GraphicsPipelineKey, GraphicsPipeline>,
     pub compute_pipelines: Arena<ComputePipelineKey, ComputePipeline>,
@@ -42,6 +44,7 @@ impl ResourceStore {
             buffers: Arena::new(),
             images: Arena::new(),
             image_views: Arena::new(),
+            samplers: Arena::new(),
             pipeline_layouts: Arena::new(),
             graphics_pipelines: Arena::new(),
             compute_pipelines: Arena::new(),
@@ -54,6 +57,7 @@ impl ResourceStore {
     pub fn free_ready(&self, completed: u64) {
         drop(self.images.collect_ready(completed));
         drop(self.image_views.collect_ready(completed));
+        drop(self.samplers.collect_ready(completed));
         drop(self.buffers.collect_ready(completed));
         drop(self.pipeline_layouts.collect_ready(completed));
         drop(self.graphics_pipelines.collect_ready(completed));
@@ -84,6 +88,14 @@ impl ResourceStore {
                 view.name.clone().unwrap_or("[unnamed]".into()));
 
             drop(view);
+        }
+
+        let samplers_left = self.samplers.collect_all();
+        for sampler in samplers_left {
+            gfx_warn!("Sampler: {:?} not properly destroyed!",
+                sampler.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(sampler);
         }
 
         let buffers_left = self.buffers.collect_all();

@@ -11,4 +11,5 @@ pub mod vertex_input_instanced;
 pub mod compute_pipeline;
 pub mod compute_shader_object;
 pub mod push_constants;
+pub mod sampler;
 

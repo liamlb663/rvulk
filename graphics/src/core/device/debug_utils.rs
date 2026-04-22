@@ -11,6 +11,7 @@ use crate::core::{
         buffer::Buffer,
         image::Image,
         image_view::ImageView,
+        sampler::Sampler,
         descriptor::{pool::DescriptorPool, set::DescriptorSet},
     },
     sync::{fence::Fence, semaphore::{BinarySemaphore, TimelineSemaphore}},
@@ -93,6 +94,10 @@ impl DebugUtils {
 
     pub(crate) fn name_shader_object(&self, shader: &ShaderObject, name: &str) {
         self.name(vk::ObjectType::SHADER_EXT, shader.vk, name);
+    }
+
+    pub(crate) fn name_sampler(&self, sampler: &Sampler, name: &str) {
+        self.name(vk::ObjectType::SAMPLER, sampler.vk, name);
     }
 
     pub(crate) fn name_descriptor_pool(&self, pool: &DescriptorPool, name: &str) {

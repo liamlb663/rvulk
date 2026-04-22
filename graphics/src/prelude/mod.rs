@@ -31,5 +31,8 @@ pub use buffers::*;
 pub mod pipelines;
 pub use pipelines::*;
 
+pub mod samplers;
+pub use samplers::*;
+
 pub use graphics_macros::VertexInput;
 
