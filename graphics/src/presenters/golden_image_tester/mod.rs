@@ -9,10 +9,19 @@ use super::buffer_presenter::{BufferPresenter, BufferPresenterCreateError, Buffe
 
 pub type GoldenImageTesterCreateInfo = BufferPresenterCreateInfo;
 
+#[derive(Debug, Clone)]
+pub enum CompareStrategy {
+    Exact,
+    AbsoluteError { max_error: u8 },
+    Psnr { min_db: f64 },
+}
+
 #[derive(Debug)]
 pub enum FrameCompareResult {
     Pass,
     Fail,
+    FailAbsoluteError { max_delta: u8 },
+    FailPsnr { measured_db: f64 },
     Error(String),
 }
 
@@ -21,6 +30,7 @@ pub struct GoldenImageTester {
     reference_dir: PathBuf,
     prefix: String,
     zero_pad: usize,
+    strategy: CompareStrategy,
     results: Vec<(u32, FrameCompareResult)>,
 }
 
@@ -36,6 +46,7 @@ impl GoldenImageTester {
             reference_dir: PathBuf::from("./reference"),
             prefix: "frame_".to_string(),
             zero_pad: 4,
+            strategy: CompareStrategy::Exact,
             results: Vec::new(),
         })
     }
@@ -44,12 +55,70 @@ impl GoldenImageTester {
         self.reference_dir = dir.as_ref().to_path_buf();
     }
 
+    pub fn set_strategy(&mut self, strategy: CompareStrategy) {
+        self.strategy = strategy;
+    }
+
     pub fn results(&self) -> &[(u32, FrameCompareResult)] {
         &self.results
     }
 
     pub fn all_passed(&self) -> bool {
-        self.results.iter().all(|(_, r)| matches!(r, FrameCompareResult::Pass))
+        self.results
+            .iter()
+            .all(|(_, r)| matches!(r, FrameCompareResult::Pass))
+    }
+
+    pub fn any_failed(&self) -> bool {
+        !self.all_passed()
+    }
+
+    fn compare(&self, reference: &[u8], frame: &[u8]) -> FrameCompareResult {
+        match self.strategy {
+            CompareStrategy::Exact => {
+                if reference == frame {
+                    FrameCompareResult::Pass
+                } else {
+                    FrameCompareResult::Fail
+                }
+            }
+            CompareStrategy::AbsoluteError { max_error } => {
+                let worst = reference
+                    .iter()
+                    .zip(frame.iter())
+                    .map(|(&a, &b)| a.abs_diff(b))
+                    .max()
+                    .unwrap_or(0);
+                if worst <= max_error {
+                    FrameCompareResult::Pass
+                } else {
+                    FrameCompareResult::FailAbsoluteError { max_delta: worst }
+                }
+            }
+            CompareStrategy::Psnr { min_db } => {
+                let mse: f64 = reference
+                    .iter()
+                    .zip(frame.iter())
+                    .map(|(&a, &b)| {
+                        let d = a as f64 - b as f64;
+                        d * d
+                    })
+                    .sum::<f64>()
+                    / reference.len() as f64;
+
+                // Identical images → infinite PSNR → always pass.
+                if mse == 0.0 {
+                    return FrameCompareResult::Pass;
+                }
+
+                let psnr = 20.0 * (255.0_f64).log10() - 10.0 * mse.log10();
+                if psnr >= min_db {
+                    FrameCompareResult::Pass
+                } else {
+                    FrameCompareResult::FailPsnr { measured_db: psnr }
+                }
+            }
+        }
     }
 
     fn reference_path(&self, frame_number: u32) -> PathBuf {
@@ -96,10 +165,8 @@ impl Presenter for GoldenImageTester {
                         "Dimension mismatch: reference {}x{}, frame {}x{}",
                         w, h, frame.extent[0], frame.extent[1],
                     ))
-                } else if ref_rgba.as_raw() == &frame.data {
-                    FrameCompareResult::Pass
                 } else {
-                    FrameCompareResult::Fail
+                    self.compare(ref_rgba.as_raw(), &frame.data)
                 }
             }
         };

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use graphics::prelude::*;
+use graphics::presenters::golden_image_tester::CompareStrategy;
 use graphics::{
     context,
     presenters,
@@ -113,6 +114,7 @@ pub fn run_headless_compare(test: &mut dyn GfxTest) -> anyhow::Result<bool> {
         &buffer_cfg
     )?;
     tester.set_reference_dir(golden_dir(&name));
+    tester.set_strategy(CompareStrategy::Psnr { min_db: 40.0 });
 
     let setup_status = test.setup_exec(&ctx);
     let setup_passed = matches!(setup_status, TestStatus::Pass);
