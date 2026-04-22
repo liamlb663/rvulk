@@ -22,14 +22,19 @@ pub enum AcquireSync<'a> {
     Binary(&'a BinarySemaphore),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AcquiredImageSync {
+    pub desired_layout: ImageLayout,
+    pub desired_syncpoint: SyncPoint,
+    pub acquire_syncpoint: SyncPoint,
+}
+
 pub struct AcquiredImage {
     pub index: u32,
     pub image: ImageHandle,
     pub view: ImageViewHandle,
     pub extent: [u32; 2],
-    pub desired_layout: ImageLayout,
-    pub desired_syncpoint: SyncPoint,
-    pub acquire_syncpoint: SyncPoint,
+    pub sync: AcquiredImageSync,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -81,8 +86,7 @@ impl PresenterErrorExt for PresentError {
 pub trait Presenter {
     fn acquire_image(&mut self, timeout: u64, acquire: &AcquireSync) -> Result<AcquiredImage, PresentError>;
     fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), PresentError>;
-    fn desired_layout(&self) -> ImageLayout;
-    fn desired_syncpoint(&self) -> SyncPoint;
+    fn image_sync(&self) -> AcquiredImageSync;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

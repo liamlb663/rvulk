@@ -186,7 +186,7 @@ impl GfxTest for DrawIndexed {
         cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Undefined, ImageLayout::Attachment)
-                .with_src(acquired_image.acquire_syncpoint)
+                .with_src(acquired_image.sync.acquire_syncpoint)
                 .with_dst(SyncPoint::COLOR_ATTACHMENT_WRITE),
         ])?;
 
@@ -217,9 +217,9 @@ impl GfxTest for DrawIndexed {
 
         cmd_record.pipeline_barrier(&[
             ImageBarrier::new(acquired_image.image, Aspect::Color)
-                .with_layouts(ImageLayout::Attachment, acquired_image.desired_layout)
+                .with_layouts(ImageLayout::Attachment, acquired_image.sync.desired_layout)
                 .with_src(SyncPoint::COLOR_ATTACHMENT_WRITE)
-                .with_dst(SyncPoint::TRANSFER_READ),
+                .with_dst(acquired_image.sync.desired_syncpoint),
         ])?;
 
         Ok(TestStatus::Pass)

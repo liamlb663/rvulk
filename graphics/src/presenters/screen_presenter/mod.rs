@@ -291,9 +291,7 @@ impl Presenter for ScreenPresenter {
             image: self.bundle.images[image_index as usize],
             view: self.bundle.image_views[image_index as usize],
             extent: self.cfg.extent,
-            desired_layout: self.desired_layout(),
-            desired_syncpoint: self.desired_syncpoint(),
-            acquire_syncpoint: SyncPoint::new(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::NONE),
+            sync: self.image_sync(),
         })
     }
 
@@ -322,12 +320,12 @@ impl Presenter for ScreenPresenter {
         Ok(())
     }
 
-    fn desired_layout(&self) -> ImageLayout {
-        ImageLayout::Present
-    }
-
-    fn desired_syncpoint(&self) -> SyncPoint {
-        SyncPoint::new(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::NONE)
+    fn image_sync(&self) -> AcquiredImageSync {
+        AcquiredImageSync {
+            desired_layout: ImageLayout::Present,
+            desired_syncpoint: SyncPoint::new(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::NONE),
+            acquire_syncpoint: SyncPoint::new(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::NONE),
+        }
     }
 }
 

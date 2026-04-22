@@ -176,11 +176,7 @@ impl Presenter for GoldenImageTester {
         Ok(())
     }
 
-    fn desired_layout(&self) -> ImageLayout {
-        self.inner.desired_layout()
-    }
-
-    fn desired_syncpoint(&self) -> SyncPoint {
-        self.inner.desired_syncpoint()
+    fn image_sync(&self) -> AcquiredImageSync {
+        self.inner.image_sync()
     }
 }
