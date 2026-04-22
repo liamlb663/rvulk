@@ -229,6 +229,8 @@ impl Presenter for BufferPresenter {
             view: frame.image_view,
             extent: self.extent,
             desired_layout: self.desired_layout(),
+            desired_syncpoint: self.desired_syncpoint(),
+            acquire_syncpoint: SyncPoint::NONE,
         };
 
         match acquire {
@@ -334,6 +336,10 @@ impl Presenter for BufferPresenter {
 
     fn desired_layout(&self) -> ImageLayout {
         ImageLayout::CopySrc
+    }
+
+    fn desired_syncpoint(&self) -> SyncPoint {
+        SyncPoint::TRANSFER_READ
     }
 }
 

@@ -122,4 +122,8 @@ impl Presenter for FilePresenter {
     fn desired_layout(&self) -> ImageLayout {
         self.inner.desired_layout()
     }
+
+    fn desired_syncpoint(&self) -> SyncPoint {
+        self.inner.desired_syncpoint()
+    }
 }

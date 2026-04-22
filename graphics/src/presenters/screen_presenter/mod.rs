@@ -292,6 +292,8 @@ impl Presenter for ScreenPresenter {
             view: self.bundle.image_views[image_index as usize],
             extent: self.cfg.extent,
             desired_layout: self.desired_layout(),
+            desired_syncpoint: self.desired_syncpoint(),
+            acquire_syncpoint: SyncPoint::new(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::NONE),
         })
     }
 
@@ -323,6 +325,10 @@ impl Presenter for ScreenPresenter {
     fn desired_layout(&self) -> ImageLayout {
         ImageLayout::Present
     }
+
+    fn desired_syncpoint(&self) -> SyncPoint {
+        SyncPoint::new(PipelineStages::COLOR_ATTACHMENT_OUTPUT, AccessFlags::NONE)
+    }
 }
 
 impl Drop for ScreenPresenter {
@@ -330,3 +336,4 @@ impl Drop for ScreenPresenter {
         self.bundle.destroy(&self.context, &self.swapchain_loader);
     }
 }
+

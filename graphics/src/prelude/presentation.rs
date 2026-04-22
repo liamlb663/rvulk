@@ -28,6 +28,8 @@ pub struct AcquiredImage {
     pub view: ImageViewHandle,
     pub extent: [u32; 2],
     pub desired_layout: ImageLayout,
+    pub desired_syncpoint: SyncPoint,
+    pub acquire_syncpoint: SyncPoint,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -80,6 +82,7 @@ pub trait Presenter {
     fn acquire_image(&mut self, timeout: u64, acquire: &AcquireSync) -> Result<AcquiredImage, PresentError>;
     fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), PresentError>;
     fn desired_layout(&self) -> ImageLayout;
+    fn desired_syncpoint(&self) -> SyncPoint;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

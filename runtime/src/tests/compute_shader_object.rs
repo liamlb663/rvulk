@@ -163,7 +163,7 @@ impl GfxTest for ComputeShaderObjectTest {
                 .with_dst(SyncPoint::TRANSFER_READ),
             ImageBarrier::new(acquired_image.image, Aspect::Color)
                 .with_layouts(ImageLayout::Undefined, ImageLayout::CopyDst)
-                .with_src(SyncPoint::NONE)
+                .with_src(acquired_image.acquire_syncpoint)
                 .with_dst(SyncPoint::TRANSFER_WRITE),
         ])?;
 

@@ -181,7 +181,7 @@ where
     queue.submit(
         &ctx.device,
         &[commands::submit::SubmitInfo {
-            wait_semaphores: &[WaitSemaphore::Binary(&image_available, PipelineStages::TRANSFER)],
+            wait_semaphores: &[WaitSemaphore::Binary(&image_available, PipelineStages::COLOR_ATTACHMENT_OUTPUT)],
             command_buffers: &[&buf],
             signal_semaphores: &[SignalSemaphore::Binary(
                 &render_finished,

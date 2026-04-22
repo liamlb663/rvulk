@@ -88,6 +88,7 @@ impl From<AccessFlags> for vk::AccessFlags2 {
     }
 }
 
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SyncPoint {
     pub stage: PipelineStages,
     pub access: AccessFlags,
