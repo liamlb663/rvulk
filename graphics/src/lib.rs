@@ -4,6 +4,7 @@ pub mod window;
 pub mod prelude;
 pub mod resource_store;
 pub mod presenters;
+pub mod frame_graph;
 
 mod util;
 
