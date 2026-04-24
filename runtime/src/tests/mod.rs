@@ -13,4 +13,5 @@ pub mod compute_pipeline;
 pub mod compute_shader_object;
 pub mod push_constants;
 pub mod sampler;
+pub mod frame_graph;
 
