@@ -55,7 +55,7 @@ impl GfxTest for CornflowerBlue {
             ||{}
         );
 
-        Ok(TestStatus::Pass)
+        Ok(TestStatus::Skip("Unfinished"))
     }
 
     fn render(
@@ -93,7 +93,7 @@ impl GfxTest for CornflowerBlue {
                 .with_dst(acquired_image.sync.desired_syncpoint),
         ])?;
 
-        Ok(TestStatus::Pass)
+        Ok(TestStatus::Skip("Unfinished"))
     }
 }
 

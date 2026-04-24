@@ -70,17 +70,17 @@ impl From<ImageFormat> for vk::Format {
             ImageFormat::R8G8B8A8Srgb => vk::Format::R8G8B8A8_SRGB,
             ImageFormat::B8G8R8A8Unorm => vk::Format::B8G8R8A8_UNORM,
             ImageFormat::B8G8R8A8Srgb => vk::Format::B8G8R8A8_SRGB,
- 
+
             ImageFormat::R16G16B16A16Sfloat => vk::Format::R16G16B16A16_SFLOAT,
             ImageFormat::R32G32B32A32Sfloat => vk::Format::R32G32B32A32_SFLOAT,
- 
+
             ImageFormat::A2B10G10R10Unorm => vk::Format::A2B10G10R10_UNORM_PACK32,
 
             ImageFormat::D16Unorm => vk::Format::D16_UNORM,
             ImageFormat::D32Sfloat => vk::Format::D32_SFLOAT,
             ImageFormat::D24UnormS8Uint => vk::Format::D24_UNORM_S8_UINT,
             ImageFormat::D32SfloatS8Uint => vk::Format::D32_SFLOAT_S8_UINT,
- 
+
             ImageFormat::Bc1RgbaUnorm => vk::Format::BC1_RGBA_UNORM_BLOCK,
             ImageFormat::Bc1RgbaSrgb => vk::Format::BC1_RGBA_SRGB_BLOCK,
             ImageFormat::Bc3Unorm => vk::Format::BC3_UNORM_BLOCK,
