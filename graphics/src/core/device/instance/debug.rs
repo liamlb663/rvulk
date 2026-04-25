@@ -141,6 +141,8 @@ pub(crate) unsafe extern "system" fn debug_callback(
     (0x822806fa, "TODO: why is this suppressed?"),
     (0xb3f87f7d, "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
                   warning fires on pipeline library pieces even when it's present"),
+    (948173112,  "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
+                  warning fires on pipeline library pieces even when it's present"),
     ];
 
     if let Some((_, reason)) = hidden_messages
