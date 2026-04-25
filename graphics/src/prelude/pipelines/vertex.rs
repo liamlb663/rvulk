@@ -78,6 +78,29 @@ impl VertexLayout {
         self
     }
 
+    pub(crate) fn to_vk_bindings_2ext(&self) -> Vec<vk::VertexInputBindingDescription2EXT<'_>> {
+        self.bindings.iter().map(|b| {
+            vk::VertexInputBindingDescription2EXT::default()
+                .binding(b.binding)
+                .stride(b.stride)
+                .input_rate(match b.input_rate {
+                    VertexInputRate::Vertex   => vk::VertexInputRate::VERTEX,
+                    VertexInputRate::Instance => vk::VertexInputRate::INSTANCE,
+                })
+                .divisor(1)
+        }).collect()
+    }
+
+    pub(crate) fn to_vk_attributes_2ext(&self) -> Vec<vk::VertexInputAttributeDescription2EXT<'_>> {
+        self.attributes.iter().map(|a| {
+            vk::VertexInputAttributeDescription2EXT::default()
+                .location(a.location)
+                .binding(a.binding)
+                .format(a.format.into())
+                .offset(a.offset)
+        }).collect()
+    }
+
     pub(crate) fn to_vk_bindings(&self) -> Vec<vk::VertexInputBindingDescription> {
         self.bindings.iter().map(|b| {
             vk::VertexInputBindingDescription::default()

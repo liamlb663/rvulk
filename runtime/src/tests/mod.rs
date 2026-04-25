@@ -2,6 +2,7 @@ pub mod cornflower_blue;
 pub mod pipeline_vanilla;
 pub mod pipeline_library;
 pub mod shader_object;
+pub mod shader_object_vertex_input;
 pub mod descriptors;
 pub mod draw_indexed;
 pub mod draw_instanced;

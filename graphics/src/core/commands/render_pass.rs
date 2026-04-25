@@ -6,6 +6,7 @@ use crate::context::Context;
 use super::buffer::CommandError;
 use super::recording::Recording;
 use crate::core::pipelines::shader_object::ShaderObjectSet;
+use crate::prelude::VertexLayout;
 
 pub struct RenderPass<'rec, 'dev> {
     context: &'rec Context,
@@ -64,6 +65,10 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
         unsafe {
             ext.cmd_bind_shaders(self.recording.vk, &stages, &vk_shaders);
+
+            if let Some(vi_ext) = &self.context.device.ext.vertex_input_dynamic_state {
+                vi_ext.cmd_set_vertex_input(self.recording.vk, &[], &[]);
+            }
         }
 
         Ok(())
@@ -180,6 +185,14 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
                     ext3.cmd_set_logic_op_enable(cmd, e);
                 }
             }
+        }
+    }
+
+    pub fn set_vertex_input(&mut self, layout: &VertexLayout) {
+        if let Some(vi_ext) = &self.context.device.ext.vertex_input_dynamic_state {
+            let bindings = layout.to_vk_bindings_2ext();
+            let attributes = layout.to_vk_attributes_2ext();
+            unsafe { vi_ext.cmd_set_vertex_input(self.recording.vk, &bindings, &attributes); }
         }
     }
 

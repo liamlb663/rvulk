@@ -124,6 +124,7 @@ pub enum DeviceCreateError {
 pub(crate) struct DeviceExtensions {
     pub shader_object: Option<ash::ext::shader_object::Device>,
     pub extended_dynamic_state3: Option<ash::ext::extended_dynamic_state3::Device>,
+    pub vertex_input_dynamic_state: Option<ash::ext::vertex_input_dynamic_state::Device>,
 }
 
 pub struct Device {
@@ -151,6 +152,8 @@ impl Device {
                 .then(|| ash::ext::shader_object::Device::new(&instance.vk, &logical_device)),
             extended_dynamic_state3: has_shader_object
                 .then(|| ash::ext::extended_dynamic_state3::Device::new(&instance.vk, &logical_device)),
+            vertex_input_dynamic_state: has_shader_object
+                .then(|| ash::ext::vertex_input_dynamic_state::Device::new(&instance.vk, &logical_device)),
         };
 
         Ok(Self {
