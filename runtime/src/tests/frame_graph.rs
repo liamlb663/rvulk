@@ -1,19 +1,25 @@
-use graphics::{core::device::features::Features, frame_graph::{FrameGraph, ImageExtent, PassKind, ResourceLifetime, VirtualImageDesc, VirtualResourceDesc}};
+use graphics::{
+    core::device::features::Features,
+    frame_graph::{
+        FrameGraph, FrameGraphLayout, ImageExtent, PassKind, ResourceLifetime, VirtualImageDesc, VirtualResourceDesc
+    }
+};
 use runtime_macros::gfx_test;
 use smallvec::smallvec;
 
 use crate::gfx_test::*;
 
 struct State {
+    frame_graph: FrameGraph,
 }
 
 #[gfx_test]
 #[derive(Default)]
-pub struct CornflowerBlue {
+pub struct FrameGraphTest {
     state: Option<State>,
 }
 
-impl GfxTest for CornflowerBlue {
+impl GfxTest for FrameGraphTest {
     fn name(&self) -> &str { "FrameGraph" }
 
     fn required_features(&self) -> Features {
@@ -21,7 +27,7 @@ impl GfxTest for CornflowerBlue {
     }
 
     fn setup(&mut self, _ctx: &Arc<Context>) -> anyhow::Result<TestStatus> {
-        let mut fg = FrameGraph::default();
+        let mut fg = FrameGraphLayout::new();
 
         let example_buffer = fg.add_resource(
             "Example Buffer",
@@ -55,7 +61,13 @@ impl GfxTest for CornflowerBlue {
             ||{}
         );
 
-        Ok(TestStatus::Skip("Unfinished"))
+        let frame_graph = fg.compile();
+
+        self.state = Some(State {
+            frame_graph,
+        });
+
+        Ok(TestStatus::Pass)
     }
 
     fn render(

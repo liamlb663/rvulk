@@ -1,8 +1,10 @@
 use crate::prelude::*;
 
+mod compilation;
+
 #[derive(Clone, Copy)]
 pub struct ResourceId(usize);
-
+#[derive(Clone, Copy)]
 pub struct PassId(usize);
 
 pub enum ImageExtent {
@@ -50,6 +52,7 @@ pub struct PassNode {
     pub kind: PassKind,
     pub reads: Vec<ResourceAccess>,
     pub writes: Vec<ResourceAccess>,
+    pub write_to_output: bool,
     pub execute: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -86,18 +89,20 @@ impl PassBuilder {
             kind: self.kind,
             reads: self.reads,
             writes: self.writes,
+            write_to_output: self.write_to_output,
             execute: Box::new(execute),
         }
     }
 }
 
-#[derive(Default)]
-pub struct FrameGraph {
+pub struct FrameGraphLayout {
     pub passes: Vec<PassNode>,
     pub resources: Vec<ResourceNode>,
 }
 
-impl FrameGraph {
+impl FrameGraphLayout {
+    pub fn new() -> Self { Self { passes: vec![], resources: vec![] } }
+
     pub fn add_resource(
         &mut self,
         name: impl Into<String>,
@@ -130,5 +135,21 @@ impl FrameGraph {
         let pass_node = builder.build::<E>(execute);
         self.passes.push(pass_node);
     }
+
+    pub fn compile(&mut self) -> FrameGraph {
+        let order = compilation::get_execution_order(self);
+        //create transient resources + anscilary resources (sync sources, images, buffers, etc)
+        //get ready to run
+
+        FrameGraph { execute_order: order }
+    }
 }
+
+pub struct FrameGraph {
+    execute_order: Vec<PassId>,
+}
+
+impl FrameGraph {
+}
+
 
