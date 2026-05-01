@@ -100,3 +100,21 @@ pub fn get_execution_order(layout: &FrameGraphLayout) -> Vec<PassId> {
     living_ordered
 }
 
+pub fn get_image_barrier(image: ImageHandle, desc: &VirtualImageDesc, src: &ResourceAccess, dst: &ResourceAccess) -> ImageBarrier {
+    ImageBarrier {
+        image,
+        aspect: Aspect::Color,
+        old_layout: src.layout,
+        new_layout: dst.layout,
+        src_stage: src.sync.stage,
+        src_access: src.sync.access,
+        dst_stage: dst.sync.stage,
+        dst_access: dst.sync.access,
+        base_mip: 0,
+        mip_count: desc.mip_levels,
+        base_layer: 0,
+        layer_count: desc.image_type.size,
+    }
+}
+
+

@@ -1,4 +1,5 @@
 use graphics::{
+    prelude::*,
     core::device::features::Features,
     frame_graph::{
         FrameGraph, FrameGraphLayout, ImageExtent, PassKind, ResourceLifetime, VirtualImageDesc, VirtualResourceDesc
@@ -26,7 +27,7 @@ impl GfxTest for FrameGraphTest {
         Features::empty()
     }
 
-    fn setup(&mut self, _ctx: &Arc<Context>) -> anyhow::Result<TestStatus> {
+    fn setup(&mut self, ctx: &Arc<Context>) -> anyhow::Result<TestStatus> {
         let mut fg = FrameGraphLayout::new();
 
         let example_buffer = fg.add_resource(
@@ -37,7 +38,10 @@ impl GfxTest for FrameGraphTest {
                 usage:
                     ImageUsage::TRANSIENT |
                     ImageUsage::SAMPLED |
-                    ImageUsage::INPUT_ATTACHMENT
+                    ImageUsage::INPUT_ATTACHMENT,
+                image_type: ImageType::new(ImageDimension::D2, 1),
+                mip_levels: 1,
+                samples: SampleCount::X1,
             }),
             ResourceLifetime::Transient
         );
@@ -61,7 +65,7 @@ impl GfxTest for FrameGraphTest {
             ||{}
         );
 
-        let frame_graph = fg.compile();
+        let frame_graph = fg.compile(ctx);
 
         self.state = Some(State {
             frame_graph,

@@ -1,4 +1,4 @@
-use crate::prelude::*;
+use crate::{context::Context, prelude::*};
 
 mod compilation;
 
@@ -16,6 +16,9 @@ pub struct VirtualImageDesc {
     pub extent: ImageExtent,
     pub format: ImageFormat,
     pub usage: ImageUsage,
+    pub image_type: ImageType,
+    pub mip_levels: u32,
+    pub samples: SampleCount,
 }
 
 pub struct VirtualBufferDesc {
@@ -136,7 +139,7 @@ impl FrameGraphLayout {
         self.passes.push(pass_node);
     }
 
-    pub fn compile(&mut self) -> FrameGraph {
+    pub fn compile(&mut self, context: &Context) -> FrameGraph {
         let order = compilation::get_execution_order(self);
         //create transient resources + anscilary resources (sync sources, images, buffers, etc)
         //get ready to run
