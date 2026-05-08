@@ -2,6 +2,21 @@ use std::collections::VecDeque;
 
 use super::*;
 
+pub enum CompiledResourceData {
+    Image { desc: VirtualImageDesc, handle: ImageHandle },
+    Buffer { desc: VirtualBufferDesc, handle: BufferHandle },
+}
+
+pub struct CompiledResourceNode {
+    pub name: String,
+    pub lifetime: ResourceLifetime,
+    pub data: CompiledResourceData,
+}
+
+pub struct CompiledResources {
+    pub nodes: Vec<CompiledResourceNode>,
+}
+
 #[derive(Default, Clone)]
 struct PassDependancyInfo {
     dependants: Vec<PassId>,
@@ -89,12 +104,8 @@ pub fn get_execution_order(layout: &FrameGraphLayout) -> Vec<PassId> {
     let live = gather_live_passes(layout, &dep_info);
     let order = topo_sort(&dep_info);
 
-    let living_ordered: Vec<PassId> = order.iter().zip(live).
-        filter_map(|(&pass, is_alive)| if is_alive {
-            Some(pass)
-        } else {
-            None
-        })
+    let living_ordered: Vec<PassId> = order.into_iter()
+        .filter(|pass| live[pass.0])
         .collect();
 
     living_ordered
@@ -103,7 +114,7 @@ pub fn get_execution_order(layout: &FrameGraphLayout) -> Vec<PassId> {
 pub fn get_image_barrier(image: ImageHandle, desc: &VirtualImageDesc, src: &ResourceAccess, dst: &ResourceAccess) -> ImageBarrier {
     ImageBarrier {
         image,
-        aspect: Aspect::Color,
+        aspect: desc.format.aspect(),
         old_layout: src.layout,
         new_layout: dst.layout,
         src_stage: src.sync.stage,
@@ -115,6 +126,47 @@ pub fn get_image_barrier(image: ImageHandle, desc: &VirtualImageDesc, src: &Reso
         base_layer: 0,
         layer_count: desc.image_type.size,
     }
+}
+
+pub fn build_pass_barriers(
+    passes: &[PassNode],
+    order: &[PassId],
+    compiled: &CompiledResources,
+) -> Vec<Vec<ImageBarrier>> {
+    let mut current_state: Vec<Option<ResourceAccess>> = vec![None; compiled.nodes.len()];
+    let mut all_barriers = Vec::with_capacity(order.len());
+
+    for &pass_id in order {
+        let pass = &passes[pass_id.0];
+        let mut barriers = Vec::new();
+
+        for access in pass.reads.iter().chain(pass.writes.iter()) {
+            let idx = access.resource.0;
+            let node = &compiled.nodes[idx];
+
+            let CompiledResourceData::Image { desc, handle } = &node.data else { continue };
+
+            let needs_barrier = match &current_state[idx] {
+                None => true,
+                Some(prev) => prev.layout != access.layout || prev.sync != access.sync,
+            };
+
+            if needs_barrier {
+                let src = current_state[idx].unwrap_or(ResourceAccess {
+                    resource: access.resource,
+                    sync: SyncPoint::NONE,
+                    layout: ImageLayout::Undefined,
+                });
+                barriers.push(get_image_barrier(*handle, desc, &src, access));
+            }
+
+            current_state[idx] = Some(*access);
+        }
+
+        all_barriers.push(barriers);
+    }
+
+    all_barriers
 }
 
 

@@ -53,7 +53,7 @@ impl ImageView {
                 .layer_count(layer_count)
                 .base_mip_level(cfg.base_mip)
                 .level_count(mip_count)
-                .aspect_mask(desc.format.vk_aspect_flags());
+                .aspect_mask(desc.format.aspect().into());
 
             let info = vk::ImageViewCreateInfo::default()
                 .image(image.vk)

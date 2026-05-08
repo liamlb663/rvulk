@@ -36,3 +36,6 @@ pub use samplers::*;
 
 pub use graphics_macros::VertexInput;
 
+pub mod frame_graphs;
+pub use frame_graphs::*;
+

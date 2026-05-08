@@ -2,7 +2,7 @@ use graphics::{
     prelude::*,
     core::device::features::Features,
     frame_graph::{
-        FrameGraph, FrameGraphLayout, ImageExtent, PassKind, ResourceLifetime, VirtualImageDesc, VirtualResourceDesc
+        FrameGraph, FrameGraphLayout, VirtualImageDesc, VirtualResourceDesc
     }
 };
 use runtime_macros::gfx_test;
@@ -36,9 +36,8 @@ impl GfxTest for FrameGraphTest {
                 extent: ImageExtent::Relative([1.0; 2]),
                 format: ImageFormat::R8Unorm,
                 usage:
-                    ImageUsage::TRANSIENT |
                     ImageUsage::SAMPLED |
-                    ImageUsage::INPUT_ATTACHMENT,
+                    ImageUsage::COLOR_TARGET,
                 image_type: ImageType::new(ImageDimension::D2, 1),
                 mip_levels: 1,
                 samples: SampleCount::X1,
@@ -65,7 +64,7 @@ impl GfxTest for FrameGraphTest {
             ||{}
         );
 
-        let frame_graph = fg.compile(ctx);
+        let frame_graph = fg.compile(ctx, [1920, 1080])?;
 
         self.state = Some(State {
             frame_graph,

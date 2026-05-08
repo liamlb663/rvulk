@@ -52,7 +52,6 @@ bitflags! {
         const INDEX_READ             = 1 << 1;
         const VERTEX_ATTRIBUTE_READ  = 1 << 2;
         const UNIFORM_READ           = 1 << 3;
-        const INPUT_ATTACHMENT_READ  = 1 << 4;
         const SHADER_READ            = 1 << 5;
         const SHADER_WRITE           = 1 << 6;
         const COLOR_ATTACHMENT_READ  = 1 << 7;
@@ -73,7 +72,6 @@ impl From<AccessFlags> for vk::AccessFlags2 {
         if a.contains(AccessFlags::INDEX_READ)             { out |= vk::AccessFlags2::INDEX_READ; }
         if a.contains(AccessFlags::VERTEX_ATTRIBUTE_READ)  { out |= vk::AccessFlags2::VERTEX_ATTRIBUTE_READ; }
         if a.contains(AccessFlags::UNIFORM_READ)           { out |= vk::AccessFlags2::UNIFORM_READ; }
-        if a.contains(AccessFlags::INPUT_ATTACHMENT_READ)  { out |= vk::AccessFlags2::INPUT_ATTACHMENT_READ; }
         if a.contains(AccessFlags::SHADER_READ)            { out |= vk::AccessFlags2::SHADER_READ; }
         if a.contains(AccessFlags::SHADER_WRITE)           { out |= vk::AccessFlags2::SHADER_WRITE; }
         if a.contains(AccessFlags::COLOR_ATTACHMENT_READ)  { out |= vk::AccessFlags2::COLOR_ATTACHMENT_READ; }

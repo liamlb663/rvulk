@@ -92,7 +92,7 @@ impl From<ImageFormat> for vk::Format {
 } 
 
 impl ImageFormat {
-    pub(crate) fn vk_aspect_flags(self) -> vk::ImageAspectFlags {
+    pub fn aspect(self) -> Aspect {
         match self {
             // ----- Color formats -----
             ImageFormat::R8Unorm
@@ -109,18 +109,15 @@ impl ImageFormat {
             | ImageFormat::Bc3Unorm
             | ImageFormat::Bc3Srgb
             | ImageFormat::Bc7Unorm
-
-            | ImageFormat::Bc7Srgb => vk::ImageAspectFlags::COLOR,
+            | ImageFormat::Bc7Srgb => Aspect::Color,
 
             // ----- Depth-only -----
             ImageFormat::D16Unorm
-            | ImageFormat::D32Sfloat => vk::ImageAspectFlags::DEPTH,
+            | ImageFormat::D32Sfloat => Aspect::Depth,
 
             // ----- Depth + stencil -----
             ImageFormat::D24UnormS8Uint
-            | ImageFormat::D32SfloatS8Uint => {
-                vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
-            }
+            | ImageFormat::D32SfloatS8Uint => Aspect::DepthStencil,
         }
     }
 }
@@ -289,8 +286,6 @@ bitflags! {
         const STORAGE           = 1 << 3;
         const COLOR_TARGET      = 1 << 4;
         const DEPTH_TARGET      = 1 << 5;
-        const INPUT_ATTACHMENT  = 1 << 6;
-        const TRANSIENT         = 1 << 7;
     }
 }
 
@@ -303,8 +298,6 @@ impl From<ImageUsage> for vk::ImageUsageFlags {
         if u.contains(ImageUsage::STORAGE)          { out |= vk::ImageUsageFlags::STORAGE; }
         if u.contains(ImageUsage::COLOR_TARGET)     { out |= vk::ImageUsageFlags::COLOR_ATTACHMENT; }
         if u.contains(ImageUsage::DEPTH_TARGET)     { out |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT; }
-        if u.contains(ImageUsage::INPUT_ATTACHMENT) { out |= vk::ImageUsageFlags::INPUT_ATTACHMENT; }
-        if u.contains(ImageUsage::TRANSIENT)        { out |= vk::ImageUsageFlags::TRANSIENT_ATTACHMENT; }
         out
     }
 }

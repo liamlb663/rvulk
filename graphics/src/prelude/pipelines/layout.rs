@@ -50,7 +50,6 @@ pub enum DescriptorType {
     StorageBuffer,
     UniformBufferDynamic,
     StorageBufferDynamic,
-    InputAttachment,
 }
 
 impl From<DescriptorType> for vk::DescriptorType {
@@ -64,7 +63,6 @@ impl From<DescriptorType> for vk::DescriptorType {
             DescriptorType::StorageBuffer          => vk::DescriptorType::STORAGE_BUFFER,
             DescriptorType::UniformBufferDynamic   => vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC,
             DescriptorType::StorageBufferDynamic   => vk::DescriptorType::STORAGE_BUFFER_DYNAMIC,
-            DescriptorType::InputAttachment        => vk::DescriptorType::INPUT_ATTACHMENT,
         }
     }
 }
