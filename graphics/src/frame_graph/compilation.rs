@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use super::*;
 
+#[derive(Clone, Copy)]
 pub enum CompiledResourceData {
     Image { desc: VirtualImageDesc, handle: ImageHandle },
     Buffer { desc: VirtualBufferDesc, handle: BufferHandle },

@@ -1,9 +1,8 @@
 use crate::{
     context::Context,
-    core::resources::{
-        image::{Image, ImageCreateError},
-        buffer::{Buffer, BufferCreateError},
-    },
+    core::{commands::render_pass::RenderPass, resources::{
+        buffer::{Buffer, BufferCreateError}, image::{Image, ImageCreateError}
+    }},
     prelude::*,
 };
 
@@ -23,7 +22,7 @@ pub enum ResourceAllocError {
 
 pub struct ResourceNode {
     pub name: String,
-    pub desc: layout::VirtualResourceDesc,
+    pub desc: VirtualResourceDesc,
     pub lifetime: ResourceLifetime,
 }
 
@@ -51,7 +50,7 @@ pub struct PassNode {
     pub reads: Vec<ResourceAccess>,
     pub writes: Vec<ResourceAccess>,
     pub write_to_output: bool,
-    pub execute: Box<dyn Fn() + Send + Sync>,
+    pub execute: Box<dyn Fn(&mut RenderPass) + Send + Sync>,
 }
 
 pub struct FrameGraph {
@@ -62,6 +61,9 @@ pub struct FrameGraph {
 }
 
 impl FrameGraph {
+    pub fn get_resource(&self, img: ResourceId) -> CompiledResourceData{
+        self.compiled_resources.nodes[img.0].data
+    }
 }
 
 
