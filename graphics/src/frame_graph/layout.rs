@@ -83,7 +83,7 @@ impl PassBuilder {
     }
 
     fn build<E>(self, execute: E) -> PassNode
-    where E: Fn(&mut RenderPass) + Send + Sync + 'static
+    where E: Fn(&mut Recording, &PassResources) + Send + Sync + 'static
     {
         PassNode {
             name: self.name,
@@ -129,7 +129,7 @@ impl FrameGraphLayout {
     )
     where
         S: Fn(&mut PassBuilder),
-        E: Fn(&mut RenderPass) + Send + Sync + 'static,
+        E: Fn(&mut Recording, &PassResources) + Send + Sync + 'static,
     {
         let mut builder = PassBuilder::new(name, kind);
         setup(&mut builder);
@@ -146,11 +146,12 @@ impl FrameGraphLayout {
 
         let compiled_resources = CompiledResources { nodes: nodes? };
         let pass_barriers = build_pass_barriers(&self.passes, &order, &compiled_resources);
+        let resources = PassResources::new(compiled_resources);
 
         Ok(FrameGraph {
             passes: self.passes,
             execute_order: order,
-            compiled_resources,
+            resources,
             pass_barriers,
         })
     }

@@ -18,6 +18,42 @@ pub struct CompiledResources {
     pub nodes: Vec<CompiledResourceNode>,
 }
 
+pub struct PassResources {
+    compiled: CompiledResources,
+    output_image: Option<ImageHandle>,
+}
+
+impl PassResources {
+    pub fn new(compiled_resources: CompiledResources) -> Self {
+        Self {
+            compiled: compiled_resources,
+            output_image: None,
+        }
+    }
+
+    pub fn get_image(&self, id: ResourceId) -> ImageHandle {
+        match self.compiled.nodes[id.0].data {
+            CompiledResourceData::Image { handle, .. } => handle,
+            CompiledResourceData::Buffer { .. } => panic!("resource {} is a buffer, not an image", id.0),
+        }
+    }
+
+    pub fn get_buffer(&self, id: ResourceId) -> BufferHandle {
+        match self.compiled.nodes[id.0].data {
+            CompiledResourceData::Buffer { handle, .. } => handle,
+            CompiledResourceData::Image { .. } => panic!("resource {} is an image, not a buffer", id.0),
+        }
+    }
+
+    pub fn output_image(&self) -> ImageHandle {
+        self.output_image.expect("output_image accessed outside of FrameGraph::execute")
+    }
+
+    pub(super) fn set_output_image(&mut self, image: ImageHandle) {
+        self.output_image = Some(image);
+    }
+}
+
 #[derive(Default, Clone)]
 struct PassDependancyInfo {
     dependants: Vec<PassId>,

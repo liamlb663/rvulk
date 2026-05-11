@@ -51,7 +51,7 @@ impl GfxTest for FrameGraphTest {
             move |builder| {
                 builder.add_write(example_buffer, SyncPoint::COLOR_ATTACHMENT_WRITE, ImageLayout::Attachment);
             },
-            |_pass|{}
+            |_cmd, _res| {}
         );
 
         fg.add_pass(
@@ -61,7 +61,7 @@ impl GfxTest for FrameGraphTest {
                 builder.add_read(example_buffer, SyncPoint::SHADER_READ, ImageLayout::ReadOnly);
                 builder.write_to_output();
             },
-            |_pass|{}
+            |_cmd, _res| {}
         );
 
         let frame_graph = fg.compile(ctx, [1920, 1080])?;

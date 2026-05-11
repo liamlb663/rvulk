@@ -1,6 +1,6 @@
 use crate::{
     context::Context,
-    core::{commands::render_pass::RenderPass, resources::{
+    core::{commands::{buffer::CommandError, recording::Recording}, resources::{
         buffer::{Buffer, BufferCreateError}, image::{Image, ImageCreateError}
     }},
     prelude::*,
@@ -50,19 +50,31 @@ pub struct PassNode {
     pub reads: Vec<ResourceAccess>,
     pub writes: Vec<ResourceAccess>,
     pub write_to_output: bool,
-    pub execute: Box<dyn Fn(&mut RenderPass) + Send + Sync>,
+    pub execute: Box<dyn Fn(&mut Recording, &PassResources) + Send + Sync>,
 }
 
 pub struct FrameGraph {
     passes: Vec<PassNode>,
     execute_order: Vec<PassId>,
-    compiled_resources: CompiledResources,
+    resources: PassResources,
     pass_barriers: Vec<Vec<ImageBarrier>>,
 }
 
 impl FrameGraph {
-    pub fn get_resource(&self, img: ResourceId) -> CompiledResourceData{
-        self.compiled_resources.nodes[img.0].data
+    pub fn execute(&mut self, cmd: &mut Recording, output_image: ImageHandle) -> Result<(), CommandError> {
+        self.resources.set_output_image(output_image);
+
+        for (i, &pass_id) in self.execute_order.iter().enumerate() {
+            let pass = &self.passes[pass_id.0];
+
+            if !self.pass_barriers[i].is_empty() {
+                cmd.pipeline_barrier(&self.pass_barriers[i])?;
+            }
+
+            (pass.execute)(cmd, &self.resources);
+        }
+
+        Ok(())
     }
 }
 
