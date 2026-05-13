@@ -94,6 +94,7 @@ fn build_dependancy_information(layout: &FrameGraphLayout) -> Vec<PassDependancy
     for resource in 0..layout.resources.len() {
         for writer in &resource_writers[resource] {
             for reader in &resource_readers[resource] {
+                if writer.0 == reader.0 { continue; }
                 dep_info[writer.0].dependants.push(*reader);
                 dep_info[reader.0].dependencies.push(*writer);
             }

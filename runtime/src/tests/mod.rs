@@ -14,4 +14,5 @@ pub mod compute_shader_object;
 pub mod push_constants;
 pub mod sampler;
 pub mod frame_graph;
+pub mod frame_graph_quad;
 
