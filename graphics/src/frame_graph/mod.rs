@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::{
     context::Context,
     core::{commands::{buffer::CommandError, recording::Recording}, resources::{
@@ -72,6 +74,7 @@ pub struct PassNode {
 }
 
 pub struct FrameGraph {
+    context: Arc<Context>,
     passes: Vec<PassNode>,
     execute_order: Vec<PassId>,
     resources: PassResources,
@@ -133,4 +136,19 @@ impl FrameGraph {
     }
 }
 
+impl Drop for FrameGraph {
+    fn drop(&mut self) {
+        for node in &self.resources.compiled.nodes {
+            match node.data {
+                CompiledResourceData::Image(img) => {
+                    let _ = self.context.resources.image_views.destroy(img.view, 0);
+                    let _ = self.context.resources.images.destroy(img.image, 0);
+                }
+                CompiledResourceData::Buffer { handle, .. } => {
+                    let _ = self.context.resources.buffers.destroy(handle, 0);
+                }
+            }
+        }
+    }
+}
 

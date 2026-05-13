@@ -34,7 +34,7 @@ pub struct OutputInfo {
 }
 
 pub struct PassResources {
-    compiled: CompiledResources,
+    pub(super) compiled: CompiledResources,
     output: Option<OutputInfo>,
 }
 

@@ -1,4 +1,6 @@
 
+use std::sync::Arc;
+
 use super::*;
 
 #[derive(Clone, Copy)]
@@ -137,11 +139,11 @@ impl FrameGraphLayout {
         self.passes.push(pass_node);
     }
 
-    pub fn compile(self, context: &Context, compile_extent: [u32; 2]) -> Result<FrameGraph, ResourceAllocError> {
+    pub fn compile(self, context: Arc<Context>, compile_extent: [u32; 2]) -> Result<FrameGraph, ResourceAllocError> {
         let order = get_execution_order(&self);
 
         let nodes: Result<Vec<CompiledResourceNode>, ResourceAllocError> = self.resources.iter()
-            .map(|node| node.compile(context, compile_extent))
+            .map(|node| node.compile(&context, compile_extent))
             .collect();
 
         let compiled_resources = CompiledResources { nodes: nodes? };
@@ -149,6 +151,7 @@ impl FrameGraphLayout {
         let resources = PassResources::new(compiled_resources);
 
         Ok(FrameGraph {
+            context: context,
             passes: self.passes,
             execute_order: order,
             resources,

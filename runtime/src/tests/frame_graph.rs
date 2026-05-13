@@ -88,7 +88,7 @@ impl GfxTest for FrameGraphTest {
             }
         );
 
-        let frame_graph = fg.compile(ctx, [1920, 1080])?;
+        let frame_graph = fg.compile(Arc::clone(ctx), [1920, 1080])?;
 
         self.state = Some(State { frame_graph });
 
@@ -102,6 +102,7 @@ impl GfxTest for FrameGraphTest {
     ) -> anyhow::Result<TestStatus> {
         let state = self.state.as_mut().unwrap();
         state.frame_graph.execute(cmd_record, acquired_image)?;
+        self.state = None;
         Ok(TestStatus::Pass)
     }
 }
