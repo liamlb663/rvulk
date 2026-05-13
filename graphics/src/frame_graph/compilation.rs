@@ -3,8 +3,16 @@ use std::collections::VecDeque;
 use super::*;
 
 #[derive(Clone, Copy)]
+pub struct GraphImage {
+    pub desc: VirtualImageDesc,
+    pub image: ImageHandle,
+    pub view: ImageViewHandle,
+    pub extent: [u32; 2],
+}
+
+#[derive(Clone, Copy)]
 pub enum CompiledResourceData {
-    Image { desc: VirtualImageDesc, handle: ImageHandle },
+    Image(GraphImage),
     Buffer { desc: VirtualBufferDesc, handle: BufferHandle },
 }
 
@@ -18,22 +26,29 @@ pub struct CompiledResources {
     pub nodes: Vec<CompiledResourceNode>,
 }
 
+#[derive(Clone, Copy)]
+pub struct OutputInfo {
+    pub image: ImageHandle,
+    pub view: ImageViewHandle,
+    pub extent: [u32; 2],
+}
+
 pub struct PassResources {
     compiled: CompiledResources,
-    output_image: Option<ImageHandle>,
+    output: Option<OutputInfo>,
 }
 
 impl PassResources {
     pub fn new(compiled_resources: CompiledResources) -> Self {
         Self {
             compiled: compiled_resources,
-            output_image: None,
+            output: None,
         }
     }
 
-    pub fn get_image(&self, id: ResourceId) -> ImageHandle {
+    pub fn get_image(&self, id: ResourceId) -> GraphImage {
         match self.compiled.nodes[id.0].data {
-            CompiledResourceData::Image { handle, .. } => handle,
+            CompiledResourceData::Image(img) => img,
             CompiledResourceData::Buffer { .. } => panic!("resource {} is a buffer, not an image", id.0),
         }
     }
@@ -41,16 +56,16 @@ impl PassResources {
     pub fn get_buffer(&self, id: ResourceId) -> BufferHandle {
         match self.compiled.nodes[id.0].data {
             CompiledResourceData::Buffer { handle, .. } => handle,
-            CompiledResourceData::Image { .. } => panic!("resource {} is an image, not a buffer", id.0),
+            CompiledResourceData::Image(_) => panic!("resource {} is an image, not a buffer", id.0),
         }
     }
 
-    pub fn output_image(&self) -> ImageHandle {
-        self.output_image.expect("output_image accessed outside of FrameGraph::execute")
+    pub fn output(&self) -> OutputInfo {
+        self.output.expect("output accessed outside of FrameGraph::execute")
     }
 
-    pub(super) fn set_output_image(&mut self, image: ImageHandle) {
-        self.output_image = Some(image);
+    pub(super) fn set_output(&mut self, image: ImageHandle, view: ImageViewHandle, extent: [u32; 2]) {
+        self.output = Some(OutputInfo { image, view, extent });
     }
 }
 
@@ -93,7 +108,7 @@ fn gather_live_passes(layout: &FrameGraphLayout, dep_info: &[PassDependancyInfo]
     let mut live = vec![false; num_passes];
 
     let output_pass = layout.passes.iter()
-        .position(|pass| pass.write_to_output)
+        .position(|pass| pass.output_access.is_some())
         .expect("Frame graph has no output pass");
 
     let mut queue = VecDeque::new();
@@ -181,7 +196,7 @@ pub fn build_pass_barriers(
             let idx = access.resource.0;
             let node = &compiled.nodes[idx];
 
-            let CompiledResourceData::Image { desc, handle } = &node.data else { continue };
+            let CompiledResourceData::Image(img) = &node.data else { continue };
 
             let needs_barrier = match &current_state[idx] {
                 None => true,
@@ -194,7 +209,7 @@ pub fn build_pass_barriers(
                     sync: SyncPoint::NONE,
                     layout: ImageLayout::Undefined,
                 });
-                barriers.push(get_image_barrier(*handle, desc, &src, access));
+                barriers.push(get_image_barrier(img.image, &img.desc, &src, access));
             }
 
             current_state[idx] = Some(*access);

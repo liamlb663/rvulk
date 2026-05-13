@@ -62,12 +62,12 @@ pub struct PassBuilder {
     pub kind: PassKind,
     pub reads: Vec<ResourceAccess>,
     pub writes: Vec<ResourceAccess>,
-    pub write_to_output: bool,
+    pub output_access: Option<(SyncPoint, ImageLayout)>,
 }
 
 impl PassBuilder {
     fn new(name: impl Into<String>, kind: PassKind) -> Self {
-        Self { name: name.into(), kind, reads: vec![], writes: vec![], write_to_output: false }
+        Self { name: name.into(), kind, reads: vec![], writes: vec![], output_access: None }
     }
 
     pub fn add_read(&mut self, id: ResourceId, sync: SyncPoint, layout: ImageLayout) {
@@ -78,8 +78,8 @@ impl PassBuilder {
         self.writes.push(ResourceAccess { resource: id, sync, layout });
     }
 
-    pub fn write_to_output(&mut self) {
-        self.write_to_output = true;
+    pub fn write_to_output(&mut self, sync: SyncPoint, layout: ImageLayout) {
+        self.output_access = Some((sync, layout));
     }
 
     fn build<E>(self, execute: E) -> PassNode
@@ -90,7 +90,7 @@ impl PassBuilder {
             kind: self.kind,
             reads: self.reads,
             writes: self.writes,
-            write_to_output: self.write_to_output,
+            output_access: self.output_access,
             execute: Box::new(execute),
         }
     }
