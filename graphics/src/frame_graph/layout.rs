@@ -85,7 +85,7 @@ impl PassBuilder {
     }
 
     fn build<E>(self, execute: E) -> PassNode
-    where E: Fn(&mut Recording, &PassResources) + Send + Sync + 'static
+    where E: Fn(&mut Recording, &PassResources) -> Result<(), CommandError> + Send + Sync + 'static
     {
         PassNode {
             name: self.name,
@@ -131,7 +131,7 @@ impl FrameGraphLayout {
     )
     where
         S: Fn(&mut PassBuilder),
-        E: Fn(&mut Recording, &PassResources) + Send + Sync + 'static,
+        E: Fn(&mut Recording, &PassResources) -> Result<(), CommandError> + Send + Sync + 'static,
     {
         let mut builder = PassBuilder::new(name, kind);
         setup(&mut builder);

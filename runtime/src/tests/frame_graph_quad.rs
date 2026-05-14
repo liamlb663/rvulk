@@ -67,6 +67,9 @@ impl GfxTest for FrameGraphQuadTest {
             .build();
         let pipeline = GraphicsPipeline::new(ctx, &pipeline_info, &[&vert, &frag], None)?;
 
+        ctx.resources.pipeline_layouts.destroy(layout, 0)?;
+        ctx.resources.graphics_pipelines.destroy(pipeline, 0)?;
+
         let mut fg = FrameGraphLayout::new();
 
         let buffer_a = fg.add_resource(
@@ -114,7 +117,8 @@ impl GfxTest for FrameGraphQuadTest {
                 let color_binding = ColorTargetBinding::from_view(img.view, ImageLayout::Attachment)
                     .with_clear(ClearColor::ColorFloat([0.3922, 0.5843, 0.9294, 1.0]));
                 let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
-                let _ = cmd.begin_rendering(&render_targets);
+                cmd.begin_rendering(&render_targets)?;
+                Ok(())
             },
         );
 
@@ -132,7 +136,7 @@ impl GfxTest for FrameGraphQuadTest {
                 let img = res.get_image(buffer_a);
 
                 // Ensure pass 1's write is visible before LoadOp::Preserve reads it.
-                let _ = cmd.pipeline_barrier(&[
+                cmd.pipeline_barrier(&[
                     ImageBarrier::new(img.image, Aspect::Color)
                         .with_layouts(ImageLayout::Attachment, ImageLayout::Attachment)
                         .with_src(SyncPoint::COLOR_ATTACHMENT_WRITE)
@@ -140,7 +144,7 @@ impl GfxTest for FrameGraphQuadTest {
                             PipelineStages::COLOR_ATTACHMENT_OUTPUT,
                             AccessFlags::COLOR_ATTACHMENT_READ | AccessFlags::COLOR_ATTACHMENT_WRITE,
                         )),
-                ]);
+                ])?;
 
                 let render_config = RenderConfig::empty(
                     RenderParams::single_layer(RenderArea::from_extent(img.extent))
@@ -153,8 +157,8 @@ impl GfxTest for FrameGraphQuadTest {
                 let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
 
                 {
-                    let mut pass = cmd.begin_rendering(&render_targets).unwrap();
-                    pass.bind_graphics_pipeline(&pipeline).unwrap();
+                    let mut pass = cmd.begin_rendering(&render_targets)?;
+                    pass.bind_graphics_pipeline(&pipeline)?;
                     pass.set_dynamic_state(&DynamicState {
                         viewport: Some(Viewport::from_extent(img.extent[0], img.extent[1])),
                         scissor: Some(RenderArea::from_extent(img.extent)),
@@ -163,6 +167,7 @@ impl GfxTest for FrameGraphQuadTest {
                     });
                     pass.draw(3, 1, 0, 0);
                 }
+                Ok(())
             },
         );
 
@@ -185,7 +190,8 @@ impl GfxTest for FrameGraphQuadTest {
                 let color_binding = ColorTargetBinding::from_view(img.view, ImageLayout::Attachment)
                     .with_clear(ClearColor::ColorFloat([1.0, 0.0, 0.0, 1.0]));
                 let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
-                let _ = cmd.begin_rendering(&render_targets);
+                cmd.begin_rendering(&render_targets)?;
+                Ok(())
             },
         );
 
@@ -203,17 +209,17 @@ impl GfxTest for FrameGraphQuadTest {
                 let src_b = res.get_image(buffer_b);
                 let dst = res.output();
 
-                let _ = cmd.blit_image(BlitImageInfo {
+                cmd.blit_image(BlitImageInfo {
                     src: &src_a.image,
                     src_layout: ImageLayout::CopySrc,
                     dst: &dst.image,
                     dst_layout: ImageLayout::CopyDst,
                     regions: &[BlitRegion::color(src_a.extent, dst.extent)],
                     filter: BlitFilter::Linear,
-                });
+                })?;
 
                 // Serialize the two blits: second write must not race the first.
-                let _ = cmd.pipeline_barrier(&[ImageBarrier {
+                cmd.pipeline_barrier(&[ImageBarrier {
                     image: dst.image,
                     aspect: Aspect::Color,
                     old_layout: ImageLayout::CopyDst,
@@ -226,7 +232,7 @@ impl GfxTest for FrameGraphQuadTest {
                     mip_count: 1,
                     base_layer: 0,
                     layer_count: 1,
-                }]);
+                }])?;
 
                 // Blit the bottom-center quarter of buffer_b onto the same region of the output.
                 // Because buffer_b is solid red, only the rectangle region gets overwritten.
@@ -234,7 +240,7 @@ impl GfxTest for FrameGraphQuadTest {
                 let x1 = (dst.extent[0] * 3 / 4) as i32;
                 let y0 = (dst.extent[1] * 3 / 4) as i32;
                 let y1 = dst.extent[1] as i32;
-                let _ = cmd.blit_image(BlitImageInfo {
+                cmd.blit_image(BlitImageInfo {
                     src: &src_b.image,
                     src_layout: ImageLayout::CopySrc,
                     dst: &dst.image,
@@ -252,7 +258,8 @@ impl GfxTest for FrameGraphQuadTest {
                         dst_offsets: [[x0, y0, 0], [x1, y1, 1]],
                     }],
                     filter: BlitFilter::Nearest,
-                });
+                })?;
+                Ok(())
             },
         );
 
@@ -274,3 +281,4 @@ impl GfxTest for FrameGraphQuadTest {
         Ok(TestStatus::Pass)
     }
 }
+

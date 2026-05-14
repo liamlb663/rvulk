@@ -63,7 +63,8 @@ impl GfxTest for FrameGraphTest {
                    .with_clear(ClearColor::ColorFloat([0.3922, 0.5843, 0.9294, 1.0]));
 
                 let render_targets = RenderTargets::colors_only(render_config, smallvec![color_binding]);
-                let _ = cmd.begin_rendering(&render_targets);
+                cmd.begin_rendering(&render_targets)?;
+                Ok(())
             }
         );
 
@@ -77,14 +78,15 @@ impl GfxTest for FrameGraphTest {
             move |cmd, res| {
                 let src = res.get_image(intermediate);
                 let dst = res.output();
-                let _ = cmd.blit_image(BlitImageInfo {
+                cmd.blit_image(BlitImageInfo {
                     src: &src.image,
                     src_layout: ImageLayout::CopySrc,
                     dst: &dst.image,
                     dst_layout: ImageLayout::CopyDst,
                     regions: &[BlitRegion::color(src.extent, dst.extent)],
                     filter: BlitFilter::Linear,
-                });
+                })?;
+                Ok(())
             }
         );
 

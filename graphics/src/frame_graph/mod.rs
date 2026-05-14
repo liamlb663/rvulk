@@ -70,7 +70,7 @@ pub struct PassNode {
     pub reads: Vec<ResourceAccess>,
     pub writes: Vec<ResourceAccess>,
     pub output_access: Option<(SyncPoint, ImageLayout)>,
-    pub execute: Box<dyn Fn(&mut Recording, &PassResources) + Send + Sync>,
+    pub execute: Box<dyn Fn(&mut Recording, &PassResources) -> Result<(), CommandError> + Send + Sync>,
 }
 
 pub struct FrameGraph {
@@ -113,7 +113,7 @@ impl FrameGraph {
                 output_state = (dst_sync, dst_layout);
             }
 
-            (pass.execute)(cmd, &self.resources);
+            (pass.execute)(cmd, &self.resources)?;
         }
 
         let (src_sync, src_layout) = output_state;
