@@ -7,11 +7,12 @@ pub use graphics::{
     core::commands::recording::Recording
 };
 
+#[allow(dead_code)]
 #[derive(Debug)]
 pub enum TestStatus {
     Pass,
     Fail,
-    _Skip(&'static str),
+    Skip(&'static str),
 }
 
 impl TestStatus {

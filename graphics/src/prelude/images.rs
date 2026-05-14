@@ -70,17 +70,17 @@ impl From<ImageFormat> for vk::Format {
             ImageFormat::R8G8B8A8Srgb => vk::Format::R8G8B8A8_SRGB,
             ImageFormat::B8G8R8A8Unorm => vk::Format::B8G8R8A8_UNORM,
             ImageFormat::B8G8R8A8Srgb => vk::Format::B8G8R8A8_SRGB,
- 
+
             ImageFormat::R16G16B16A16Sfloat => vk::Format::R16G16B16A16_SFLOAT,
             ImageFormat::R32G32B32A32Sfloat => vk::Format::R32G32B32A32_SFLOAT,
- 
+
             ImageFormat::A2B10G10R10Unorm => vk::Format::A2B10G10R10_UNORM_PACK32,
 
             ImageFormat::D16Unorm => vk::Format::D16_UNORM,
             ImageFormat::D32Sfloat => vk::Format::D32_SFLOAT,
             ImageFormat::D24UnormS8Uint => vk::Format::D24_UNORM_S8_UINT,
             ImageFormat::D32SfloatS8Uint => vk::Format::D32_SFLOAT_S8_UINT,
- 
+
             ImageFormat::Bc1RgbaUnorm => vk::Format::BC1_RGBA_UNORM_BLOCK,
             ImageFormat::Bc1RgbaSrgb => vk::Format::BC1_RGBA_SRGB_BLOCK,
             ImageFormat::Bc3Unorm => vk::Format::BC3_UNORM_BLOCK,
@@ -92,7 +92,7 @@ impl From<ImageFormat> for vk::Format {
 } 
 
 impl ImageFormat {
-    pub(crate) fn vk_aspect_flags(self) -> vk::ImageAspectFlags {
+    pub fn aspect(self) -> Aspect {
         match self {
             // ----- Color formats -----
             ImageFormat::R8Unorm
@@ -109,18 +109,15 @@ impl ImageFormat {
             | ImageFormat::Bc3Unorm
             | ImageFormat::Bc3Srgb
             | ImageFormat::Bc7Unorm
-
-            | ImageFormat::Bc7Srgb => vk::ImageAspectFlags::COLOR,
+            | ImageFormat::Bc7Srgb => Aspect::Color,
 
             // ----- Depth-only -----
             ImageFormat::D16Unorm
-            | ImageFormat::D32Sfloat => vk::ImageAspectFlags::DEPTH,
+            | ImageFormat::D32Sfloat => Aspect::Depth,
 
             // ----- Depth + stencil -----
             ImageFormat::D24UnormS8Uint
-            | ImageFormat::D32SfloatS8Uint => {
-                vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
-            }
+            | ImageFormat::D32SfloatS8Uint => Aspect::DepthStencil,
         }
     }
 }
@@ -289,8 +286,6 @@ bitflags! {
         const STORAGE           = 1 << 3;
         const COLOR_TARGET      = 1 << 4;
         const DEPTH_TARGET      = 1 << 5;
-        const INPUT_ATTACHMENT  = 1 << 6;
-        const TRANSIENT         = 1 << 7;
     }
 }
 
@@ -303,8 +298,6 @@ impl From<ImageUsage> for vk::ImageUsageFlags {
         if u.contains(ImageUsage::STORAGE)          { out |= vk::ImageUsageFlags::STORAGE; }
         if u.contains(ImageUsage::COLOR_TARGET)     { out |= vk::ImageUsageFlags::COLOR_ATTACHMENT; }
         if u.contains(ImageUsage::DEPTH_TARGET)     { out |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT; }
-        if u.contains(ImageUsage::INPUT_ATTACHMENT) { out |= vk::ImageUsageFlags::INPUT_ATTACHMENT; }
-        if u.contains(ImageUsage::TRANSIENT)        { out |= vk::ImageUsageFlags::TRANSIENT_ATTACHMENT; }
         out
     }
 }
