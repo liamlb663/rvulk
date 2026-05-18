@@ -2,6 +2,21 @@ use super::*;
 
 use crate::{context::Context, core::device::surface::Surface};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum PresenterSharingMode {
+    Exclusive,
+    Concurrent,
+}
+
+impl From<PresenterSharingMode> for vk::SharingMode {
+    fn from(value: PresenterSharingMode) -> Self {
+        match value {
+            PresenterSharingMode::Exclusive => vk::SharingMode::EXCLUSIVE,
+            PresenterSharingMode::Concurrent => vk::SharingMode::CONCURRENT,
+        }
+    }
+}
+
 fn swapchain_sharing(
     context: &Context,
     requested: PresenterSharingMode,
@@ -201,7 +216,7 @@ pub fn pick_swapchain_description(cfg: &ScreenPresenterCreateInfo, context: &Con
 
     let image_count = pick_min_image_count(&caps, cfg.desired_image_count);
 
-    let (sharing_mode, family_indices) = swapchain_sharing(context, cfg.sharing_mode);
+    let (_sharing_mode, family_indices) = swapchain_sharing(context, PresenterSharingMode::Concurrent);
 
     let present_mode = {
         let present_modes = get_present_modes(context, surface)?;
@@ -211,7 +226,7 @@ pub fn pick_swapchain_description(cfg: &ScreenPresenterCreateInfo, context: &Con
 
     let image_usage = check_image_usage_flags(&caps, cfg.image_usage)?;
 
-    Ok(ScreenPresenterDescription { format, color_space, extent, image_count, sharing_mode, family_indices, present_mode, image_usage })
+    Ok(ScreenPresenterDescription { format, color_space, extent, image_count, family_indices, present_mode, image_usage })
 }
 
 pub fn create_swapchain(
@@ -236,7 +251,6 @@ pub fn create_swapchain(
         .image_extent(slice_to_extent(desc.extent))
         .image_array_layers(1)
         .image_usage(desc.image_usage.into())
-        .image_sharing_mode(desc.sharing_mode.into())
         .queue_family_indices(desc.family_indices.as_slice())
         .pre_transform(caps.current_transform)
         .composite_alpha(pick_composite_alpha(&caps.supported_composite_alpha))

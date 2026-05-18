@@ -131,6 +131,7 @@ pub struct Device {
     pub(crate) physical: vk::PhysicalDevice,
     pub(crate) vk: ash::Device,
     pub queues: Queues,
+    pub resource_queue_indices: Vec<u32>,
     pub(crate) ext: DeviceExtensions,
     _instance: Arc<Instance>,
 }
@@ -146,6 +147,15 @@ impl Device {
 
         let (logical_device, queues) = logical::build_logical_device(&instance, &physical_device, cfg.features, cfg)?;
 
+        let resource_queue_indices: Vec<u32> = {
+            let mut seen = std::collections::HashSet::new();
+            [&queues.graphics, &queues.transfer, &queues.compute]
+                .into_iter()
+                .flatten()
+                .filter_map(|q| seen.insert(q.family_info.index).then_some(q.family_info.index))
+                .collect()
+        };
+
         let has_shader_object = cfg.features.with_mandatory().contains(features::Features::SHADER_OBJECT);
         let ext = DeviceExtensions {
             shader_object: has_shader_object
@@ -160,6 +170,7 @@ impl Device {
             physical: physical_device.device,
             vk: logical_device,
             queues,
+            resource_queue_indices,
             ext,
             _instance: instance
         })

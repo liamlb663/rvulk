@@ -214,29 +214,3 @@ impl PresenterColorMode {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PresenterSharingMode {
-    Exclusive,
-    Concurrent,
-}
-
-impl From<PresenterSharingMode> for vk::SharingMode {
-    fn from(value: PresenterSharingMode) -> Self {
-        match value {
-            PresenterSharingMode::Exclusive => vk::SharingMode::EXCLUSIVE,
-            PresenterSharingMode::Concurrent => vk::SharingMode::CONCURRENT,
-        }
-    }
-}
-
-impl From<PresenterSharingMode> for SharingMode {
-    fn from(value: PresenterSharingMode) -> Self {
-        match value {
-            PresenterSharingMode::Exclusive => SharingMode::Exclusive,
-            PresenterSharingMode::Concurrent => SharingMode::Concurrent(
-                RequiredQueues::GRAPHICS | RequiredQueues::PRESENT
-            ),
-        }
-    }
-}
-

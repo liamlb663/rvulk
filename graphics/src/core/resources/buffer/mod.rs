@@ -52,10 +52,18 @@ impl Buffer {
     pub fn new(context: &Context, cfg: &BufferDescription) -> Result<BufferHandle, BufferCreateError> {
         cfg.validate().map_err(BufferCreateError::BufferDescriptionError)?;
 
+        let queue_indices = &context.device.resource_queue_indices;
+        let sharing_mode = if queue_indices.len() > 1 {
+            vk::SharingMode::CONCURRENT
+        } else {
+            vk::SharingMode::EXCLUSIVE
+        };
+
         let buffer_info = vk::BufferCreateInfo::default()
             .size(cfg.size)
             .usage(cfg.buffer_usage.into())
-            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+            .sharing_mode(sharing_mode)
+            .queue_family_indices(queue_indices);
 
         let create_info = cfg.memory_usage.allocation_info(cfg.memory_flags);
 

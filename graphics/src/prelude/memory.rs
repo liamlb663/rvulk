@@ -83,12 +83,6 @@ bitflags! {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SharingMode {
-    Exclusive,
-    Concurrent(RequiredQueues),
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum MapError {
     #[error("Data is not mappable (HOST_VISIBLE not set)")]

@@ -68,7 +68,6 @@ pub fn run_windowed(test: &mut dyn GfxTest, size: [u32; 2]) -> anyhow::Result<bo
     let screen_presenter = presenters::screen_presenter::ScreenPresenter::new(
         Arc::clone(&ctx),
         presenters::screen_presenter::ScreenPresenterCreateInfo {
-            sharing_mode: PresenterSharingMode::Concurrent,
             color_mode: PresenterColorMode::Sdr8,
             desired_image_count: None,
             extent: size,

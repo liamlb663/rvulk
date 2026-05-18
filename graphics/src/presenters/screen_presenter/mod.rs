@@ -46,7 +46,6 @@ impl From<vk::Result> for PresentError {
 }
 
 pub struct ScreenPresenterCreateInfo {
-    pub sharing_mode: PresenterSharingMode,
     pub color_mode: PresenterColorMode,
     pub desired_image_count: Option<u32>,
     pub extent: [u32; 2],
@@ -56,7 +55,6 @@ pub struct ScreenPresenterCreateInfo {
 
 #[derive(Clone, Debug, Default)]
 pub struct ScreenPresenterRecreateInfo {
-    pub sharing_mode: Option<PresenterSharingMode>,
     pub color_mode: Option<PresenterColorMode>,
     pub desired_image_count: Option<Option<u32>>,
     pub extent: Option<[u32; 2]>,
@@ -67,7 +65,6 @@ pub struct ScreenPresenterRecreateInfo {
 impl ScreenPresenterCreateInfo {
     fn merged_with(&self, new_cfg: &ScreenPresenterRecreateInfo) -> Self {
         Self {
-            sharing_mode: new_cfg.sharing_mode.unwrap_or(self.sharing_mode),
             color_mode: new_cfg.color_mode.unwrap_or(self.color_mode),
             desired_image_count: new_cfg
                 .desired_image_count
@@ -87,7 +84,6 @@ pub struct ScreenPresenterDescription {
     pub extent: [u32; 2],
     pub image_count: u32,
     pub present_mode: SwapchainPresentMode,
-    pub sharing_mode: PresenterSharingMode,
     pub family_indices: Vec<u32>,
     pub image_usage: ImageUsage,
 }

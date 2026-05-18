@@ -93,6 +93,13 @@ impl Image {
             depth: cfg.extent[2],
         };
 
+        let queue_indices = &context.device.resource_queue_indices;
+        let sharing_mode = if queue_indices.len() > 1 {
+            vk::SharingMode::CONCURRENT
+        } else {
+            vk::SharingMode::EXCLUSIVE
+        };
+
         let image_info = vk::ImageCreateInfo::default()
             .image_type(cfg.image_type.vk_image_type())
             .format(cfg.format.into())
@@ -104,7 +111,8 @@ impl Image {
             .usage(cfg.image_usage.into())
             .flags(cfg.image_type.vk_create_flags())
             .initial_layout(cfg.initial_layout.into())
-            .sharing_mode(ash::vk::SharingMode::EXCLUSIVE);
+            .sharing_mode(sharing_mode)
+            .queue_family_indices(queue_indices);
 
         let alloc_create_info = cfg.memory_usage.allocation_info(cfg.memory_flags);
 
