@@ -1,10 +1,11 @@
 [workspace]
-members = ["graphics", "graphics-macros"]
+members = ["rvulk", "graphics", "graphics-macros"]
 resolver = "2"
 
 [workspace.package]
 edition = "2024"
 license = "MIT"
+version = "0.1.0"
 authors = ["Liam Ahearn <liam663lb@gmail.com>"]
 
 [workspace.dependencies]
