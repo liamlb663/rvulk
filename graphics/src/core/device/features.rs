@@ -255,7 +255,8 @@ mod tests {
         let mut mandatory = Features::mandatory();
         assert!(mandatory.contains(Features::DYNAMIC_RENDERING));
         assert!(mandatory.contains(Features::SYNCHRONIZATION_2));
-        mandatory.remove(Features::DYNAMIC_RENDERING | Features::SYNCHRONIZATION_2);
+        assert!(mandatory.contains(Features::TIMELINE_SEMAPHORES));
+        mandatory.remove(Features::DYNAMIC_RENDERING | Features::SYNCHRONIZATION_2 | Features::TIMELINE_SEMAPHORES);
         assert!(mandatory.is_empty());
     }
 
@@ -265,6 +266,7 @@ mod tests {
         let combined = user.with_mandatory();
         assert!(combined.contains(Features::DYNAMIC_RENDERING));
         assert!(combined.contains(Features::SYNCHRONIZATION_2));
+        assert!(combined.contains(Features::TIMELINE_SEMAPHORES));
     }
 
     #[test]
