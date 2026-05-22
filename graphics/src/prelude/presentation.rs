@@ -51,6 +51,8 @@ pub enum PresentError {
     AcquireSyncSignalError,
     #[error("Screen presenter out of date")]
     OutOfDate,
+    #[error("Surface suspended (window minimized / zero-area)")]
+    Suspended,
     #[error("Surface lost")]
     SurfaceLost,
     #[error("Device lost")]
@@ -66,13 +68,16 @@ pub enum PresentError {
 impl PresenterErrorExt for PresentError {
     fn hint(&self) -> RecoveryHint {
         match self {
-            PresentError::OutOfDate | PresentError::SurfaceLost => RecoveryHint::Recreate,
-            PresentError::InvalidAcquireSyncType => RecoveryHint::Retry,
+            PresentError::OutOfDate |
+            PresentError::SurfaceLost => RecoveryHint::Recreate,
 
+            PresentError::InvalidAcquireSyncType |
+            PresentError::Suspended |
             PresentError::Timeout
                 => RecoveryHint::Retry,
 
-            PresentError::DeviceLost | PresentError::Unknown(_) => RecoveryHint::Fatal,
+            PresentError::DeviceLost |
+            PresentError::Unknown(_) |
             PresentError::FenceError(_) |
             PresentError::BufferMapError(_) |
             PresentError::SubmitError(_) |

@@ -134,6 +134,37 @@ impl<'a> Recording<'a> {
         Ok(())
     }
 
+    pub fn copy_buffer_to_image(
+        &mut self,
+        src: &BufferHandle,
+        dst: &ImageHandle,
+        dst_layout: ImageLayout,
+        regions: &[BufferImageCopy],
+    ) -> Result<(), CommandError> {
+        let src_buffer = self.context.resources.buffers
+            .with(src, |b| b.vk)
+            .map_err(|_| CommandError::InvalidBuffer)?;
+
+        let dst_image = self.context.resources.images
+            .with(dst, |img| img.vk)
+            .map_err(|_| CommandError::InvalidImage)?;
+
+        let vk_regions: Vec<vk::BufferImageCopy> =
+            regions.iter().copied().map(Into::into).collect();
+
+        unsafe {
+            self.context.device.vk.cmd_copy_buffer_to_image(
+                self.vk,
+                src_buffer,
+                dst_image,
+                dst_layout.into(),
+                &vk_regions,
+            );
+        }
+
+        Ok(())
+    }
+
     pub fn copy_image_to_buffer(
         &mut self,
         src: &ImageHandle,

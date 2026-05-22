@@ -11,6 +11,8 @@ mod create;
 pub enum ScreenPresenterCreateError {
     #[error("Error creating swapchain: {0}")]
     ErrorCreatingScreenPresenter(vk::Result),
+    #[error("Surface suspended: zero-area extent, retry when the window is visible")]
+    SurfaceSuspended,
     #[error("No valid surface")]
     NoSurface,
     #[error("Error querying surface properties")]
@@ -195,6 +197,10 @@ pub struct ScreenPresenter {
     swapchain_loader: ash::khr::swapchain::Device,
     context: Arc<Context>,
     needs_recreate: bool,
+    /// True while the surface has a zero-area extent (window minimized).
+    /// The swapchain is torn down in this state; `acquire_image`/`present`
+    /// return `PresentError::Suspended` rather than touching Vulkan.
+    suspended: bool,
 }
 
 impl ScreenPresenter {
@@ -214,22 +220,31 @@ impl ScreenPresenter {
             swapchain_loader,
             context,
             needs_recreate: false,
+            suspended: false,
         })
     }
 
-    /// Recreate the swapchain and its resources.
-    ///
-    /// # Safety
-    ///
-    /// The caller must ensure the old swapchain is no longer in use by the GPU.
-    /// This typically means the device is idle or all queues referencing the
-    /// old swapchain have completed execution. Calling this while the old
-    /// swapchain is in use is undefined behavior.
     pub fn needs_recreate(&self) -> bool {
         self.needs_recreate
     }
 
+    /// True while the surface has a zero-area extent (minimized window, compositor
+    /// transition, etc.). The swapchain does not exist in this state — `acquire_image`
+    /// and `present` return `PresentError::Suspended` and do nothing. `needs_recreate`
+    /// is also true, so the normal recreation branch will keep retrying until the
+    /// window becomes visible again.
+    pub fn is_suspended(&self) -> bool {
+        self.suspended
+    }
+
     /// Recreate the swapchain and its resources.
+    ///
+    /// If the surface currently has a zero-area extent the presenter transitions
+    /// to (or stays in) the **suspended** state: the old swapchain is destroyed,
+    /// `needs_recreate` remains `true`, and `Ok(())` is returned. Callers do not
+    /// need to handle this case specially; they should simply skip rendering for
+    /// the current frame and retry next iteration (the normal `needs_recreate`
+    /// guard already does this).
     ///
     /// # Safety
     ///
@@ -243,16 +258,37 @@ impl ScreenPresenter {
     ) -> Result<(), ScreenPresenterCreateError> {
         self.cfg = self.cfg.merged_with(overrides);
 
-        (self.bundle, self.desc) = SwapchainBundle::new(
+        let old_swapchain = if self.suspended {
+            None
+        } else {
+            Some(self.bundle.swapchain)
+        };
+
+        match SwapchainBundle::new(
             &self.cfg,
             &self.context,
             &self.swapchain_loader,
-            Some(self.bundle.swapchain),
-        )?;
+            old_swapchain,
+        ) {
+            Ok((bundle, desc)) => {
+                self.bundle = bundle;
+                self.desc = desc;
+                self.needs_recreate = false;
+                self.suspended = false;
+                Ok(())
+            }
 
-        self.needs_recreate = false;
+            Err(ScreenPresenterCreateError::SurfaceSuspended) => {
+                if !self.suspended {
+                    self.bundle.destroy(&self.context, &self.swapchain_loader);
+                }
+                self.suspended = true;
+                self.needs_recreate = true;
+                Ok(())
+            }
 
-        Ok(())
+            Err(e) => Err(e),
+        }
     }
 }
 
@@ -262,6 +298,10 @@ impl Presenter for ScreenPresenter {
         timeout: u64,
         acquire: &AcquireSync,
     ) -> Result<AcquiredImage, PresentError> {
+        if self.suspended {
+            return Err(PresentError::Suspended);
+        }
+
         let (semaphore, fence) = match acquire {
             AcquireSync::Binary(sema) => (sema.vk, vk::Fence::null()),
             AcquireSync::Fence(fence) => (vk::Semaphore::null(), fence.vk),
@@ -278,7 +318,13 @@ impl Presenter for ScreenPresenter {
                 fence,
             )
         }
-        .map_err(PresentError::from)?;
+        .map_err(|e| {
+            let err = PresentError::from(e);
+            if matches!(err.hint(), RecoveryHint::Recreate) {
+                self.needs_recreate = true;
+            }
+            err
+        })?;
 
         if suboptimal { self.needs_recreate = true; }
 
@@ -292,6 +338,10 @@ impl Presenter for ScreenPresenter {
     }
 
     fn present(&mut self, img: AcquiredImage, render_finished: &BinarySemaphore) -> Result<(), PresentError> {
+        if self.suspended {
+            return Err(PresentError::Suspended);
+        }
+
         let swapchains = [self.bundle.swapchain];
         let indices = [img.index];
         let wait_semaphores = [render_finished.vk];
@@ -307,7 +357,13 @@ impl Presenter for ScreenPresenter {
             self.swapchain_loader
                 .queue_present(present_queue.vk, &present_info)
         }
-        .map_err(PresentError::from)?;
+        .map_err(|e| {
+            let err = PresentError::from(e);
+            if matches!(err.hint(), RecoveryHint::Recreate) {
+                self.needs_recreate = true;
+            }
+            err
+        })?;
 
         if suboptimal {
             self.needs_recreate = true;

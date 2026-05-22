@@ -214,6 +214,10 @@ pub fn pick_swapchain_description(cfg: &ScreenPresenterCreateInfo, context: &Con
     let caps = get_surface_capabilities(context, surface)?;
     let extent = pick_swapchain_extent(&caps, cfg.extent);
 
+    if extent[0] == 0 || extent[1] == 0 {
+        return Err(ScreenPresenterCreateError::SurfaceSuspended);
+    }
+
     let image_count = pick_min_image_count(&caps, cfg.desired_image_count);
 
     let (_sharing_mode, family_indices) = swapchain_sharing(context, PresenterSharingMode::Concurrent);
