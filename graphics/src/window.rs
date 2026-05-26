@@ -33,7 +33,7 @@ pub struct Window {
     pub(crate) events: glfw::GlfwReceiver<(f64, glfw::WindowEvent)>,
 
     logical_size: [u32; 2],
-    framebuffer_size: [i32; 2],
+    framebuffer_size: [u32; 2],
 }
 
 impl Window {
@@ -50,7 +50,7 @@ impl Window {
         window.set_framebuffer_size_polling(true);
 
         let framebuffer_size = window.get_framebuffer_size();
-        let framebuffer_size = [framebuffer_size.0, framebuffer_size.1];
+        let framebuffer_size = [framebuffer_size.0 as u32, framebuffer_size.1 as u32];
 
         Ok(Self {
             glfw,
@@ -93,18 +93,18 @@ impl Window {
                     self.logical_size = [w as u32, h as u32];
                 }
                 glfw::WindowEvent::FramebufferSize(w, h) => {
-                    self.framebuffer_size = [w, h];
+                    self.framebuffer_size = [w as u32, h as u32];
                 }
                 _ => {}
             }
         }
     }
 
-    pub fn get_should_close(&self) -> bool { self.pwindow.should_close() }
-    pub fn set_should_close(&mut self, new_state: bool) { self.pwindow.set_should_close(new_state) }
+    pub fn should_close(&self) -> bool { self.pwindow.should_close() }
+    pub fn close(&mut self) { self.pwindow.set_should_close(true) }
 
     pub fn get_logical_size(&self) -> [u32; 2] { self.logical_size }
-    pub fn _get_framebuffer_size(&self) -> [i32; 2] { self.framebuffer_size }
+    pub fn get_framebuffer_size(&self) -> [u32; 2] { self.framebuffer_size }
 }
 
 impl Drop for Window {
