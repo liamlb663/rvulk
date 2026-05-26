@@ -2,6 +2,9 @@ use std::ffi::{CStr, CString, NulError};
 use ash::vk;
 use raw_window_handle::HasDisplayHandle;
 
+pub mod input;
+use input::InputState;
+
 pub struct WindowCreateInfo {
     pub title: String,
     pub size: [u32; 2],
@@ -34,6 +37,7 @@ pub struct Window {
 
     logical_size: [u32; 2],
     framebuffer_size: [u32; 2],
+    input_state: InputState,
 }
 
 impl Window {
@@ -52,12 +56,15 @@ impl Window {
         let framebuffer_size = window.get_framebuffer_size();
         let framebuffer_size = [framebuffer_size.0 as u32, framebuffer_size.1 as u32];
 
+        let input_state = InputState::new(window.get_cursor_pos());
+
         Ok(Self {
             glfw,
             pwindow: window,
             events,
             logical_size: cfg.size,
             framebuffer_size,
+            input_state,
         })
     }
 
@@ -95,6 +102,18 @@ impl Window {
                 glfw::WindowEvent::FramebufferSize(w, h) => {
                     self.framebuffer_size = [w as u32, h as u32];
                 }
+                glfw::WindowEvent::Key(key, _scancode, action, _mods) => {
+                    self.input_state.handle_key(key.into(), action.into());
+                }
+                glfw::WindowEvent::MouseButton(btn, action, _mods) => {
+                    self.input_state.handle_mouse_button(btn.into(), action.into());
+                }
+                glfw::WindowEvent::CursorPos(x, y) => {
+                    self.input_state.handle_cursor_move(x, y);
+                }
+                glfw::WindowEvent::Scroll(x, y) => {
+                    self.input_state.handle_scroll(x, y);
+                }
                 _ => {}
             }
         }
@@ -105,6 +124,7 @@ impl Window {
 
     pub fn get_logical_size(&self) -> [u32; 2] { self.logical_size }
     pub fn get_framebuffer_size(&self) -> [u32; 2] { self.framebuffer_size }
+    pub fn input(&self) -> &InputState { &self.input_state }
 }
 
 impl Drop for Window {
