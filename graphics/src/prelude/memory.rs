@@ -60,7 +60,7 @@ bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct MemoryFlags: u32 {
         const NONE      = 0;
-        const MAPPED    = 1 << 0;
+        const MAPPED    = 1 << 0;   // TODO: Mapped does not work correctly when unmapping
     }
 }
 

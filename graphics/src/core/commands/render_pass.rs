@@ -233,13 +233,23 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         offset: u32,
         data: &T,
     ) -> Result<(), CommandError> {
-        let vk_layout = self.context.resources.pipeline_layouts
-            .with(layout, |l| l.vk)
-            .map_err(|_| CommandError::InvalidLayout)?;
-
         let bytes = unsafe {
             std::slice::from_raw_parts(data as *const T as *const u8, std::mem::size_of::<T>())
         };
+
+        self.push_constants_bytes(layout, stages, offset, bytes)
+    }
+
+    pub fn push_constants_bytes(
+        &mut self,
+        layout: &PipelineLayoutHandle,
+        stages: ShaderStages,
+        offset: u32,
+        bytes: &[u8],
+    ) -> Result<(), CommandError> {
+        let vk_layout = self.context.resources.pipeline_layouts
+            .with(layout, |l| l.vk)
+            .map_err(|_| CommandError::InvalidLayout)?;
 
         unsafe {
             self.context.device.vk.cmd_push_constants(
