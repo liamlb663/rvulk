@@ -33,4 +33,8 @@ shaderc = "0.10.1"
 once_cell = "1"
 graphics-macros = { path = "../graphics-macros" }
 
+imgui = { version = "0.12", optional = true }
+imgui-rs-vulkan-renderer = { version = "1.16", features = ["dynamic-rendering"], optional = true }
 
+[features]
+imgui = ["dep:imgui", "dep:imgui-rs-vulkan-renderer"]

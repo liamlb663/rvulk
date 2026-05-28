@@ -10,7 +10,7 @@ use crate::prelude::VertexLayout;
 
 pub struct RenderPass<'rec, 'dev> {
     context: &'rec Context,
-    recording: &'rec mut Recording<'dev>,
+    pub(crate) recording: &'rec mut Recording<'dev>,
 }
 
 impl<'rec, 'dev> RenderPass<'rec, 'dev> {

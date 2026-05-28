@@ -38,6 +38,7 @@ pub struct Window {
     logical_size: [u32; 2],
     framebuffer_size: [u32; 2],
     input_state: InputState,
+    char_buffer: Vec<char>,
 }
 
 impl Window {
@@ -52,6 +53,10 @@ impl Window {
 
         window.set_key_polling(true);
         window.set_framebuffer_size_polling(true);
+        window.set_char_polling(true);
+        window.set_cursor_pos_polling(true);
+        window.set_mouse_button_polling(true);
+        window.set_scroll_polling(true);
 
         let framebuffer_size = window.get_framebuffer_size();
         let framebuffer_size = [framebuffer_size.0 as u32, framebuffer_size.1 as u32];
@@ -65,6 +70,7 @@ impl Window {
             logical_size: cfg.size,
             framebuffer_size,
             input_state,
+            char_buffer: Vec::new(),
         })
     }
 
@@ -93,6 +99,8 @@ impl Window {
     }
 
     pub fn poll_events(&mut self) {
+        self.input_state.begin_frame();
+        self.char_buffer.clear();
         self.glfw.poll_events();
         for (_, event) in glfw::flush_messages(&self.events) {
             match event {
@@ -114,10 +122,15 @@ impl Window {
                 glfw::WindowEvent::Scroll(x, y) => {
                     self.input_state.handle_scroll(x, y);
                 }
+                glfw::WindowEvent::Char(c) => {
+                    self.char_buffer.push(c);
+                }
                 _ => {}
             }
         }
     }
+
+    pub fn chars_typed(&self) -> &[char] { &self.char_buffer }
 
     pub fn should_close(&self) -> bool { self.pwindow.should_close() }
     pub fn close(&mut self) { self.pwindow.set_should_close(true) }

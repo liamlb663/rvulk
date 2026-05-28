@@ -8,3 +8,6 @@ pub mod frame_graph;
 
 mod util;
 
+#[cfg(feature = "imgui")]
+pub mod imgui;
+
