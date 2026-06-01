@@ -1143,9 +1143,9 @@ dependencies = [
 name = "renderer"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "graphics",
  "smallvec",
+ "thiserror 2.0.18",
 ]
 
 [[package]]

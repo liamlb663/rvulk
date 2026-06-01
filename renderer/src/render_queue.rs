@@ -1,4 +1,4 @@
-use graphics::core::commands::render_pass::RenderPass;
+use graphics::core::commands::{buffer::CommandError, render_pass::RenderPass};
 use graphics::prelude::GraphicsPipelineHandle;
 
 use super::render_object::{DrawCall, RenderObject};
@@ -21,7 +21,7 @@ impl RenderQueue {
         self.objects.push(object);
     }
 
-    pub fn flush(&mut self, rp: &mut RenderPass<'_, '_>) -> anyhow::Result<()> {
+    pub fn flush(&mut self, rp: &mut RenderPass<'_, '_>) -> Result<(), CommandError> {
         let mut bound_pipeline: Option<GraphicsPipelineHandle> = None;
 
         for obj in self.objects.drain(..) {
