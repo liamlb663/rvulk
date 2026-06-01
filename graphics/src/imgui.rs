@@ -74,6 +74,10 @@ impl Imgui {
         self.ctx.new_frame()
     }
 
+    pub fn discard_frame(&mut self) {
+        let _ = self.ctx.render();
+    }
+
     pub fn render(
         &mut self,
         rec:    &mut Recording,
