@@ -62,10 +62,10 @@ impl Imgui {
         io.mouse_wheel   = sy as f32;
         io.mouse_wheel_h = sx as f32;
 
-        io.key_ctrl  = input.key_held(Key::LeftCtrl)  || input.key_held(Key::RightCtrl);
-        io.key_shift = input.key_held(Key::LeftShift) || input.key_held(Key::RightShift);
-        io.key_alt   = input.key_held(Key::LeftAlt)   || input.key_held(Key::RightAlt);
-        io.key_super = input.key_held(Key::LeftSuper) || input.key_held(Key::RightSuper);
+        io.key_ctrl  = input.any_key_held(&[Key::LeftCtrl, Key::RightCtrl]);
+        io.key_shift = input.any_key_held(&[Key::LeftShift, Key::RightShift]);
+        io.key_alt   = input.any_key_held(&[Key::LeftAlt, Key::RightAlt]);
+        io.key_super = input.any_key_held(&[Key::LeftSuper, Key::RightSuper]);
 
         for &c in window.chars_typed() {
             io.add_input_character(c);

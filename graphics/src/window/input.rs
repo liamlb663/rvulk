@@ -62,6 +62,8 @@ impl InputState {
     }
 
     pub(crate) fn handle_cursor_move(&mut self, x: f64, y: f64) {
+        self.cursor_delta[0] += x - self.cursor_pos[0];
+        self.cursor_delta[1] += y - self.cursor_pos[1];
         self.cursor_pos = [x, y];
     }
 
