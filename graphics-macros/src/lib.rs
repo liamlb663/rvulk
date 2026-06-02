@@ -23,7 +23,8 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     let name = &input.ident;
 
-    let (binding_idx, rate_tokens) = parse_vertex_binding_attr(&input.attrs);
+    let graphics = find_graphics_path();
+    let (binding_idx, rate_tokens) = parse_vertex_binding_attr(&input.attrs, &graphics);
 
     let fields = match &input.data {
         Data::Struct(s) => match &s.fields {
@@ -48,7 +49,7 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
         let Some(location) = location else { continue };
 
         let field_name = field.ident.as_ref().unwrap();
-        let format = type_to_format(&field.ty).unwrap_or_else(|| {
+        let format = type_to_format(&field.ty, &graphics).unwrap_or_else(|| {
             panic!("VertexInput: unsupported type for field `{field_name}`. \
                     Supported: f32, u32, i32, [f32/u32/i32; 2..=4]")
         });
@@ -66,9 +67,9 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
     let stride = quote! { ::std::mem::size_of::<#name>() as u32 };
 
     TokenStream::from(quote! {
-        impl ::graphics::prelude::HasVertexLayout for #name {
-            fn vertex_layout() -> ::graphics::prelude::VertexLayout {
-                ::graphics::prelude::VertexLayout::builder()
+        impl #graphics::prelude::HasVertexLayout for #name {
+            fn vertex_layout() -> #graphics::prelude::VertexLayout {
+                #graphics::prelude::VertexLayout::builder()
                     .binding(#binding_idx, #stride, #rate_tokens)
                     #(#attribute_entries)*
                     .build()
@@ -77,14 +78,37 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
     })
 }
 
-fn parse_vertex_binding_attr(attrs: &[syn::Attribute]) -> (u32, TokenStream2) {
+/// Finds the path to the `graphics` crate in the consuming crate's dependency
+/// tree. Checks for a direct `graphics` dep first, then falls back to
+/// `rvulk::graphics` (since `rvulk` re-exports `graphics`).
+fn find_graphics_path() -> TokenStream2 {
+    use proc_macro_crate::{FoundCrate, crate_name};
+
+    match crate_name("graphics") {
+        Ok(FoundCrate::Itself) => quote! { crate },
+        Ok(FoundCrate::Name(name)) => {
+            let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
+            quote! { ::#ident }
+        }
+        Err(_) => {
+            // `graphics` is not a direct dep — try `rvulk`, which re-exports it
+            match crate_name("rvulk") {
+                Ok(FoundCrate::Name(name)) => {
+                    let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
+                    quote! { ::#ident::graphics }
+                }
+                _ => quote! { ::graphics },
+            }
+        }
+    }
+}
+
+fn parse_vertex_binding_attr(attrs: &[syn::Attribute], graphics: &TokenStream2) -> (u32, TokenStream2) {
     for attr in attrs {
         if !attr.path().is_ident("vertex_binding") {
             continue;
         }
 
-        // Parse #[vertex_binding(N)] or #[vertex_binding(N, Instance)]
-        // as a comma-separated list of expressions.
         let Ok(args) = attr.parse_args_with(
             Punctuated::<Expr, Token![,]>::parse_terminated
         ) else {
@@ -101,21 +125,21 @@ fn parse_vertex_binding_attr(attrs: &[syn::Attribute]) -> (u32, TokenStream2) {
         let rate = args.next()
             .and_then(|e| if let Expr::Path(ep) = e { Some(&ep.path) } else { None })
             .filter(|p| p.is_ident("Instance"))
-            .map(|_| quote! { ::graphics::prelude::VertexInputRate::Instance })
-            .unwrap_or_else(|| quote! { ::graphics::prelude::VertexInputRate::Vertex });
+            .map(|_| quote! { #graphics::prelude::VertexInputRate::Instance })
+            .unwrap_or_else(|| quote! { #graphics::prelude::VertexInputRate::Vertex });
 
         return (binding, rate);
     }
-    (0, quote! { ::graphics::prelude::VertexInputRate::Vertex })
+    (0, quote! { #graphics::prelude::VertexInputRate::Vertex })
 }
 
-fn type_to_format(ty: &Type) -> Option<TokenStream2> {
+fn type_to_format(ty: &Type, graphics: &TokenStream2) -> Option<TokenStream2> {
     match ty {
         Type::Path(tp) if tp.qself.is_none() => {
             match tp.path.get_ident().map(|i| i.to_string()).as_deref() {
-                Some("f32") => Some(quote! { ::graphics::prelude::VertexFormat::Float }),
-                Some("u32") => Some(quote! { ::graphics::prelude::VertexFormat::Uint }),
-                Some("i32") => Some(quote! { ::graphics::prelude::VertexFormat::Int }),
+                Some("f32") => Some(quote! { #graphics::prelude::VertexFormat::Float }),
+                Some("u32") => Some(quote! { #graphics::prelude::VertexFormat::Uint }),
+                Some("i32") => Some(quote! { #graphics::prelude::VertexFormat::Int }),
                 _ => None,
             }
         }
@@ -129,15 +153,15 @@ fn type_to_format(ty: &Type) -> Option<TokenStream2> {
                 _ => return None,
             };
             Some(match (scalar, len) {
-                ("f32", 2) => quote! { ::graphics::prelude::VertexFormat::Vec2 },
-                ("f32", 3) => quote! { ::graphics::prelude::VertexFormat::Vec3 },
-                ("f32", 4) => quote! { ::graphics::prelude::VertexFormat::Vec4 },
-                ("u32", 2) => quote! { ::graphics::prelude::VertexFormat::UVec2 },
-                ("u32", 3) => quote! { ::graphics::prelude::VertexFormat::UVec3 },
-                ("u32", 4) => quote! { ::graphics::prelude::VertexFormat::UVec4 },
-                ("i32", 2) => quote! { ::graphics::prelude::VertexFormat::IVec2 },
-                ("i32", 3) => quote! { ::graphics::prelude::VertexFormat::IVec3 },
-                ("i32", 4) => quote! { ::graphics::prelude::VertexFormat::IVec4 },
+                ("f32", 2) => quote! { #graphics::prelude::VertexFormat::Vec2 },
+                ("f32", 3) => quote! { #graphics::prelude::VertexFormat::Vec3 },
+                ("f32", 4) => quote! { #graphics::prelude::VertexFormat::Vec4 },
+                ("u32", 2) => quote! { #graphics::prelude::VertexFormat::UVec2 },
+                ("u32", 3) => quote! { #graphics::prelude::VertexFormat::UVec3 },
+                ("u32", 4) => quote! { #graphics::prelude::VertexFormat::UVec4 },
+                ("i32", 2) => quote! { #graphics::prelude::VertexFormat::IVec2 },
+                ("i32", 3) => quote! { #graphics::prelude::VertexFormat::IVec3 },
+                ("i32", 4) => quote! { #graphics::prelude::VertexFormat::IVec4 },
                 _ => return None,
             })
         }
@@ -158,4 +182,3 @@ fn type_to_scalar(ty: &Type) -> Option<&'static str> {
         _ => None,
     }
 }
-
