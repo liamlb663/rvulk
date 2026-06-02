@@ -62,3 +62,4 @@ impl<T: Copy, const N: usize> FrameData<T, N> {
         self.buffers[frame_index % N]
     }
 }
+

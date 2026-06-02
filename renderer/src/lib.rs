@@ -65,24 +65,23 @@ pub enum RenderError {
 pub enum FrameOutcome {
     Presented,
     Skipped,
+    Recreated { new_extent: [u32; 2] },
 }
 
 pub struct Renderer {
-    ctx:         Arc<Context>,
-    presenter:   ScreenPresenter,
-    frame_sync:  FrameSync,
-    frame_graph: FrameGraph,
+    ctx: Arc<Context>,
+    presenter: ScreenPresenter,
+    frame_sync: FrameSync,
     frame_index: usize,
 }
 
 impl Renderer {
     pub fn new(
-        ctx:         Arc<Context>,
-        presenter:   ScreenPresenter,
-        frame_graph: FrameGraph,
+        ctx: Arc<Context>,
+        presenter: ScreenPresenter,
     ) -> Result<Self, RendererCreateError> {
         let frame_sync = FrameSync::new(Arc::clone(&ctx))?;
-        Ok(Self { ctx, presenter, frame_sync, frame_graph, frame_index: 0 })
+        Ok(Self { ctx, presenter, frame_sync, frame_index: 0 })
     }
 
     #[inline]
@@ -92,7 +91,8 @@ impl Renderer {
     pub fn render_with_imgui(
         &mut self,
         window: &Window,
-        imgui:  &mut Imgui,
+        imgui: &mut Imgui,
+        frame_graph: &mut FrameGraph,
     ) -> Result<FrameOutcome, RenderError> {
         if self.presenter.needs_recreate() {
             let fb = window.get_framebuffer_size();
@@ -105,7 +105,7 @@ impl Renderer {
                 });
             };
             imgui.discard_frame();
-            return Ok(FrameOutcome::Skipped);
+            return Ok(FrameOutcome::Recreated { new_extent: fb });
         }
 
         if self.presenter.is_suspended() {
@@ -128,7 +128,7 @@ impl Renderer {
         record_and_submit_imgui(
             &self.ctx,
             &mut self.frame_sync,
-            &mut self.frame_graph,
+            frame_graph,
             &acquired,
             imgui,
         )?;
@@ -138,7 +138,7 @@ impl Renderer {
         Ok(FrameOutcome::Presented)
     }
 
-    pub fn render(&mut self, window: &Window) -> Result<FrameOutcome, RenderError> {
+    pub fn render(&mut self, window: &Window, frame_graph: &mut FrameGraph) -> Result<FrameOutcome, RenderError> {
         if self.presenter.needs_recreate() {
             let fb = window.get_framebuffer_size();
 
@@ -155,7 +155,7 @@ impl Renderer {
             self.frame_sync = FrameSync::new(Arc::clone(&self.ctx))
                 .map_err(RenderError::FrameSyncRecreate)?;
 
-            return Ok(FrameOutcome::Skipped);
+            return Ok(FrameOutcome::Recreated { new_extent: fb });
         }
 
         if self.presenter.is_suspended() {
@@ -176,7 +176,7 @@ impl Renderer {
         record_and_submit(
             &self.ctx,
             &mut self.frame_sync,
-            &mut self.frame_graph,
+            frame_graph,
             &acquired,
         )?;
 
@@ -195,11 +195,11 @@ impl Drop for Renderer {
 
 #[cfg(feature = "imgui")]
 fn record_and_submit_imgui(
-    ctx:         &Context,
-    frame_sync:  &mut FrameSync,
+    ctx: &Context,
+    frame_sync: &mut FrameSync,
     frame_graph: &mut FrameGraph,
-    acquired:    &AcquiredImage,
-    imgui:       &mut Imgui,
+    acquired: &AcquiredImage,
+    imgui: &mut Imgui,
 ) -> Result<(), RenderError> {
     frame_sync.in_flight.wait(u64::MAX)?;
     frame_sync.in_flight.reset()?;
@@ -236,10 +236,10 @@ fn record_and_submit_imgui(
 }
 
 fn record_and_submit(
-    ctx:         &Context,
-    frame_sync:  &mut FrameSync,
+    ctx: &Context,
+    frame_sync: &mut FrameSync,
     frame_graph: &mut FrameGraph,
-    acquired:    &AcquiredImage,
+    acquired: &AcquiredImage,
 ) -> Result<(), RenderError> {
     frame_sync.in_flight.wait(u64::MAX)?;
     frame_sync.in_flight.reset()?;
@@ -270,3 +270,4 @@ fn record_and_submit(
 
     Ok(())
 }
+

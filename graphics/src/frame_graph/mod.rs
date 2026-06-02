@@ -82,6 +82,38 @@ pub struct FrameGraph {
 }
 
 impl FrameGraph {
+    pub fn recreate(&mut self, new_extent: [u32; 2]) -> Result<(), ResourceAllocError> {
+        for node in &mut self.resources.compiled.nodes {
+            if let CompiledResourceData::Image(img) = node.data {
+                let _ = self.context.resources.image_views.destroy(img.view, 0);
+                let _ = self.context.resources.images.destroy(img.image, 0);
+
+                let new_image = img.desc.allocate(&self.context, &node.name, new_extent)
+                    .map_err(|error| ResourceAllocError::Image { name: node.name.clone(), error })?;
+                let new_view = ImageView::new(new_image, &self.context, &ImageViewCreateInfo {
+                    name_override:       None,
+                    image_type_override: None,
+                    base_mip:    0,
+                    mip_count:   None,
+                    base_layer:  0,
+                    layer_count: None,
+                }).map_err(|error| ResourceAllocError::ImageView { name: node.name.clone(), error })?;
+
+                let resolved = img.desc.extent.resolve_extent(new_extent);
+                node.data = CompiledResourceData::Image(GraphImage {
+                    desc:   img.desc,
+                    image:  new_image,
+                    view:   new_view,
+                    extent: [resolved[0], resolved[1]],
+                });
+            }
+        }
+
+        self.pass_barriers = build_pass_barriers(&self.passes, &self.execute_order, &self.resources.compiled);
+
+        Ok(())
+    }
+
     pub fn execute(&mut self, cmd: &mut Recording, acquired: &AcquiredImage) -> Result<(), CommandError> {
         self.resources.set_output(acquired.image, acquired.view, acquired.extent);
 
