@@ -78,26 +78,26 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
     })
 }
 
-/// Finds the path to the `graphics` crate in the consuming crate's dependency
-/// tree. Checks for a direct `graphics` dep first, then falls back to
-/// `rvulk::graphics` (since `rvulk` re-exports `graphics`).
+/// Finds the path to the `gpu` crate in the consuming crate's dependency
+/// tree. Checks for a direct `gpu` dep first, then falls back to
+/// `rvulk::gpu` (since `rvulk` re-exports `gpu`).
 fn find_graphics_path() -> TokenStream2 {
     use proc_macro_crate::{FoundCrate, crate_name};
 
-    match crate_name("graphics") {
+    match crate_name("gpu") {
         Ok(FoundCrate::Itself) => quote! { crate },
         Ok(FoundCrate::Name(name)) => {
             let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
             quote! { ::#ident }
         }
         Err(_) => {
-            // `graphics` is not a direct dep — try `rvulk`, which re-exports it
+            // `gpu` is not a direct dep — try `rvulk`, which re-exports it
             match crate_name("rvulk") {
                 Ok(FoundCrate::Name(name)) => {
                     let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
-                    quote! { ::#ident::graphics }
+                    quote! { ::#ident::gpu }
                 }
-                _ => quote! { ::graphics },
+                _ => quote! { ::gpu },
             }
         }
     }

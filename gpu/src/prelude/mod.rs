@@ -34,7 +34,7 @@ pub use pipelines::*;
 pub mod samplers;
 pub use samplers::*;
 
-pub use graphics_macros::VertexInput;
+pub use gpu_macros::VertexInput;
 
 pub mod frame_graphs;
 pub use frame_graphs::*;

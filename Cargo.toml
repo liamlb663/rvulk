@@ -1,5 +1,5 @@
 [workspace]
-members = ["graphics", "graphics-macros", "renderer"]
+members = ["gpu", "gpu-macros", "renderer", "assets"]
 resolver = "3"
 
 [workspace.package]
@@ -20,10 +20,11 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
-graphics = { path = "graphics" }
+gpu = { path = "gpu" }
+assets = { path = "assets" }
 renderer = { path = "renderer" }
 
 [features]
 default = ["imgui"]
-imgui = ["graphics/imgui", "renderer/imgui"]
+imgui = ["gpu/imgui", "renderer/imgui"]
 

@@ -1,2 +1,3 @@
-pub use graphics;
+pub use assets;
+pub use gpu;
 pub use renderer;

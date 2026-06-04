@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use graphics::prelude::*;
+use gpu::prelude::*;
 
 use crate::{DrawCall, ResourceError, ResourceManager};
 

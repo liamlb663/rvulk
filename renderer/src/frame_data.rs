@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use graphics::{
+use gpu::{
     context::Context,
     core::resources::buffer::{Buffer, BufferCreateError},
     prelude::*,

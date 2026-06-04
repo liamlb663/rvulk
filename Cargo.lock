@@ -85,6 +85,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "assets"
+version = "0.1.0"
+dependencies = [
+ "gpu",
+ "smallvec",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -513,14 +522,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "graphics"
+name = "gpu"
 version = "0.1.0"
 dependencies = [
  "ash",
  "ash-window",
  "bitflags 2.11.0",
  "glfw",
- "graphics-macros",
+ "gpu-macros",
  "image",
  "imgui",
  "imgui-rs-vulkan-renderer",
@@ -535,7 +544,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "graphics-macros"
+name = "gpu-macros"
 version = "0.1.0"
 dependencies = [
  "proc-macro-crate",
@@ -1175,7 +1184,8 @@ dependencies = [
 name = "renderer"
 version = "0.1.0"
 dependencies = [
- "graphics",
+ "assets",
+ "gpu",
  "smallvec",
  "thiserror 2.0.18",
 ]
@@ -1202,7 +1212,8 @@ checksum = "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d"
 name = "rvulk"
 version = "0.1.0"
 dependencies = [
- "graphics",
+ "assets",
+ "gpu",
  "renderer",
 ]
 

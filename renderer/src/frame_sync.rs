@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use graphics::{
+use gpu::{
     context::Context,
     core::{
         commands::pool::{CommandPool, CommandPoolCreateInfo, CommandPoolError},

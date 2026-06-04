@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use graphics::{
+use gpu::{
     context::Context,
     core::{
         commands::{

@@ -1,20 +1,16 @@
 mod frame_sync;
 mod frame_data;
-mod mesh;
 mod render_object;
 mod render_queue;
-mod resources;
 
 pub use frame_data::{FrameData, FrameDataCreateError, FrameDataWriteError};
 pub use frame_sync::{FrameSync, FrameSyncCreateError};
-pub use mesh::{Mesh, MeshCreateError};
-pub use render_object::{DrawCall, Material, PushConstantData, RenderObject};
+pub use render_object::{PushConstantData, RenderObject};
 pub use render_queue::RenderQueue;
-pub use resources::{ResourceError, ResourceManager};
 
 use std::sync::Arc;
 
-use graphics::{
+use gpu::{
     context::Context,
     core::{
         commands::{
@@ -34,7 +30,7 @@ use graphics::{
 };
 
 #[cfg(feature = "imgui")]
-use graphics::imgui::Imgui;
+use gpu::imgui::Imgui;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RendererCreateError {

@@ -1,21 +1,7 @@
 use smallvec::SmallVec;
 
-use graphics::prelude::{
-    BufferHandle, DescriptorSetHandle, GraphicsPipelineHandle, IndexType,
-    PipelineLayoutHandle, ShaderStages,
-};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Material {
-    pub pipeline: GraphicsPipelineHandle,
-    pub layout:   PipelineLayoutHandle,
-}
-
-impl Material {
-    pub fn new(pipeline: GraphicsPipelineHandle, layout: PipelineLayoutHandle) -> Self {
-        Self { pipeline, layout }
-    }
-}
+use assets::{DrawCall, Material};
+use gpu::prelude::{DescriptorSetHandle, ShaderStages};
 
 pub struct PushConstantData {
     bytes:  [u8; 128],
@@ -58,66 +44,6 @@ impl PushConstantData {
     #[inline]
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes[self.offset as usize..][..self.size as usize]
-    }
-}
-
-#[derive(Clone, Copy)]
-pub enum DrawCall {
-    Vertices {
-        vertex_buffer:     Option<BufferHandle>,
-        vertex_buf_offset: u64,
-        vertex_count:      u32,
-        instance_count:    u32,
-        first_vertex:      u32,
-        first_instance:    u32,
-    },
-    Indexed {
-        vertex_buffer:      Option<BufferHandle>,
-        vertex_buf_offset:  u64,
-        index_buffer:       BufferHandle,
-        index_buf_offset:   u64,
-        index_type:         IndexType,
-        index_count:        u32,
-        instance_count:     u32,
-        first_index:        u32,
-        vertex_draw_offset: i32,
-        first_instance:     u32,
-    },
-}
-
-impl DrawCall {
-    pub fn vertices(
-        vertex_buffer: Option<BufferHandle>,
-        vertex_count:  u32,
-    ) -> Self {
-        Self::Vertices {
-            vertex_buffer,
-            vertex_buf_offset: 0,
-            vertex_count,
-            instance_count: 1,
-            first_vertex:   0,
-            first_instance: 0,
-        }
-    }
-
-    pub fn indexed(
-        vertex_buffer: Option<BufferHandle>,
-        index_buffer:  BufferHandle,
-        index_type:    IndexType,
-        index_count:   u32,
-    ) -> Self {
-        Self::Indexed {
-            vertex_buffer,
-            vertex_buf_offset:  0,
-            index_buffer,
-            index_buf_offset:   0,
-            index_type,
-            index_count,
-            instance_count:     1,
-            first_index:        0,
-            vertex_draw_offset: 0,
-            first_instance:     0,
-        }
     }
 }
 
