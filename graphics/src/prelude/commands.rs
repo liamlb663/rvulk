@@ -321,3 +321,20 @@ impl From<BufferImageCopy> for vk::BufferImageCopy {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferCopy {
+    pub src_offset: u64,
+    pub dst_offset: u64,
+    pub size:       u64,
+}
+
+impl From<BufferCopy> for vk::BufferCopy {
+    fn from(c: BufferCopy) -> Self {
+        vk::BufferCopy {
+            src_offset: c.src_offset,
+            dst_offset: c.dst_offset,
+            size:       c.size,
+        }
+    }
+}
+

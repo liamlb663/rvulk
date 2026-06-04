@@ -1,0 +1,74 @@
+use std::marker::PhantomData;
+
+use graphics::prelude::*;
+
+use crate::{DrawCall, ResourceError, ResourceManager};
+
+#[derive(Debug, thiserror::Error)]
+pub enum MeshCreateError {
+    #[error("Mesh must have at least one vertex")]
+    EmptyVertices,
+    #[error("Mesh must have at least one index")]
+    EmptyIndices,
+    #[error("Failed to build mesh buffers: {0}")]
+    Resource(#[from] ResourceError),
+}
+
+pub struct Mesh<V> {
+    vertex_buffer: BufferHandle,
+    index_buffer:  BufferHandle,
+    index_count:   u32,
+    _marker:       PhantomData<V>,
+}
+
+impl<V: Copy + 'static> Mesh<V> {
+    pub fn new(
+        rm:           &ResourceManager,
+        vertices:     &[V],
+        indices:      &[u32],
+        memory_usage: MemoryUsage,
+        name:         Option<&str>,
+    ) -> Result<Self, MeshCreateError> {
+        if vertices.is_empty() {
+            return Err(MeshCreateError::EmptyVertices);
+        }
+        if indices.is_empty() {
+            return Err(MeshCreateError::EmptyIndices);
+        }
+
+        let vertex_buffer = rm.create_buffer(
+            vertices,
+            BufferUsage::VERTEX_BUFFER,
+            memory_usage,
+            name.map(|n| format!("{n}_vertices")).as_deref(),
+        )?;
+
+        let index_buffer = rm.create_buffer(
+            indices,
+            BufferUsage::INDEX_BUFFER,
+            memory_usage,
+            name.map(|n| format!("{n}_indices")).as_deref(),
+        )?;
+
+        Ok(Self {
+            vertex_buffer,
+            index_buffer,
+            index_count: indices.len() as u32,
+            _marker: PhantomData,
+        })
+    }
+
+    pub fn draw_call(&self) -> DrawCall {
+        DrawCall::indexed(
+            Some(self.vertex_buffer),
+            self.index_buffer,
+            IndexType::U32,
+            self.index_count,
+        )
+    }
+
+    #[inline] pub fn vertex_buffer(&self) -> BufferHandle { self.vertex_buffer }
+    #[inline] pub fn index_buffer(&self)  -> BufferHandle { self.index_buffer }
+    #[inline] pub fn index_count(&self)   -> u32          { self.index_count }
+}
+

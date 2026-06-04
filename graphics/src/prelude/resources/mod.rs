@@ -98,7 +98,6 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
         let v = map.get(h.key).ok_or(ArenaError::InvalidHandle)?;
 
         Ok(f(&v.value))
-
     }
 
     /// Write access
@@ -111,6 +110,13 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
         let v = map.get_mut(h.key).ok_or(ArenaError::InvalidHandle)?;
         Ok(f(&mut v.value))
 
+    }
+
+    /// Logical destroy now - physical destroy at next collect_ready()
+    pub fn destroy_next(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
+        self.pending_free.lock().expect("Mutex to lock!")
+            .push(0, h.key);
+        Ok(())
     }
 
     /// Logical destroy now - physical destroy later
