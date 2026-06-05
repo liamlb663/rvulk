@@ -2,12 +2,195 @@ use std::collections::VecDeque;
 
 use super::*;
 
+use crate::context::Context;
+use crate::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
+use crate::core::resources::{
+    descriptor::{pool::DescriptorPool, set::DescriptorSet},
+    sampler::Sampler,
+};
+
 #[derive(Clone, Copy)]
 pub struct GraphImage {
     pub desc: VirtualImageDesc,
     pub image: ImageHandle,
     pub view: ImageViewHandle,
     pub extent: [u32; 2],
+    pub sampled: Option<SampledImageDescriptor>,
+    pub storage_set: Option<DescriptorSetHandle>,
+}
+
+impl GraphImage {
+    pub fn sampled_set(&self) -> Option<DescriptorSetHandle> {
+        self.sampled.map(|s| s.set)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct SampledImageDescriptor {
+    pub set: DescriptorSetHandle,
+    pub(super) sampler: SamplerHandle,
+}
+
+pub(super) struct GraphDescriptors {
+    pools: Option<GraphDescriptorPools>,
+}
+
+struct GraphDescriptorPools {
+    pool:           DescriptorPoolHandle,
+    sampled_layout: PipelineLayoutHandle,
+    storage_layout: PipelineLayoutHandle,
+}
+
+impl GraphDescriptors {
+    pub(super) fn new(
+        ctx:       &Context,
+        n_sampled: u32,
+        n_storage: u32,
+    ) -> Result<Self, ResourceAllocError> {
+        if n_sampled + n_storage == 0 {
+            return Ok(Self { pools: None });
+        }
+
+        let mut pool_sizes = Vec::new();
+        if n_sampled > 0 {
+            pool_sizes.push(DescriptorPoolSize {
+                descriptor_type: DescriptorType::CombinedImageSampler,
+                count:           n_sampled,
+            });
+        }
+        if n_storage > 0 {
+            pool_sizes.push(DescriptorPoolSize {
+                descriptor_type: DescriptorType::StorageImage,
+                count:           n_storage,
+            });
+        }
+
+        let pool = DescriptorPool::new(ctx, &DescriptorPoolInfo {
+            max_sets:              n_sampled + n_storage,
+            pool_sizes,
+            allow_individual_free: false,
+            update_after_bind:     false,
+            name:                  Some("frame_graph_descriptor_pool".into()),
+        }).map_err(|error| ResourceAllocError::DescriptorPool { error })?;
+
+        let sampled_layout = PipelineLayout::new(
+            ctx,
+            &PipelineLayoutBuilder::new()
+                .set([sampled_image_binding(0)])
+                .build_with_name("frame_graph_sampled_layout"),
+        ).map_err(|error| ResourceAllocError::DescriptorLayout { error })?;
+
+        let storage_layout = PipelineLayout::new(
+            ctx,
+            &PipelineLayoutBuilder::new()
+                .set([storage_image_binding(0)])
+                .build_with_name("frame_graph_storage_layout"),
+        ).map_err(|error| ResourceAllocError::DescriptorLayout { error })?;
+
+        Ok(Self { pools: Some(GraphDescriptorPools { pool, sampled_layout, storage_layout }) })
+    }
+
+    pub(super) fn allocate_image(
+        &self,
+        ctx:  &Context,
+        name: &str,
+        img:  &mut GraphImage,
+    ) -> Result<(), ResourceAllocError> {
+        let Some(pools) = &self.pools else { return Ok(()) };
+        pools.allocate_image(ctx, name, img)
+    }
+
+    pub(super) fn destroy(&self, ctx: &Context) {
+        if let Some(pools) = &self.pools {
+            let _ = ctx.resources.pipeline_layouts.destroy(pools.sampled_layout, 0);
+            let _ = ctx.resources.pipeline_layouts.destroy(pools.storage_layout, 0);
+            let _ = ctx.resources.descriptor_pools.destroy(pools.pool, 0);
+        }
+    }
+}
+
+impl GraphDescriptorPools {
+    fn allocate_image(
+        &self,
+        ctx:  &Context,
+        name: &str,
+        img:  &mut GraphImage,
+    ) -> Result<(), ResourceAllocError> {
+        let usage = img.desc.usage;
+
+        if usage.contains(ImageUsage::SAMPLED) {
+            if let Some(vsi) = img.desc.sampler {
+                let sampler = Sampler::new(ctx, &vsi.to_sampler_info(format!("{name}_sampler")))
+                    .map_err(|error| ResourceAllocError::Sampler { name: name.to_string(), error })?;
+                let set = DescriptorSet::new(ctx, &DescriptorSetInfo {
+                    pool:      self.pool,
+                    layout:    self.sampled_layout,
+                    set_index: 0,
+                    name:      Some(format!("{name}_sampled_set").into()),
+                }).map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
+                img.sampled = Some(SampledImageDescriptor { set, sampler });
+            }
+        }
+
+        if usage.contains(ImageUsage::STORAGE) {
+            let set = DescriptorSet::new(ctx, &DescriptorSetInfo {
+                pool:      self.pool,
+                layout:    self.storage_layout,
+                set_index: 0,
+                name:      Some(format!("{name}_storage_set").into()),
+            }).map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
+            img.storage_set = Some(set);
+        }
+
+        write_image_descriptors(ctx, name, img)
+    }
+}
+
+pub(super) fn count_image_descriptors(resources: &[ResourceNode]) -> (u32, u32) {
+    let mut n_sampled = 0;
+    let mut n_storage = 0;
+    for node in resources {
+        if let VirtualResourceDesc::Image(img) = &node.desc {
+            if img.usage.contains(ImageUsage::SAMPLED) && img.sampler.is_some() {
+                n_sampled += 1;
+            }
+            if img.usage.contains(ImageUsage::STORAGE) {
+                n_storage += 1;
+            }
+        }
+    }
+    (n_sampled, n_storage)
+}
+
+pub(super) fn write_image_descriptors(
+    ctx:  &Context,
+    name: &str,
+    img:  &GraphImage,
+) -> Result<(), ResourceAllocError> {
+    if let Some(sampled) = img.sampled {
+        ctx.resources.descriptor_sets.with(&sampled.set, |ds| {
+            ds.update(ctx, &[DescriptorWrite::CombinedImageSampler {
+                binding:       0,
+                array_element: 0,
+                sampler:       sampled.sampler,
+                view:          img.view,
+                layout:        ImageLayout::ReadOnly,
+            }]);
+        }).map_err(|error| ResourceAllocError::DescriptorWrite { name: name.to_string(), error })?;
+    }
+
+    if let Some(set) = img.storage_set {
+        ctx.resources.descriptor_sets.with(&set, |ds| {
+            ds.update(ctx, &[DescriptorWrite::StorageImage {
+                binding:       0,
+                array_element: 0,
+                view:          img.view,
+                layout:        ImageLayout::General,
+            }]);
+        }).map_err(|error| ResourceAllocError::DescriptorWrite { name: name.to_string(), error })?;
+    }
+
+    Ok(())
 }
 
 #[derive(Clone, Copy)]

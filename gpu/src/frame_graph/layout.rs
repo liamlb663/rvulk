@@ -4,6 +4,65 @@ use std::sync::Arc;
 use super::*;
 
 #[derive(Clone, Copy)]
+pub struct VirtualSamplerInfo {
+    pub mag_filter:     Filter,
+    pub min_filter:     Filter,
+    pub mip_mode:       MipmapMode,
+    pub address_u:      AddressMode,
+    pub address_v:      AddressMode,
+    pub address_w:      AddressMode,
+    pub mip_lod_bias:   f32,
+    pub max_anisotropy: Option<f32>,
+    pub min_lod:        f32,
+    pub max_lod:        f32,
+    pub border_color:   BorderColor,
+}
+
+impl VirtualSamplerInfo {
+    pub fn linear_clamp() -> Self {
+        Self {
+            mag_filter:     Filter::Linear,
+            min_filter:     Filter::Linear,
+            mip_mode:       MipmapMode::Linear,
+            address_u:      AddressMode::ClampToEdge,
+            address_v:      AddressMode::ClampToEdge,
+            address_w:      AddressMode::ClampToEdge,
+            mip_lod_bias:   0.0,
+            max_anisotropy: None,
+            min_lod:        0.0,
+            max_lod:        ash::vk::LOD_CLAMP_NONE,
+            border_color:   BorderColor::OpaqueBlack,
+        }
+    }
+
+    pub fn nearest_clamp() -> Self {
+        Self {
+            mag_filter: Filter::Nearest,
+            min_filter: Filter::Nearest,
+            mip_mode:   MipmapMode::Nearest,
+            ..Self::linear_clamp()
+        }
+    }
+
+    pub(super) fn to_sampler_info(self, name: String) -> SamplerInfo {
+        SamplerInfo {
+            mag_filter:     self.mag_filter,
+            min_filter:     self.min_filter,
+            mip_mode:       self.mip_mode,
+            address_u:      self.address_u,
+            address_v:      self.address_v,
+            address_w:      self.address_w,
+            mip_lod_bias:   self.mip_lod_bias,
+            max_anisotropy: self.max_anisotropy,
+            min_lod:        self.min_lod,
+            max_lod:        self.max_lod,
+            border_color:   self.border_color,
+            name:           Some(name),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct VirtualImageDesc {
     pub extent: ImageExtent,
     pub format: ImageFormat,
@@ -11,6 +70,31 @@ pub struct VirtualImageDesc {
     pub image_type: ImageType,
     pub mip_levels: u32,
     pub samples: SampleCount,
+    pub sampler: Option<VirtualSamplerInfo>,
+}
+
+pub fn graph_image_stages() -> ShaderStages {
+    ShaderStages::VERTEX | ShaderStages::FRAGMENT | ShaderStages::COMPUTE
+}
+
+pub fn sampled_image_binding(binding: u32) -> DescriptorBinding {
+    DescriptorBinding {
+        binding,
+        descriptor_type: DescriptorType::CombinedImageSampler,
+        count:           1,
+        stages:          graph_image_stages(),
+        flags:           DescriptorBindingFlags::empty(),
+    }
+}
+
+pub fn storage_image_binding(binding: u32) -> DescriptorBinding {
+    DescriptorBinding {
+        binding,
+        descriptor_type: DescriptorType::StorageImage,
+        count:           1,
+        stages:          graph_image_stages(),
+        flags:           DescriptorBindingFlags::empty(),
+    }
 }
 
 impl VirtualImageDesc {
@@ -146,7 +230,17 @@ impl FrameGraphLayout {
             .map(|node| node.compile(&context, compile_extent))
             .collect();
 
-        let compiled_resources = CompiledResources { nodes: nodes? };
+        let mut compiled_resources = CompiledResources { nodes: nodes? };
+
+        let (n_sampled, n_storage) = count_image_descriptors(&self.resources);
+        let descriptors = GraphDescriptors::new(&context, n_sampled, n_storage)?;
+        for node in &mut compiled_resources.nodes {
+            let name = node.name.clone();
+            if let CompiledResourceData::Image(ref mut img) = node.data {
+                descriptors.allocate_image(&context, &name, img)?;
+            }
+        }
+
         let pass_barriers = build_pass_barriers(&self.passes, &order, &compiled_resources);
         let resources = PassResources::new(compiled_resources);
 
@@ -156,6 +250,7 @@ impl FrameGraphLayout {
             execute_order: order,
             resources,
             pass_barriers,
+            descriptors,
         })
     }
 }

@@ -2,11 +2,17 @@ use std::sync::Arc;
 
 use crate::{
     context::Context,
-    core::{commands::{buffer::CommandError, recording::Recording}, resources::{
-        buffer::{Buffer, BufferCreateError},
-        image::{Image, ImageCreateError},
-        image_view::{ImageView, ImageViewCreateInfo, ImageViewError},
-    }},
+    core::{
+        commands::{buffer::CommandError, recording::Recording},
+        pipelines::layout::PipelineLayoutError,
+        resources::{
+            buffer::{Buffer, BufferCreateError},
+            descriptor::{pool::DescriptorPoolError, set::DescriptorSetError},
+            image::{Image, ImageCreateError},
+            image_view::{ImageView, ImageViewCreateInfo, ImageViewError},
+            sampler::SamplerError,
+        },
+    },
     prelude::*,
 };
 
@@ -24,6 +30,16 @@ pub enum ResourceAllocError {
     Buffer { name: String, error: BufferCreateError },
     #[error("Image view for '{name}' failed to create: {error}")]
     ImageView { name: String, error: ImageViewError },
+    #[error("Sampler for '{name}' failed to create: {error}")]
+    Sampler { name: String, error: SamplerError },
+    #[error("Graph descriptor pool failed to create: {error}")]
+    DescriptorPool { error: DescriptorPoolError },
+    #[error("Graph descriptor layout failed to create: {error}")]
+    DescriptorLayout { error: PipelineLayoutError },
+    #[error("Descriptor set for '{name}' failed to create: {error}")]
+    DescriptorSet { name: String, error: DescriptorSetError },
+    #[error("Descriptor for '{name}' could not be written: {error}")]
+    DescriptorWrite { name: String, error: ArenaError },
 }
 
 pub struct ResourceNode {
@@ -52,6 +68,8 @@ impl ResourceNode {
                     image: handle,
                     view,
                     extent: [resolved[0], resolved[1]],
+                    sampled: None,
+                    storage_set: None,
                 })
             }
             VirtualResourceDesc::Buffer(buf) => {
@@ -79,6 +97,7 @@ pub struct FrameGraph {
     execute_order: Vec<PassId>,
     resources: PassResources,
     pass_barriers: Vec<Vec<ImageBarrier>>,
+    descriptors: GraphDescriptors,
 }
 
 impl FrameGraph {
@@ -100,12 +119,16 @@ impl FrameGraph {
                 }).map_err(|error| ResourceAllocError::ImageView { name: node.name.clone(), error })?;
 
                 let resolved = img.desc.extent.resolve_extent(new_extent);
-                node.data = CompiledResourceData::Image(GraphImage {
-                    desc:   img.desc,
-                    image:  new_image,
-                    view:   new_view,
-                    extent: [resolved[0], resolved[1]],
-                });
+                let new_image_data = GraphImage {
+                    desc:        img.desc,
+                    image:       new_image,
+                    view:        new_view,
+                    extent:      [resolved[0], resolved[1]],
+                    sampled:     img.sampled,
+                    storage_set: img.storage_set,
+                };
+                write_image_descriptors(&self.context, &node.name, &new_image_data)?;
+                node.data = CompiledResourceData::Image(new_image_data);
             }
         }
 
@@ -175,12 +198,21 @@ impl Drop for FrameGraph {
                 CompiledResourceData::Image(img) => {
                     let _ = self.context.resources.image_views.destroy(img.view, 0);
                     let _ = self.context.resources.images.destroy(img.image, 0);
+                    if let Some(sampled) = img.sampled {
+                        let _ = self.context.resources.descriptor_sets.destroy(sampled.set, 0);
+                        let _ = self.context.resources.samplers.destroy(sampled.sampler, 0);
+                    }
+                    if let Some(set) = img.storage_set {
+                        let _ = self.context.resources.descriptor_sets.destroy(set, 0);
+                    }
                 }
                 CompiledResourceData::Buffer { handle, .. } => {
                     let _ = self.context.resources.buffers.destroy(handle, 0);
                 }
             }
         }
+
+        self.descriptors.destroy(&self.context);
     }
 }
 
