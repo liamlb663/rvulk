@@ -132,6 +132,11 @@ impl Window {
 
     pub fn chars_typed(&self) -> &[char] { &self.char_buffer }
 
+    pub fn set_cursor_captured(&mut self, captured: bool) {
+        let mode = if captured { glfw::CursorMode::Disabled } else { glfw::CursorMode::Normal };
+        self.pwindow.set_cursor_mode(mode);
+    }
+
     pub fn should_close(&self) -> bool { self.pwindow.should_close() }
     pub fn close(&mut self) { self.pwindow.set_should_close(true) }
 
