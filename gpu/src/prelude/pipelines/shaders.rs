@@ -1,3 +1,4 @@
+use ash::vk;
 use shaderc::{ShaderKind, SourceLanguage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -17,6 +18,16 @@ impl From<ShaderStage> for ShaderKind {
     }
 }
 
+impl From<ShaderStage> for vk::ShaderStageFlags {
+    fn from(stage: ShaderStage) -> Self {
+        match stage {
+            ShaderStage::Vertex   => vk::ShaderStageFlags::VERTEX,
+            ShaderStage::Fragment => vk::ShaderStageFlags::FRAGMENT,
+            ShaderStage::Compute  => vk::ShaderStageFlags::COMPUTE,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShaderLanguage {
     Glsl,
@@ -27,7 +38,7 @@ pub enum ShaderLanguage {
 
 impl ShaderLanguage {
     pub fn from_path(path: &std::path::Path) -> Option<Self> {
-        match path.extension()?.to_str()? {
+        match path.extension()?.to_ascii_lowercase().to_str()? {
             "glsl" | "vert" | "frag" | "comp" => Some(Self::Glsl),
             "hlsl" => Some(Self::Hlsl),
             "wgsl" => Some(Self::Wgsl),

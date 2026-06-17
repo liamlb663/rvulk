@@ -133,6 +133,7 @@ pub struct Device {
     pub queues: Queues,
     pub resource_queue_indices: Vec<u32>,
     pub(crate) ext: DeviceExtensions,
+    pub(crate) properties: vk::PhysicalDeviceProperties,
     _instance: Arc<Instance>,
 }
 
@@ -166,12 +167,15 @@ impl Device {
                 .then(|| ash::ext::vertex_input_dynamic_state::Device::new(&instance.vk, &logical_device)),
         };
 
+        let properties = unsafe { instance.vk.get_physical_device_properties(physical_device.device) };
+
         Ok(Self {
             physical: physical_device.device,
             vk: logical_device,
             queues,
             resource_queue_indices,
             ext,
+            properties,
             _instance: instance
         })
     }
