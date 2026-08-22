@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use gpu::{
@@ -9,7 +10,10 @@ use gpu::{
             submit::{SubmitError, SubmitInfo},
         },
         device::QueueType,
-        pipelines::shaders::compile::ShaderCompiler,
+        pipelines::{
+            cache::{PipelineCache, PipelineCacheError},
+            shaders::compile::ShaderCompiler,
+        },
         resources::buffer::{Buffer, BufferCreateError},
         sync::fence::{Fence, FenceError},
     },
@@ -32,28 +36,47 @@ pub enum ResourceError {
     Submit(#[from] SubmitError),
     #[error("Fence error: {0}")]
     Fence(#[from] FenceError),
+    #[error("Pipeline cache error: {0}")]
+    PipelineCache(#[from] PipelineCacheError),
 }
 
 pub struct ResourceManager {
-    ctx:      Arc<Context>,
-    compiler: ShaderCompiler,
-    uploader: Mutex<Uploader>,
+    ctx:            Arc<Context>,
+    compiler:       ShaderCompiler,
+    uploader:       Mutex<Uploader>,
+    pipeline_cache: PipelineCache,
+    cache_path:     Option<PathBuf>,
 }
 
 impl ResourceManager {
-    pub fn new(ctx: &Arc<Context>) -> Result<Self, ResourceError> {
+    pub fn new(ctx: &Arc<Context>, cache_path: Option<PathBuf>) -> Result<Self, ResourceError> {
         let uploader = Uploader::new(ctx)?;
+
+        let pipeline_cache = match &cache_path {
+            Some(path) => PipelineCache::load(ctx, path)?,
+            None       => PipelineCache::new(ctx)?,
+        };
+
         Ok(Self {
             ctx:      Arc::clone(ctx),
             compiler: ShaderCompiler::new(),
             uploader: Mutex::new(uploader),
+            pipeline_cache,
+            cache_path,
         })
     }
 
-    #[inline] pub fn ctx(&self)      -> &Arc<Context>   { &self.ctx }
-    #[inline] pub fn compiler(&self) -> &ShaderCompiler { &self.compiler }
+    #[inline] pub fn ctx(&self)            -> &Arc<Context>   { &self.ctx }
+    #[inline] pub fn compiler(&self)       -> &ShaderCompiler { &self.compiler }
+    #[inline] pub fn pipeline_cache(&self) -> &PipelineCache  { &self.pipeline_cache }
 
-    /// Creates a buffer and copies data into it
+    pub fn save_pipeline_cache(&self) -> std::io::Result<()> {
+        match &self.cache_path {
+            Some(path) => self.pipeline_cache.save(path),
+            None       => Ok(()),
+        }
+    }
+
     pub fn create_buffer<T: Copy>(
         &self,
         data:         &[T],
@@ -106,6 +129,14 @@ impl ResourceManager {
             b.memory_guard().write_slice(0, data)
         })??;
         Ok(())
+    }
+}
+
+impl Drop for ResourceManager {
+    fn drop(&mut self) {
+        if let Err(e) = self.save_pipeline_cache() {
+            tracing::warn!(target: "gfx", "Failed to save pipeline cache: {e}");
+        }
     }
 }
 

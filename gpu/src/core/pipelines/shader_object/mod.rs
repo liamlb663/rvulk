@@ -5,7 +5,7 @@ use ash::vk;
 use crate::{
     context::Context,
     core::device::Device,
-    core::pipelines::cache::BinaryCache,
+    core::pipelines::cache::PipelineCache,
     core::pipelines::shaders::ir::ShaderIr,
     prelude::*,
 };
@@ -53,7 +53,7 @@ impl ShaderObject {
         context: &Context,
         layout: &PipelineLayoutHandle,
         ir: &ShaderIr,
-        cache: Option<&BinaryCache>,
+        cache: Option<&PipelineCache>,
     ) -> Result<ShaderObjectHandle, ShaderObjectError> {
         let shader = build::create_cached(context, layout, ir, cache)?;
         Ok(context.resources.shader_objects.insert(shader))
@@ -63,7 +63,7 @@ impl ShaderObject {
         context: &Context,
         layout: &PipelineLayoutHandle,
         ir: &ShaderIr,
-        cache: Option<&BinaryCache>,
+        cache: Option<&PipelineCache>,
         name: impl Into<String>,
     ) -> Result<ShaderObjectHandle, ShaderObjectError> {
         let mut shader = build::create_cached(context, layout, ir, cache)?;

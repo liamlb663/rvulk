@@ -4,7 +4,7 @@ use ash::vk;
 
 use crate::{
     context::Context,
-    core::pipelines::cache::BinaryCache,
+    core::pipelines::cache::PipelineCache,
     core::pipelines::shaders::ir::ShaderIr,
     prelude::*,
 };
@@ -76,7 +76,7 @@ pub fn create_cached(
     context: &Context,
     layout: &PipelineLayoutHandle,
     ir: &ShaderIr,
-    cache: Option<&BinaryCache>,
+    cache: Option<&PipelineCache>,
 ) -> Result<ShaderObject, ShaderObjectError> {
     // Cache Hit
     if let Some(bytes) = cache.and_then(|c| c.shader_binary(ir)) {

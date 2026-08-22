@@ -4,7 +4,7 @@ use ash::vk;
 
 use crate::{
     context::Context,
-    core::{device::Device, pipelines::{cache::BinaryCache, shaders::binary::ShaderBinary}},
+    core::{device::Device, pipelines::{cache::PipelineCache, shaders::binary::ShaderBinary}},
     prelude::*,
 };
 
@@ -27,7 +27,7 @@ impl ComputePipeline {
         context: &Context,
         info: &ComputePipelineInfo,
         shader: &ShaderBinary,
-        cache: Option<&BinaryCache>,
+        cache: Option<&PipelineCache>,
     ) -> Result<ComputePipelineHandle, ComputePipelineError> {
         let vk_layout = context.resources.pipeline_layouts
             .with(&info.layout, |l| l.vk)

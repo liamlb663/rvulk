@@ -4,7 +4,7 @@ use ash::vk;
 
 use crate::{
     context::Context,
-    core::{device::Device, pipelines::{cache::BinaryCache, shaders::binary::ShaderBinary}},
+    core::{device::Device, pipelines::{cache::PipelineCache, shaders::binary::ShaderBinary}},
     prelude::*,
 };
 
@@ -29,7 +29,7 @@ impl GraphicsPipeline {
         context: &Context,
         info: &GraphicsPipelineInfo,
         shaders: &[&ShaderBinary],
-        cache: Option<&BinaryCache>,
+        cache: Option<&PipelineCache>,
     ) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
         let vk_layout = context.resources.pipeline_layouts
             .with(&info.layout, |l| l.vk)
@@ -248,7 +248,7 @@ impl GraphicsPipeline {
         context: &Context,
         layout: PipelineLayoutHandle,
         libraries: &[GraphicsPipelineHandle],
-        cache: Option<&BinaryCache>,
+        cache: Option<&PipelineCache>,
     ) -> Result<Self, GraphicsPipelineError> {
         let vk_layout = context.resources.pipeline_layouts
             .with(&layout, |l| l.vk)
@@ -288,7 +288,7 @@ impl GraphicsPipeline {
         context: &Context,
         layout: PipelineLayoutHandle,
         libraries: &[GraphicsPipelineHandle],
-        cache: Option<&BinaryCache>,
+        cache: Option<&PipelineCache>,
     ) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
         let gfx_pipeline = Self::build_linked(context, layout, libraries, cache)?;
         Ok(context.resources.graphics_pipelines.insert(gfx_pipeline))
@@ -298,7 +298,7 @@ impl GraphicsPipeline {
         context: &Context,
         layout: PipelineLayoutHandle,
         libraries: &[GraphicsPipelineHandle],
-        cache: Option<&BinaryCache>,
+        cache: Option<&PipelineCache>,
         name: impl Into<String>,
     ) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
         let mut gfx_pipeline = Self::build_linked(context, layout, libraries, cache)?;
