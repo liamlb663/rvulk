@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use super::*;
+use super::{VirtualImageDesc, ImageHandle, ImageViewHandle, DescriptorSetHandle, SamplerHandle, DescriptorPoolHandle, PipelineLayoutHandle, ResourceAllocError, DescriptorPoolSize, DescriptorType, DescriptorPoolInfo, sampled_image_binding, storage_image_binding, ImageUsage, DescriptorSetInfo, ResourceNode, VirtualResourceDesc, DescriptorWrite, ImageLayout, VirtualBufferDesc, BufferHandle, ResourceLifetime, ResourceId, PassId, FrameGraphLayout, ResourceAccess, ImageBarrier, PassNode, SyncPoint};
 
 use crate::context::Context;
 use crate::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
@@ -20,6 +20,7 @@ pub struct GraphImage {
 }
 
 impl GraphImage {
+    #[must_use]
     pub fn sampled_set(&self) -> Option<DescriptorSetHandle> {
         self.sampled.map(|s| s.set)
     }
@@ -118,26 +119,25 @@ impl GraphDescriptorPools {
     ) -> Result<(), ResourceAllocError> {
         let usage = img.desc.usage;
 
-        if usage.contains(ImageUsage::SAMPLED) {
-            if let Some(vsi) = img.desc.sampler {
+        if usage.contains(ImageUsage::SAMPLED)
+            && let Some(vsi) = img.desc.sampler {
                 let sampler = Sampler::new(ctx, &vsi.to_sampler_info(format!("{name}_sampler")))
                     .map_err(|error| ResourceAllocError::Sampler { name: name.to_string(), error })?;
                 let set = DescriptorSet::new(ctx, &DescriptorSetInfo {
                     pool:      self.pool,
                     layout:    self.sampled_layout,
                     set_index: 0,
-                    name:      Some(format!("{name}_sampled_set").into()),
+                    name:      Some(format!("{name}_sampled_set")),
                 }).map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
                 img.sampled = Some(SampledImageDescriptor { set, sampler });
             }
-        }
 
         if usage.contains(ImageUsage::STORAGE) {
             let set = DescriptorSet::new(ctx, &DescriptorSetInfo {
                 pool:      self.pool,
                 layout:    self.storage_layout,
                 set_index: 0,
-                name:      Some(format!("{name}_storage_set").into()),
+                name:      Some(format!("{name}_storage_set")),
             }).map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
             img.storage_set = Some(set);
         }
@@ -222,6 +222,7 @@ pub struct PassResources {
 }
 
 impl PassResources {
+    #[must_use]
     pub fn new(compiled_resources: CompiledResources) -> Self {
         Self {
             compiled: compiled_resources,
@@ -229,6 +230,7 @@ impl PassResources {
         }
     }
 
+    #[must_use]
     pub fn get_image(&self, id: ResourceId) -> GraphImage {
         match self.compiled.nodes[id.0].data {
             CompiledResourceData::Image(img) => img,
@@ -236,6 +238,7 @@ impl PassResources {
         }
     }
 
+    #[must_use]
     pub fn get_buffer(&self, id: ResourceId) -> BufferHandle {
         match self.compiled.nodes[id.0].data {
             CompiledResourceData::Buffer { handle, .. } => handle,
@@ -243,6 +246,7 @@ impl PassResources {
         }
     }
 
+    #[must_use]
     pub fn output(&self) -> OutputInfo {
         self.output.expect("output accessed outside of FrameGraph::execute")
     }
@@ -264,10 +268,10 @@ fn build_dependancy_information(layout: &FrameGraphLayout) -> Vec<PassDependancy
 
     for (i, pass) in layout.passes.iter().enumerate() {
         for write in &pass.writes {
-            resource_writers[write.resource.0].push(PassId(i))
+            resource_writers[write.resource.0].push(PassId(i));
         }
         for read in &pass.reads {
-            resource_readers[read.resource.0].push(PassId(i))
+            resource_readers[read.resource.0].push(PassId(i));
         }
     }
 
@@ -335,6 +339,7 @@ fn topo_sort(dep_info: &[PassDependancyInfo]) -> Vec<PassId> {
     order
 }
 
+#[must_use]
 pub fn get_execution_order(layout: &FrameGraphLayout) -> Vec<PassId> {
     let dep_info = build_dependancy_information(layout);
     let live = gather_live_passes(layout, &dep_info);
@@ -347,6 +352,7 @@ pub fn get_execution_order(layout: &FrameGraphLayout) -> Vec<PassId> {
     living_ordered
 }
 
+#[must_use]
 pub fn get_image_barrier(image: ImageHandle, desc: &VirtualImageDesc, src: &ResourceAccess, dst: &ResourceAccess) -> ImageBarrier {
     ImageBarrier {
         image,
@@ -364,6 +370,7 @@ pub fn get_image_barrier(image: ImageHandle, desc: &VirtualImageDesc, src: &Reso
     }
 }
 
+#[must_use]
 pub fn build_pass_barriers(
     passes: &[PassNode],
     order: &[PassId],

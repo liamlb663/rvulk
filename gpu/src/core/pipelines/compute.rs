@@ -47,7 +47,7 @@ impl ComputePipeline {
         let pipeline = unsafe {
             context.device.vk
                 .create_compute_pipelines(
-                    cache.map(|c| c.vk_pipeline_cache()).unwrap_or(vk::PipelineCache::null()),
+                    cache.map_or(vk::PipelineCache::null(), super::cache::PipelineCache::vk_pipeline_cache),
                     &[create_info],
                     None,
                 )

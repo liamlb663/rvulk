@@ -71,7 +71,7 @@ impl BufferMemory {
         self.memory_description
 
             .mapped_ptr
-            .map(|p| p.cast())
+            .map(std::ptr::NonNull::cast)
             .ok_or(MapError::NotMapped)
     }
 
@@ -109,7 +109,7 @@ impl BufferMemory {
         let base = self.ensure_mapped()?;
 
         unsafe {
-            let dst = base.as_ptr().add(offset as usize) as *mut T;
+            let dst = base.as_ptr().add(offset as usize).cast::<T>();
             std::ptr::copy_nonoverlapping(data.as_ptr(), dst, data.len());
         }
 

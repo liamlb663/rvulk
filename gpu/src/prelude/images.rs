@@ -92,6 +92,7 @@ impl From<ImageFormat> for vk::Format {
 } 
 
 impl ImageFormat {
+    #[must_use]
     pub fn aspect(self) -> Aspect {
         match self {
             // ----- Color formats -----
@@ -195,6 +196,7 @@ pub struct ImageType {
 }
 
 impl ImageType {
+    #[must_use]
     pub fn new(dimension: ImageDimension, size: u32) -> Self {
         Self {
             dimension,
@@ -234,6 +236,7 @@ impl ImageType {
         }
     }
 
+    #[must_use]
     pub fn num_layers(self) -> u32 {
         match self.dimension {
             ImageDimension::Cube => 6 * self.size,

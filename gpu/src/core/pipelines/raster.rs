@@ -76,29 +76,26 @@ impl GraphicsPipeline {
         let vk_bindings: Vec<vk::VertexInputBindingDescription>;
         let vk_attributes: Vec<vk::VertexInputAttributeDescription>;
 
-        let vertex_input = match &info.vertex_input {
-            Some(layout) => {
-                vk_bindings = layout.to_vk_bindings();
-                vk_attributes = layout.to_vk_attributes();
-                vk::PipelineVertexInputStateCreateInfo::default()
-                    .vertex_binding_descriptions(&vk_bindings)
-                    .vertex_attribute_descriptions(&vk_attributes)
-            }
-            None => {
-                vk_bindings = Vec::new();
-                vk_attributes = Vec::new();
-                vk::PipelineVertexInputStateCreateInfo::default()
-                    .vertex_binding_descriptions(&vk_bindings)
-                    .vertex_attribute_descriptions(&vk_attributes)
-            }
+        let vertex_input = if let Some(layout) = &info.vertex_input {
+            vk_bindings = layout.to_vk_bindings();
+            vk_attributes = layout.to_vk_attributes();
+            vk::PipelineVertexInputStateCreateInfo::default()
+                .vertex_binding_descriptions(&vk_bindings)
+                .vertex_attribute_descriptions(&vk_attributes)
+        } else {
+            vk_bindings = Vec::new();
+            vk_attributes = Vec::new();
+            vk::PipelineVertexInputStateCreateInfo::default()
+                .vertex_binding_descriptions(&vk_bindings)
+                .vertex_attribute_descriptions(&vk_attributes)
         };
 
         let input_assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
             .topology(info.topology.into())
             .primitive_restart_enable(false);
 
-        let vp_count = if vk_dynamic_states.contains(&vk::DynamicState::VIEWPORT_WITH_COUNT) { 0 } else { 1 };
-        let sc_count = if vk_dynamic_states.contains(&vk::DynamicState::SCISSOR_WITH_COUNT)  { 0 } else { 1 };
+        let vp_count = u32::from(!vk_dynamic_states.contains(&vk::DynamicState::VIEWPORT_WITH_COUNT));
+        let sc_count = u32::from(!vk_dynamic_states.contains(&vk::DynamicState::SCISSOR_WITH_COUNT));
 
         let viewport_state = vk::PipelineViewportStateCreateInfo::default()
             .viewport_count(vp_count)
@@ -173,8 +170,8 @@ impl GraphicsPipeline {
             .collect();
         let mut rendering_info = vk::PipelineRenderingCreateInfo::default()
             .color_attachment_formats(&color_formats)
-            .depth_attachment_format(info.rendering.depth_format.map(vk::Format::from).unwrap_or(vk::Format::UNDEFINED))
-            .stencil_attachment_format(info.rendering.stencil_format.map(vk::Format::from).unwrap_or(vk::Format::UNDEFINED));
+            .depth_attachment_format(info.rendering.depth_format.map_or(vk::Format::UNDEFINED, vk::Format::from))
+            .stencil_attachment_format(info.rendering.stencil_format.map_or(vk::Format::UNDEFINED, vk::Format::from));
 
         // Dynamic state
         let dynamic_state = vk::PipelineDynamicStateCreateInfo::default()
@@ -224,7 +221,7 @@ impl GraphicsPipeline {
         let pipeline = unsafe {
             context.device.vk
                 .create_graphics_pipelines(
-                    cache.map(|c| c.vk_pipeline_cache()).unwrap_or(vk::PipelineCache::null()),
+                    cache.map_or(vk::PipelineCache::null(), super::cache::PipelineCache::vk_pipeline_cache),
                     &[create_info],
                     None,
                 )
@@ -269,7 +266,7 @@ impl GraphicsPipeline {
         let pipeline = unsafe {
             context.device.vk
                 .create_graphics_pipelines(
-                    cache.map(|c| c.vk_pipeline_cache()).unwrap_or(vk::PipelineCache::null()),
+                    cache.map_or(vk::PipelineCache::null(), super::cache::PipelineCache::vk_pipeline_cache),
                     &[create_info],
                     None,
                 )
@@ -332,6 +329,7 @@ pub struct GraphicsPipelineBuilder {
 }
 
 impl GraphicsPipelineBuilder {
+    #[must_use]
     pub fn new(layout: PipelineLayoutHandle) -> Self {
         Self {
             layout,
@@ -348,56 +346,67 @@ impl GraphicsPipelineBuilder {
         }
     }
 
+    #[must_use]
     pub fn topology(mut self, topology: PrimitiveTopology) -> Self {
         self.topology = topology;
         self
     }
 
+    #[must_use]
     pub fn rasterization(mut self, rasterization: RasterizationState) -> Self {
         self.rasterization = rasterization;
         self
     }
 
+    #[must_use]
     pub fn multisample(mut self, multisample: MultisampleState) -> Self {
         self.multisample = multisample;
         self
     }
 
+    #[must_use]
     pub fn depth_stencil(mut self, depth_stencil: DepthStencilState) -> Self {
         self.depth_stencil = Some(depth_stencil);
         self
     }
 
+    #[must_use]
     pub fn no_depth_stencil(mut self) -> Self {
         self.depth_stencil = None;
         self
     }
 
+    #[must_use]
     pub fn color_blend(mut self, color_blend: ColorBlendState) -> Self {
         self.color_blend = color_blend;
         self
     }
 
+    #[must_use]
     pub fn dynamic_state(mut self, dynamic_state: DynamicStateConfig) -> Self {
         self.dynamic_state = dynamic_state;
         self
     }
 
+    #[must_use]
     pub fn dynamic_state_from(mut self, state: &DynamicState) -> Self {
         self.dynamic_state = state.to_flags();
         self
     }
 
+    #[must_use]
     pub fn rendering(mut self, rendering: PipelineRenderingInfo) -> Self {
         self.rendering = rendering;
         self
     }
 
+    #[must_use]
     pub fn library_stages(mut self, stages: GraphicsPipelineLibraryStages) -> Self {
         self.library_stages = GraphicsPipelineLibraryStageInfo::Library(stages);
         self
     }
 
+    #[must_use]
     pub fn vertex_input(mut self, layout: VertexLayout) -> Self {
         self.vertex_input = Some(layout);
         self
@@ -408,6 +417,7 @@ impl GraphicsPipelineBuilder {
         self
     }
 
+    #[must_use]
     pub fn build(self) -> GraphicsPipelineInfo {
         GraphicsPipelineInfo {
             layout: self.layout,

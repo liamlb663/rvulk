@@ -234,7 +234,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         data: &T,
     ) -> Result<(), CommandError> {
         let bytes = unsafe {
-            std::slice::from_raw_parts(data as *const T as *const u8, std::mem::size_of::<T>())
+            std::slice::from_raw_parts(std::ptr::from_ref::<T>(data).cast::<u8>(), std::mem::size_of::<T>())
         };
 
         self.push_constants_bytes(layout, stages, offset, bytes)
@@ -341,7 +341,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
     }
 }
 
-impl<'rec, 'dev> Drop for RenderPass<'rec, 'dev> {
+impl Drop for RenderPass<'_, '_> {
     fn drop(&mut self) {
         unsafe { self.context.device.vk.cmd_end_rendering(self.recording.vk); }
     }

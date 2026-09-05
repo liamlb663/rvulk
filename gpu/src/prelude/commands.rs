@@ -93,6 +93,7 @@ pub struct SyncPoint {
 }
 
 impl SyncPoint {
+    #[must_use]
     pub fn new(stage: PipelineStages, access: AccessFlags) -> Self {
         Self { stage, access }
     }
@@ -120,6 +121,7 @@ pub struct ImageBarrier {
 }
 
 impl ImageBarrier {
+    #[must_use]
     pub fn new(image: ImageHandle, aspect: Aspect) -> Self {
         Self {
             image,
@@ -137,24 +139,28 @@ impl ImageBarrier {
         }
     }
 
+    #[must_use]
     pub fn with_src(mut self, sync: SyncPoint) -> Self {
         self.src_stage = sync.stage;
         self.src_access = sync.access;
         self
     }
 
+    #[must_use]
     pub fn with_dst(mut self, sync: SyncPoint) -> Self {
         self.dst_stage = sync.stage;
         self.dst_access = sync.access;
         self
     }
 
+    #[must_use]
     pub fn with_layouts(mut self, old: ImageLayout, new: ImageLayout) -> Self {
         self.old_layout = old;
         self.new_layout = new;
         self
     }
 
+    #[must_use]
     pub fn with_subresource(mut self, base_mip: u32, mip_count: u32, base_layer: u32, layer_count: u32) -> Self {
         self.base_mip = base_mip;
         self.mip_count = mip_count;
@@ -175,14 +181,17 @@ pub struct Viewport {
 }
 
 impl Viewport {
+    #[must_use]
     pub fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self { x, y, width, height, min_depth: 0.0, max_depth: 1.0 }
     }
 
+    #[must_use]
     pub fn from_extent(width: u32, height: u32) -> Self {
         Self::new(0.0, 0.0, width as f32, height as f32)
     }
 
+    #[must_use]
     pub fn with_depth(mut self, min: f32, max: f32) -> Self {
         self.min_depth = min;
         self.max_depth = max;
@@ -232,6 +241,7 @@ pub struct BlitRegion {
 }
 
 impl BlitRegion {
+    #[must_use]
     pub fn color(src_extent: [u32; 2], dst_extent: [u32; 2]) -> Self {
         Self {
             src_aspect: Aspect::Color,

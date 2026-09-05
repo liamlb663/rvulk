@@ -13,6 +13,7 @@ pub struct ComputePipelineBuilder {
 }
 
 impl ComputePipelineBuilder {
+    #[must_use]
     pub fn new(layout: PipelineLayoutHandle) -> Self {
         Self { layout: Some(layout), name: None }
     }
@@ -22,6 +23,7 @@ impl ComputePipelineBuilder {
         self
     }
 
+    #[must_use]
     pub fn build(self) -> ComputePipelineInfo {
         ComputePipelineInfo {
             layout: self.layout.expect("ComputePipelineBuilder requires a layout"),

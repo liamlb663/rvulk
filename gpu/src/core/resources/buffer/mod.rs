@@ -2,7 +2,7 @@ use std::{ptr::NonNull, sync::{Arc, Mutex}};
 
 use ash::vk;
 use vk_mem::Alloc;
-use crate::{context::Context, prelude::*, util::logging::*, core::resources::buffer::memory::{BufferMemory, BufferMemoryGuard}};
+use crate::{context::Context, prelude::*, util::logging::gfx_trace, core::resources::buffer::memory::{BufferMemory, BufferMemoryGuard}};
 
 mod memory;
 
@@ -112,6 +112,7 @@ impl Buffer {
         Ok(context.resources.buffers.insert(buffer))
     }
 
+    #[must_use]
     pub fn memory_guard(&self) -> BufferMemoryGuard<'_> {
         let lock = self.memory.lock().expect("Mutex to lock!");
         BufferMemoryGuard::from_lock(lock)

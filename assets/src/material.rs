@@ -7,6 +7,7 @@ pub struct Material {
 }
 
 impl Material {
+    #[must_use]
     pub fn new(pipeline: GraphicsPipelineHandle, layout: PipelineLayoutHandle) -> Self {
         Self { pipeline, layout }
     }

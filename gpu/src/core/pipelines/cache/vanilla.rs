@@ -28,6 +28,7 @@ impl VanillaCache {
         self.vk
     }
 
+    #[must_use]
     pub fn data(&self) -> Vec<u8> {
         unsafe {
             self.device.vk.get_pipeline_cache_data(self.vk).unwrap_or_default()

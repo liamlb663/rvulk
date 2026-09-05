@@ -224,6 +224,7 @@ impl ScreenPresenter {
         })
     }
 
+    #[must_use]
     pub fn needs_recreate(&self) -> bool {
         self.needs_recreate
     }
@@ -233,6 +234,7 @@ impl ScreenPresenter {
     /// and `present` return `PresentError::Suspended` and do nothing. `needs_recreate`
     /// is also true, so the normal recreation branch will keep retrying until the
     /// window becomes visible again.
+    #[must_use]
     pub fn is_suspended(&self) -> bool {
         self.suspended
     }

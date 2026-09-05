@@ -39,6 +39,7 @@ impl Default for ResourceStore {
 }
 
 impl ResourceStore {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             buffers: Arena::new(),

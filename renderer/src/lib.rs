@@ -84,7 +84,7 @@ impl Renderer {
         Ok(Self { ctx, presenter, frame_sync, frame_index: 0 })
     }
 
-    #[inline]
+    #[inline] #[must_use]
     pub fn frame_index(&self) -> usize { self.frame_index }
 
     #[cfg(feature = "imgui")]
@@ -118,7 +118,7 @@ impl Renderer {
             &AcquireSync::Binary(&self.frame_sync.image_available),
         ) {
             Ok(img) => img,
-            Err(PresentError::OutOfDate) | Err(PresentError::SurfaceLost) => {
+            Err(PresentError::OutOfDate | PresentError::SurfaceLost) => {
                 imgui.discard_frame();
                 return Ok(FrameOutcome::Skipped);
             }
@@ -167,7 +167,7 @@ impl Renderer {
             &AcquireSync::Binary(&self.frame_sync.image_available),
         ) {
             Ok(img) => img,
-            Err(PresentError::OutOfDate) | Err(PresentError::SurfaceLost) => {
+            Err(PresentError::OutOfDate | PresentError::SurfaceLost) => {
                 return Ok(FrameOutcome::Skipped);
             }
             Err(e) => return Err(RenderError::Present(e)),
@@ -189,7 +189,7 @@ impl Renderer {
 
 impl Drop for Renderer {
     fn drop(&mut self) {
-        let _ = self.ctx.device.wait_idle();
+        let () = self.ctx.device.wait_idle();
     }
 }
 

@@ -89,7 +89,7 @@ pub fn create_cached(
 
     // Cache Miss
     let code: &[u8] = unsafe {
-        std::slice::from_raw_parts(ir.spirv.as_ptr() as *const u8, ir.spirv.len() * 4)
+        std::slice::from_raw_parts(ir.spirv.as_ptr().cast::<u8>(), ir.spirv.len() * 4)
     };
     let shader = create_with(context, layout, ir, vk::ShaderCodeTypeEXT::SPIRV, code)?;
 

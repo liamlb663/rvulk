@@ -92,13 +92,10 @@ fn find_graphics_path() -> TokenStream2 {
         }
         Err(_) => {
             // `gpu` is not a direct dep — try `rvulk`, which re-exports it
-            match crate_name("rvulk") {
-                Ok(FoundCrate::Name(name)) => {
-                    let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
-                    quote! { ::#ident::gpu }
-                }
-                _ => quote! { ::gpu },
-            }
+            if let Ok(FoundCrate::Name(name)) = crate_name("rvulk") {
+                let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
+                quote! { ::#ident::gpu }
+            } else { quote! { ::gpu } }
         }
     }
 }
@@ -124,9 +121,7 @@ fn parse_vertex_binding_attr(attrs: &[syn::Attribute], graphics: &TokenStream2) 
 
         let rate = args.next()
             .and_then(|e| if let Expr::Path(ep) = e { Some(&ep.path) } else { None })
-            .filter(|p| p.is_ident("Instance"))
-            .map(|_| quote! { #graphics::prelude::VertexInputRate::Instance })
-            .unwrap_or_else(|| quote! { #graphics::prelude::VertexInputRate::Vertex });
+            .filter(|p| p.is_ident("Instance")).map_or_else(|| quote! { #graphics::prelude::VertexInputRate::Vertex }, |_| quote! { #graphics::prelude::VertexInputRate::Instance });
 
         return (binding, rate);
     }
@@ -136,7 +131,7 @@ fn parse_vertex_binding_attr(attrs: &[syn::Attribute], graphics: &TokenStream2) 
 fn type_to_format(ty: &Type, graphics: &TokenStream2) -> Option<TokenStream2> {
     match ty {
         Type::Path(tp) if tp.qself.is_none() => {
-            match tp.path.get_ident().map(|i| i.to_string()).as_deref() {
+            match tp.path.get_ident().map(std::string::ToString::to_string).as_deref() {
                 Some("f32") => Some(quote! { #graphics::prelude::VertexFormat::Float }),
                 Some("u32") => Some(quote! { #graphics::prelude::VertexFormat::Uint }),
                 Some("i32") => Some(quote! { #graphics::prelude::VertexFormat::Int }),
@@ -172,7 +167,7 @@ fn type_to_format(ty: &Type, graphics: &TokenStream2) -> Option<TokenStream2> {
 fn type_to_scalar(ty: &Type) -> Option<&'static str> {
     match ty {
         Type::Path(tp) if tp.qself.is_none() => {
-            match tp.path.get_ident().map(|i| i.to_string()).as_deref() {
+            match tp.path.get_ident().map(std::string::ToString::to_string).as_deref() {
                 Some("f32") => Some("f32"),
                 Some("u32") => Some("u32"),
                 Some("i32") => Some("i32"),

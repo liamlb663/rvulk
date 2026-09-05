@@ -1,4 +1,4 @@
-use super::*;
+use super::{vk, Presenter, ScreenPresenterCreateError, PresenterColorMode, SwapchainPresentMode, ImageUsage, ScreenPresenterCreateInfo, ScreenPresenterDescription};
 
 use crate::{context::Context, core::device::surface::Surface};
 
@@ -225,12 +225,12 @@ pub fn pick_swapchain_description(cfg: &ScreenPresenterCreateInfo, context: &Con
     let present_mode = {
         let present_modes = get_present_modes(context, surface)?;
         let present_mode = pick_present_mode(&present_modes, cfg.present_mode);
-        SwapchainPresentMode::try_from(present_mode).map_err(|_| ScreenPresenterCreateError::PresentModeNotSupported(present_mode))?
+        SwapchainPresentMode::try_from(present_mode).map_err(|()| ScreenPresenterCreateError::PresentModeNotSupported(present_mode))?
     };
 
     let image_usage = check_image_usage_flags(&caps, cfg.image_usage)?;
 
-    Ok(ScreenPresenterDescription { format, color_space, extent, image_count, family_indices, present_mode, image_usage })
+    Ok(ScreenPresenterDescription { format, color_space, extent, image_count, present_mode, family_indices, image_usage })
 }
 
 pub fn create_swapchain(

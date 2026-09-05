@@ -32,7 +32,7 @@ impl<T: Copy, const N: usize> FrameData<T, N> {
 
         let buffers: [BufferHandle; N] = (0..N)
             .map(|i| Buffer::new(ctx, &BufferDescription {
-                name:              name.map(|n| format!("{n}[{i}]").into()),
+                name:              name.map(|n| format!("{n}[{i}]")),
                 size,
                 minimum_alignment: None,
                 buffer_usage:      BufferUsage::UNIFORM_BUFFER,
@@ -58,6 +58,7 @@ impl<T: Copy, const N: usize> FrameData<T, N> {
         .map_err(FrameDataWriteError::Map)
     }
 
+    #[must_use]
     pub fn current(&self, frame_index: usize) -> BufferHandle {
         self.buffers[frame_index % N]
     }

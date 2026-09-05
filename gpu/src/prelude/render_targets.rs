@@ -84,10 +84,12 @@ pub struct RenderArea {
 }
 
 impl RenderArea {
+    #[must_use]
     pub fn new(offset: [i32; 2], extent: [u32; 2]) -> Self {
         Self { offset, extent }
     }
 
+    #[must_use]
     pub fn from_xywh(offset_x: i32, offset_y: i32, extent_x: u32, extent_y: u32) -> Self {
         Self {
             offset: [offset_x, offset_y],
@@ -95,6 +97,7 @@ impl RenderArea {
         }
     }
 
+    #[must_use]
     pub fn from_extent(extent: [u32; 2]) -> Self {
         Self {
             offset: [0, 0],
@@ -147,6 +150,7 @@ pub struct ColorAttachmentConfig {
 }
 
 impl ColorAttachmentConfig {
+    #[must_use]
     pub fn new(
         format: ImageFormat,
         samples: SampleCount,
@@ -157,18 +161,22 @@ impl ColorAttachmentConfig {
         Self { format, samples, load, store, resolve }
     }
 
+    #[must_use]
     pub fn clear_store(format: ImageFormat, samples: SampleCount, resolve: Option<MsaaResolveMode>) -> Self {
         Self::new(format, samples, LoadOp::Clear, StoreOp::Store, resolve)
     }
 
+    #[must_use]
     pub fn preserve_store(format: ImageFormat, samples: SampleCount, resolve: Option<MsaaResolveMode>) -> Self {
         Self::new(format, samples, LoadOp::Preserve, StoreOp::Store, resolve)
     }
 
+    #[must_use]
     pub fn discard_store(format: ImageFormat, samples: SampleCount, resolve: Option<MsaaResolveMode>) -> Self {
         Self::new(format, samples, LoadOp::Discard, StoreOp::Store, resolve)
     }
 
+    #[must_use]
     pub fn default(format: ImageFormat, load: LoadOp) -> Self {
         Self::new(format, SampleCount::X1, load, StoreOp::Store, None)
     }
@@ -193,6 +201,7 @@ pub struct DepthStencilAttachmentConfig {
 }
 
 impl DepthStencilAttachmentConfig {
+    #[must_use]
     pub fn new(
         format: ImageFormat,
         samples: SampleCount,
@@ -205,6 +214,7 @@ impl DepthStencilAttachmentConfig {
         Self { format, samples, depth_load, depth_store, stencil_load, stencil_store, resolve }
     }
 
+    #[must_use]
     pub fn clear_store(
         format: ImageFormat,
         samples: SampleCount,
@@ -220,6 +230,7 @@ impl DepthStencilAttachmentConfig {
         )
     }
 
+    #[must_use]
     pub fn depth_only_clear_store(
         format: ImageFormat,
         samples: SampleCount,
@@ -235,6 +246,7 @@ impl DepthStencilAttachmentConfig {
         )
     }
 
+    #[must_use]
     pub fn with_resolve(mut self, resolve: DepthStencilResolveConfig) -> Self {
         self.resolve = Some(resolve);
         self
@@ -249,20 +261,24 @@ pub struct RenderParams {
 }
 
 impl RenderParams {
+    #[must_use]
     pub fn new(render_area: RenderArea, layer_count: u32, view_mask: u32) -> Self {
         Self { render_area, layer_count, view_mask }
     }
 
+    #[must_use]
     pub fn single_layer(render_area: RenderArea) -> Self {
         Self::new(render_area, 1, 0)
     }
 
+    #[must_use]
     pub fn with_layers(mut self, layer_count: u32) -> Self {
         self.layer_count = layer_count;
         self
 
     }
 
+    #[must_use]
     pub fn with_view_mask(mut self, view_mask: u32) -> Self {
         self.view_mask = view_mask;
         self
@@ -277,6 +293,7 @@ pub struct RenderConfig {
 }
 
 impl RenderConfig {
+    #[must_use]
     pub fn new(
         info: RenderParams,
         colors: SmallVec<[ColorAttachmentConfig; 4]>,
@@ -285,10 +302,12 @@ impl RenderConfig {
         Self { info, colors, depth_stencil }
     }
 
+    #[must_use]
     pub fn empty(info: RenderParams) -> Self {
         Self { info, colors: SmallVec::new(), depth_stencil: None }
     }
 
+    #[must_use]
     pub fn with_color(mut self, color: ColorAttachmentConfig) -> Self {
         self.colors.push(color);
         self
@@ -302,11 +321,13 @@ impl RenderConfig {
         self
     }
 
+    #[must_use]
     pub fn with_depth_stencil(mut self, ds: DepthStencilAttachmentConfig) -> Self {
         self.depth_stencil = Some(ds);
         self
     }
 
+    #[must_use]
     pub fn without_depth_stencil(mut self) -> Self {
         self.depth_stencil = None;
         self
@@ -320,10 +341,12 @@ pub struct ResolveTargetBinding {
 }
 
 impl ResolveTargetBinding {
+    #[must_use]
     pub fn new(view: ImageViewHandle, layout: ImageLayout) -> Self {
         Self { view, layout, mode_override: None }
     }
 
+    #[must_use]
     pub fn with_mode_override(mut self, mode: MsaaResolveMode) -> Self {
         self.mode_override = Some(mode);
         self
@@ -338,28 +361,34 @@ pub struct ColorTargetBinding {
 }
 
 impl ColorTargetBinding {
+    #[must_use]
     pub fn new(view: Option<ImageViewHandle>, layout: ImageLayout) -> Self {
         Self { view, layout, clear: None, resolve: None }
     }
 
+    #[must_use]
     pub fn from_view(view: ImageViewHandle, layout: ImageLayout) -> Self {
         Self::new(Some(view), layout)
     }
 
+    #[must_use]
     pub fn empty(layout: ImageLayout) -> Self {
         Self::new(None, layout)
     }
 
+    #[must_use]
     pub fn with_clear(mut self, clear: ClearColor) -> Self {
         self.clear = Some(clear);
         self
     }
 
+    #[must_use]
     pub fn with_resolve(mut self, resolve: ResolveTargetBinding) -> Self {
         self.resolve = Some(resolve);
         self
     }
 
+    #[must_use]
     pub fn without_resolve(mut self) -> Self {
         self.resolve = None;
         self
@@ -374,6 +403,7 @@ pub struct DepthStencilTargetBinding {
 }
 
 impl DepthStencilTargetBinding {
+    #[must_use]
     pub fn new(view: ImageViewHandle, layout: ImageLayout) -> Self {
         Self {
             view,
@@ -383,16 +413,19 @@ impl DepthStencilTargetBinding {
         }
     }
 
+    #[must_use]
     pub fn with_clear(mut self, clear: ClearDepthStencil) -> Self {
         self.clear = Some(clear);
         self
     }
 
+    #[must_use]
     pub fn with_resolve(mut self, resolve: ResolveTargetBinding) -> Self {
         self.resolve = Some(resolve);
         self
     }
 
+    #[must_use]
     pub fn without_resolve(mut self) -> Self {
         self.resolve = None;
         self
@@ -407,6 +440,7 @@ pub struct RenderTargets<> {
 }
 
 impl RenderTargets {
+    #[must_use]
     pub fn new(
         render_config: RenderConfig,
         colors: SmallVec<[ColorTargetBinding; 4]>,
@@ -415,6 +449,7 @@ impl RenderTargets {
         Self { render_config, colors, depth_stencil }
     }
 
+    #[must_use]
     pub fn colors_only(
         render_config: RenderConfig,
         colors: SmallVec<[ColorTargetBinding; 4]>,
@@ -422,11 +457,13 @@ impl RenderTargets {
         Self { render_config, colors, depth_stencil: None }
     }
 
+    #[must_use]
     pub fn with_depth_stencil(mut self, ds: DepthStencilTargetBinding) -> Self {
         self.depth_stencil = Some(ds);
         self
     }
 
+    #[must_use]
     pub fn without_depth_stencil(mut self) -> Self {
         self.depth_stencil = None;
         self

@@ -266,12 +266,12 @@ fn rank_device(candidate: &DeviceCandidate) -> u64 {
     if candidate.queue_families.transfer.is_some() { score += 10_000; }
     if candidate.queue_families.compute.is_some()  { score += 10_000; }
 
-    score += (candidate.max_image2d as u64) * 10;
+    score += u64::from(candidate.max_image2d) * 10;
 
     // 5) API version as a small nudge (favor newer drivers)
-    score += (vk::api_version_major(candidate.api_version) as u64) * 1_000
-          +  (vk::api_version_minor(candidate.api_version) as u64) *   100
-          +  (vk::api_version_patch(candidate.api_version) as u64) *    10;
+    score += u64::from(vk::api_version_major(candidate.api_version)) * 1_000
+          +  u64::from(vk::api_version_minor(candidate.api_version)) *   100
+          +  u64::from(vk::api_version_patch(candidate.api_version)) *    10;
 
     score
 }

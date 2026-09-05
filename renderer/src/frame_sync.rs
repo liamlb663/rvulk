@@ -33,7 +33,7 @@ impl FrameSync {
     pub fn new(ctx: Arc<Context>) -> Result<Self, FrameSyncCreateError> {
         let queue = ctx.device.queues.get_queue(QueueType::Graphics);
 
-        let mut cmd_pool = CommandPool::new(&*ctx, CommandPoolCreateInfo {
+        let mut cmd_pool = CommandPool::new(&ctx, CommandPoolCreateInfo {
             queue,
             transient: false,
         })?;
@@ -46,7 +46,7 @@ impl FrameSync {
             Arc::clone(&ctx), Some("render_finished"),
         )?;
 
-        let in_flight = Fence::new(&*ctx)?.with_name("in_flight");
+        let in_flight = Fence::new(&ctx)?.with_name("in_flight");
 
         Ok(Self { cmd_pool, image_available, render_finished, in_flight })
     }

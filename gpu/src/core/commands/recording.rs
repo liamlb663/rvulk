@@ -116,7 +116,7 @@ impl<'a> Recording<'a> {
             .map_err(|_| CommandError::InvalidImage)?;
 
         let vk_regions: Vec<vk::ImageBlit2> = info.regions.iter()
-            .map(|r| r.into())
+            .map(std::convert::Into::into)
             .collect();
 
         let blit_info = vk::BlitImageInfo2::default()

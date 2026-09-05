@@ -25,10 +25,12 @@ bitflags! {
 }
 
 impl Features {
+    #[must_use]
     pub fn mandatory() -> Self {
         Self::DYNAMIC_RENDERING | Self::SYNCHRONIZATION_2 | Self::TIMELINE_SEMAPHORES
     }
 
+    #[must_use]
     pub fn with_mandatory(self) -> Self {
         let mut features = self | Self::mandatory();
 
@@ -42,10 +44,12 @@ impl Features {
         features
     }
 
+    #[must_use]
     pub fn instance_extensions(&self) -> Vec<CString> {
         Vec::new()
     }
 
+    #[must_use]
     pub fn min_api_version(&self) -> u32 {
         if self.intersects(Self::DYNAMIC_RENDERING | Self::SYNCHRONIZATION_2 | Self::MAINTENANCE_4) {
             vk::make_api_version(0, 1, 3, 0)
@@ -56,6 +60,7 @@ impl Features {
         }
     }
 
+    #[must_use]
     pub fn device_extensions(&self) -> Vec<CString> {
         let mut extensions = Vec::new();
 
@@ -89,6 +94,7 @@ impl Features {
         extensions
     }
 
+    #[must_use]
     pub fn supported_by(&self, instance: &Instance, dev: vk::PhysicalDevice) -> bool {
         let required = self.with_mandatory();
 
@@ -187,6 +193,7 @@ pub struct DeviceFeatures {
 }
 
 impl DeviceFeatures {
+    #[must_use]
     pub fn new(features: Features) -> Self {
         let features = features.with_mandatory();
 
@@ -241,6 +248,7 @@ impl DeviceFeatures {
         }
     }
 
+    #[must_use]
     pub fn flags(&self) -> Features {
         self.flags
     }

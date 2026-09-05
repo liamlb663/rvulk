@@ -205,6 +205,7 @@ pub enum PresenterColorMode {
 }
 
 impl PresenterColorMode {
+    #[must_use]
     pub fn preferred_surface_format(self) -> (ImageFormat, ColorSpace) {
         match self {
             PresenterColorMode::Sdr8 => (

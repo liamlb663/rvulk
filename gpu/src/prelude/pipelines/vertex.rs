@@ -68,10 +68,12 @@ pub struct VertexLayoutBuilder {
 }
 
 impl VertexLayout {
+    #[must_use]
     pub fn builder() -> VertexLayoutBuilder {
         VertexLayoutBuilder { bindings: Vec::new(), attributes: Vec::new() }
     }
 
+    #[must_use]
     pub fn extend(mut self, other: VertexLayout) -> Self {
         self.bindings.extend(other.bindings);
         self.attributes.extend(other.attributes);
@@ -125,16 +127,19 @@ impl VertexLayout {
 }
 
 impl VertexLayoutBuilder {
+    #[must_use]
     pub fn binding(mut self, binding: u32, stride: u32, input_rate: VertexInputRate) -> Self {
         self.bindings.push(VertexBindingDescription { binding, stride, input_rate });
         self
     }
 
+    #[must_use]
     pub fn attribute(mut self, location: u32, binding: u32, format: VertexFormat, offset: u32) -> Self {
         self.attributes.push(VertexAttributeDescription { location, binding, format, offset });
         self
     }
 
+    #[must_use]
     pub fn build(self) -> VertexLayout {
         VertexLayout { bindings: self.bindings, attributes: self.attributes }
     }

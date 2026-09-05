@@ -1,6 +1,6 @@
 use ash::{Entry, vk};
 use std::{collections::HashSet, ffi::{CStr, CString}};
-use crate::util::logging::*;
+use crate::util::logging::{vk_warn, vk_debug, vk_error, vk_info};
 
 use super::{InstanceCreateError, InstanceCreateInfo};
 use ash::ext::debug_utils;

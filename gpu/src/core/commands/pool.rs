@@ -28,10 +28,12 @@ pub struct CommandBuffersMut<'a> {
 }
 
 impl<'a> CommandBuffersMut<'a> {
+    #[must_use]
     pub fn len(&self) -> usize {
         self.bufs.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.bufs.is_empty()
     }

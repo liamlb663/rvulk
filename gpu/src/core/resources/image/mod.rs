@@ -9,7 +9,7 @@ use crate::prelude::*;
 use crate::util::logging::gfx_trace;
 
 mod storage;
-use storage::*;
+use storage::{ImageMemorySource, OwnedImageSource, SwapchainImageSource, ImageMemorySourceGuard};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImageDescriptionError {
@@ -177,6 +177,7 @@ impl Image {
         Ok(context.resources.images.insert(image))
     }
 
+    #[must_use]
     pub fn memory_guard(&self) -> ImageMemorySourceGuard<'_> {
         let lock = self.memory.lock().expect("Mutex to lock!");
         ImageMemorySourceGuard::from_lock(lock)

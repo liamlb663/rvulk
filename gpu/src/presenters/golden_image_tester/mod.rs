@@ -59,16 +59,19 @@ impl GoldenImageTester {
         self.strategy = strategy;
     }
 
+    #[must_use]
     pub fn results(&self) -> &[(u32, FrameCompareResult)] {
         &self.results
     }
 
+    #[must_use]
     pub fn all_passed(&self) -> bool {
         self.results
             .iter()
             .all(|(_, r)| matches!(r, FrameCompareResult::Pass))
     }
 
+    #[must_use]
     pub fn any_failed(&self) -> bool {
         !self.all_passed()
     }
@@ -100,7 +103,7 @@ impl GoldenImageTester {
                     .iter()
                     .zip(frame.iter())
                     .map(|(&a, &b)| {
-                        let d = a as f64 - b as f64;
+                        let d = f64::from(a) - f64::from(b);
                         d * d
                     })
                     .sum::<f64>()

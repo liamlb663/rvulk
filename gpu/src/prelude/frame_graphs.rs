@@ -12,6 +12,7 @@ pub enum ImageExtent {
 }
 
 impl ImageExtent {
+    #[must_use]
     pub fn resolve_extent(self, compile_extent: [u32; 2]) -> [u32; 3] {
         match self {
             ImageExtent::Absolute(x) => [x[0], x[1], 1],

@@ -37,6 +37,7 @@ pub enum ShaderLanguage {
 }
 
 impl ShaderLanguage {
+    #[must_use]
     pub fn from_path(path: &std::path::Path) -> Option<Self> {
         match path.extension()?.to_ascii_lowercase().to_str()? {
             "glsl" | "vert" | "frag" | "comp" => Some(Self::Glsl),

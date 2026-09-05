@@ -79,6 +79,7 @@ pub struct Queues {
 }
 
 impl Queues {
+    #[must_use]
     pub fn get_queue(&self, queue_type: QueueType) -> &Queue {
         match queue_type {
             QueueType::Graphics => self.graphics.as_ref(),

@@ -90,6 +90,7 @@ pub struct ShaderObjectSet {
 }
 
 impl ShaderObjectSet {
+    #[must_use]
     pub fn new(shaders: Vec<ShaderObjectHandle>, name: Option<String>) -> Self {
         Self { shaders, name }
     }

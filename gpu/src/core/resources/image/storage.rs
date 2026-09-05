@@ -180,7 +180,7 @@ impl OwnedImageSource {
             let elem_count = byte_len / elem_size;
 
             let typed_slice: &mut [T] = unsafe {
-                std::slice::from_raw_parts_mut(ptr_u8.as_ptr() as *mut T, elem_count)
+                std::slice::from_raw_parts_mut(ptr_u8.as_ptr().cast::<T>(), elem_count)
             };
 
             Ok(f(typed_slice))

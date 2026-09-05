@@ -7,15 +7,15 @@ use ash::vk;
 use crate::resource_store::ResourceStore;
 use crate::core::device::debug_utils::DebugUtils;
 use crate::prelude::QueueAllocationPolicy;
-use crate::core::device::features::*;
-use crate::core::device::instance::*;
-use crate::core::device::*;
-use crate::core::device::surface::*;
-use crate::core::device::allocator::*;
+use crate::core::device::features::Features;
+use crate::core::device::instance::{InstanceCreateError, Instance, InstanceCreateInfo};
+use crate::core::device::{DeviceCreateError, Device, DeviceCreateInfo};
+use crate::core::device::surface::{SurfaceCreateError, Surface};
+use crate::core::device::allocator::{AllocatorCreateError, Allocator};
 
-use crate::window::*;
+use crate::window::{WindowQueryError, Window};
 
-use crate::util::logging::*;
+use crate::util::logging::gfx_debug;
 
 #[derive(Clone, Debug, Default)]
 pub struct ContextCreateInfo {
@@ -46,7 +46,7 @@ pub struct Context {
 }
 
 impl Context {
-    pub fn new(window: Option<&Window>, cfg: ContextCreateInfo) -> Result<Self, ContextCreateError> {
+    pub fn new(window: Option<&Window>, cfg: &ContextCreateInfo) -> Result<Self, ContextCreateError> {
         let mut instance_exts: Vec<CString> = vec![];
         if let Some(w) = window {
             let mut window_exts = w.get_required_extensions().map_err(ContextCreateError::WindowQueryError)?;
@@ -122,13 +122,27 @@ impl Context {
 
         let debug_utils = Arc::new(DebugUtils::new(&instance, &device));
 
-        Ok(Self { instance, device, surface, allocator, resources, debug_utils })
+        Ok(Self {
+            instance,
+            surface,
+            device,
+            allocator,
+            resources,
+            debug_utils
+        })
     }
 }
 
 impl Drop for Context {
     fn drop(&mut self) {
+        // SAFETY: ManuallyDrop::drop() required that is may not be called more than once and that
+        // the is no use-after-free. Since 'resources' is private and drop() is only called at
+        // Context's end-of-life, it cannot be referenced after.
+        //
+        // We do this explicitly so that the resources can use the device and instance to drop the
+        // resources
         unsafe { ManuallyDrop::drop(&mut self.resources); }
+
         gfx_debug!("Dropped Context!");
     }
 }

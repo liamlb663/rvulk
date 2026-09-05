@@ -42,7 +42,7 @@ fn do_compile(
     opts.set_source_language(
         source.language
             .try_into()
-            .map_err(|_| CompileError::UnsupportedLanguage(source.language))?
+            .map_err(|()| CompileError::UnsupportedLanguage(source.language))?
     );
 
     for (k, v) in &source.defines {
@@ -112,6 +112,7 @@ impl Default for GlslCompiler {
 }
 
 impl GlslCompiler {
+    #[must_use]
     pub fn new() -> Self {
         Self { inner: OnceCell::new() }
     }
@@ -141,6 +142,7 @@ impl Default for HlslCompiler {
 }
 
 impl HlslCompiler {
+    #[must_use]
     pub fn new() -> Self {
         Self { inner: OnceCell::new() }
     }
@@ -173,6 +175,7 @@ impl Default for ShaderCompiler {
 }
 
 impl ShaderCompiler {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             glsl: GlslCompiler::new(),

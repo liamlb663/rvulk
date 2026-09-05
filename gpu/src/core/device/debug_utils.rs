@@ -24,6 +24,7 @@ pub struct DebugUtils {
 }
 
 impl DebugUtils {
+    #[must_use]
     pub fn new(instance: &Instance, device: &Device) -> Self {
         if instance.debug_utils.is_none() { return Self { vk: None}; }
 

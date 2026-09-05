@@ -17,6 +17,7 @@ pub struct ShaderSource {
 }
 
 impl ShaderSource {
+    #[must_use]
     pub fn new(stage: ShaderStage, language: ShaderLanguage) -> Self {
         Self {
             stage,
@@ -45,7 +46,7 @@ impl ShaderSource {
     }
 
     pub fn define(mut self, k: impl Into<String>, v: Option<impl Into<String>>) -> Self {
-        self.defines.insert(k.into(), v.map(|x| x.into()));
+        self.defines.insert(k.into(), v.map(std::convert::Into::into));
         self
     }
 

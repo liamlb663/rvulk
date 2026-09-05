@@ -20,7 +20,7 @@ impl PushConstantData {
         let mut bytes = [0u8; 128];
         unsafe {
             std::ptr::copy_nonoverlapping(
-                (value as *const T).cast::<u8>(),
+                std::ptr::from_ref::<T>(value).cast::<u8>(),
                 bytes.as_mut_ptr().add(offset as usize),
                 size as usize,
             );
@@ -28,6 +28,7 @@ impl PushConstantData {
         Self { bytes, size, offset, stages }
     }
 
+    #[must_use]
     pub fn from_bytes(data: &[u8], offset: u32, stages: ShaderStages) -> Self {
         let size = data.len() as u32;
         assert!(
@@ -39,9 +40,10 @@ impl PushConstantData {
         Self { bytes, size, offset, stages }
     }
 
-    #[inline] pub fn offset(&self) -> u32 { self.offset }
+    #[inline] #[must_use]
+    pub fn offset(&self) -> u32 { self.offset }
 
-    #[inline]
+    #[inline] #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes[self.offset as usize..][..self.size as usize]
     }
@@ -57,6 +59,7 @@ pub struct RenderObject {
 }
 
 impl RenderObject {
+    #[must_use]
     pub fn new(material: Material, draw: DrawCall) -> Self {
         Self {
             material,
@@ -68,6 +71,7 @@ impl RenderObject {
         }
     }
 
+    #[must_use]
     pub fn with_descriptors(
         mut self,
         first_set: u32,
@@ -88,6 +92,7 @@ impl RenderObject {
         self
     }
 
+    #[must_use]
     pub fn with_dynamic_offsets(mut self, offsets: &[u32]) -> Self {
         self.dynamic_offsets.extend_from_slice(offsets);
         self

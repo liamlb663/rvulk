@@ -94,7 +94,7 @@ impl FrameResources {
 
         let buf_desc = BufferDescription {
             name: Some(format!("Buffer Presenter Readback Buffer: {index}")),
-            size: (cfg.extent[0] * cfg.extent[1] * 4) as u64,
+            size: u64::from(cfg.extent[0] * cfg.extent[1] * 4),
             minimum_alignment: None,
             buffer_usage: BufferUsage::COPY_DST,
             memory_usage: MemoryUsage::GpuToCpu,
@@ -205,6 +205,7 @@ impl BufferPresenter {
         self.pending_frame.take()
     }
 
+    #[must_use]
     pub fn extent(&self) -> [u32; 2] {
         self.extent
     }
@@ -258,7 +259,7 @@ impl Presenter for BufferPresenter {
                     .submit(&self.context.device, &[submit], None)
                     .map_err(PresentError::SubmitError)?;
             }
-        };
+        }
 
         Ok(output)
     }

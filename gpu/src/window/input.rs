@@ -73,26 +73,41 @@ impl InputState {
     }
 
     // Keyboard
+    #[must_use]
     pub fn key_held(&self, key: Key)     -> bool { self.held_keys.contains(&key) }
+    #[must_use]
     pub fn key_pressed(&self, key: Key)  -> bool { self.pressed_keys.contains(&key) }
+    #[must_use]
     pub fn key_released(&self, key: Key) -> bool { self.released_keys.contains(&key) }
 
+    #[must_use]
     pub fn any_key_held(&self, keys: &[Key]) -> bool { keys.iter().any(|k| self.held_keys.contains(k)) }
+    #[must_use]
     pub fn any_key_pressed(&self, keys: &[Key]) -> bool { keys.iter().any(|k| self.pressed_keys.contains(k)) }
+    #[must_use]
     pub fn any_key_released(&self, keys: &[Key]) -> bool { keys.iter().any(|k| self.released_keys.contains(k)) }
 
     // Mouse
+    #[must_use]
     pub fn mouse_held(&self, btn: MouseButton)     -> bool { self.held_mouse.contains(&btn) }
+    #[must_use]
     pub fn mouse_pressed(&self, btn: MouseButton)  -> bool { self.pressed_mouse.contains(&btn) }
+    #[must_use]
     pub fn mouse_released(&self, btn: MouseButton) -> bool { self.released_mouse.contains(&btn) }
 
+    #[must_use]
     pub fn any_mouse_held(&self, btns: &[MouseButton]) -> bool { btns.iter().any(|k| self.held_mouse.contains(k)) }
+    #[must_use]
     pub fn any_mouse_pressed(&self, btns: &[MouseButton]) -> bool { btns.iter().any(|k| self.pressed_mouse.contains(k)) }
+    #[must_use]
     pub fn any_mouse_released(&self, btns: &[MouseButton]) -> bool { btns.iter().any(|k| self.released_mouse.contains(k)) }
 
     // Cursor
+    #[must_use]
     pub fn cursor_pos(&self)    -> [f64; 2] { self.cursor_pos }
+    #[must_use]
     pub fn cursor_delta(&self)    -> [f64; 2] { self.cursor_delta }
+    #[must_use]
     pub fn scroll_delta(&self)  -> [f64; 2] { self.scroll_delta }
 }
 

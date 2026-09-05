@@ -79,6 +79,7 @@ impl FilePresenter {
         self.output.ext = ext.into();
     }
 
+    #[must_use]
     pub fn output_path(&self, frame_number: u32) -> std::path::PathBuf {
         let name = format!(
             "{}{:0width$}.{}",

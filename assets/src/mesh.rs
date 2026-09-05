@@ -58,6 +58,7 @@ impl<V: Copy + 'static> Mesh<V> {
         })
     }
 
+    #[must_use]
     pub fn draw_call(&self) -> DrawCall {
         DrawCall::indexed(
             Some(self.vertex_buffer),
@@ -67,8 +68,11 @@ impl<V: Copy + 'static> Mesh<V> {
         )
     }
 
-    #[inline] pub fn vertex_buffer(&self) -> BufferHandle { self.vertex_buffer }
-    #[inline] pub fn index_buffer(&self)  -> BufferHandle { self.index_buffer }
-    #[inline] pub fn index_count(&self)   -> u32          { self.index_count }
+    #[inline] #[must_use]
+    pub fn vertex_buffer(&self) -> BufferHandle { self.vertex_buffer }
+    #[inline] #[must_use]
+    pub fn index_buffer(&self)  -> BufferHandle { self.index_buffer }
+    #[inline] #[must_use]
+    pub fn index_count(&self)   -> u32          { self.index_count }
 }
 

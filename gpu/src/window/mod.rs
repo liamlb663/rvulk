@@ -130,6 +130,7 @@ impl Window {
         }
     }
 
+    #[must_use]
     pub fn chars_typed(&self) -> &[char] { &self.char_buffer }
 
     pub fn set_cursor_captured(&mut self, captured: bool) {
@@ -137,11 +138,15 @@ impl Window {
         self.pwindow.set_cursor_mode(mode);
     }
 
+    #[must_use]
     pub fn should_close(&self) -> bool { self.pwindow.should_close() }
     pub fn close(&mut self) { self.pwindow.set_should_close(true) }
 
+    #[must_use]
     pub fn get_logical_size(&self) -> [u32; 2] { self.logical_size }
+    #[must_use]
     pub fn get_framebuffer_size(&self) -> [u32; 2] { self.framebuffer_size }
+    #[must_use]
     pub fn input(&self) -> &InputState { &self.input_state }
 }
 

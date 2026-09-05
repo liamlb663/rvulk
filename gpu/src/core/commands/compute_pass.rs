@@ -106,7 +106,7 @@ impl<'rec, 'dev> ComputePass<'rec, 'dev> {
             .map_err(|_| CommandError::InvalidLayout)?;
 
         let bytes = unsafe {
-            std::slice::from_raw_parts(data as *const T as *const u8, std::mem::size_of::<T>())
+            std::slice::from_raw_parts(std::ptr::from_ref::<T>(data).cast::<u8>(), std::mem::size_of::<T>())
         };
 
         unsafe {

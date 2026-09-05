@@ -302,6 +302,7 @@ pub struct ColorBlendAttachment {
 }
 
 impl ColorBlendAttachment {
+    #[must_use]
     pub fn disabled() -> Self {
         Self {
             blend_enable: false,
@@ -315,6 +316,7 @@ impl ColorBlendAttachment {
         }
     }
 
+    #[must_use]
     pub fn alpha_blend() -> Self {
         Self {
             blend_enable: true,
@@ -328,6 +330,7 @@ impl ColorBlendAttachment {
         }
     }
 
+    #[must_use]
     pub fn additive() -> Self {
         Self {
             blend_enable: true,
@@ -349,6 +352,7 @@ pub struct ColorBlendState {
 }
 
 impl ColorBlendState {
+    #[must_use]
     pub fn disabled(count: usize) -> Self {
         Self {
             attachments: std::iter::repeat_n(ColorBlendAttachment::disabled(), count).collect(),
@@ -418,21 +422,25 @@ pub struct PipelineRenderingInfo {
 }
 
 impl PipelineRenderingInfo {
+    #[must_use]
     pub fn new() -> Self {
         Self { color_formats: SmallVec::new(), depth_format: None, stencil_format: None }
     }
 
+    #[must_use]
     pub fn with_color(mut self, format: ImageFormat) -> Self {
         self.color_formats.push(format);
         self
 
     }
 
+    #[must_use]
     pub fn with_depth(mut self, format: ImageFormat) -> Self {
         self.depth_format = Some(format);
         self
     }
 
+    #[must_use]
     pub fn with_stencil(mut self, format: ImageFormat) -> Self {
         self.stencil_format = Some(format);
         self
@@ -478,6 +486,7 @@ pub struct DynamicState {
 }
 
 impl DynamicState {
+    #[must_use]
     pub fn to_flags(&self) -> DynamicStateConfig {
         let mut flags = DynamicStateConfig::empty();
         if self.viewport.is_some()                  { flags |= DynamicStateConfig::VIEWPORT; }
@@ -524,6 +533,7 @@ pub enum GraphicsPipelineLibraryStageInfo {
 }
 
 impl GraphicsPipelineLibraryStageInfo {
+    #[must_use]
     pub fn is_library(&self) -> bool {
         matches!(self, GraphicsPipelineLibraryStageInfo::Library(_))
     }

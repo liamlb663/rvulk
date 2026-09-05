@@ -74,6 +74,7 @@ impl<K: Key, V: Send + Sync + 'static> Default for Arena<K, V> {
 }
 
 impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             map: RwLock::new(SlotMap::with_key()),
@@ -112,7 +113,7 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
 
     }
 
-    /// Logical destroy now - physical destroy at next collect_ready()
+    /// Logical destroy now - physical destroy at next `collect_ready()`
     pub fn destroy_next(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
         self.pending_free.lock().expect("Mutex to lock!")
             .push(0, h.key);

@@ -80,7 +80,7 @@ impl ImageView {
             context.debug_utils.name_image_view(&image_view, name.as_str());
             image_view.name = Some(name.clone());
         } else if let Some(name) = image_name {
-            let view_name = format!("{}'s Image View", name);
+            let view_name = format!("{name}'s Image View");
             context.debug_utils.name_image_view(&image_view, view_name.as_str());
             image_view.name = Some(view_name);
         }

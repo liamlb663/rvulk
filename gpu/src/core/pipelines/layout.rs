@@ -110,6 +110,7 @@ pub struct PipelineLayoutBuilder {
 }
 
 impl PipelineLayoutBuilder {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -131,6 +132,7 @@ impl PipelineLayoutBuilder {
         self
     }
 
+    #[must_use]
     pub fn push_constant<T: Sized>(mut self, stages: ShaderStages) -> Self {
         let offset = self.push_constants.last().map_or(0, |r| r.offset + r.size);
         self.push_constants.push(PushConstantRange {
@@ -141,6 +143,7 @@ impl PipelineLayoutBuilder {
         self
     }
 
+    #[must_use]
     pub fn push_constant_range(mut self, stages: ShaderStages, offset: u32, size: u32) -> Self {
         self.push_constants.push(PushConstantRange { stages, offset, size });
         self
@@ -151,6 +154,7 @@ impl PipelineLayoutBuilder {
         self
     }
 
+    #[must_use]
     pub fn build(self) -> PipelineLayoutInfo {
         PipelineLayoutInfo {
             set_layouts: self.set_layouts,
