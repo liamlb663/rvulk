@@ -12,12 +12,41 @@ authors = ["Liam Ahearn <liam663lb@gmail.com>"]
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
 
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+# Panic-avoidance
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unreachable = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+# Unsafe hygiene
+undocumented_unsafe_blocks = "warn"
+unnecessary_safety_comment = "warn"
+multiple_unsafe_ops_per_block = "warn"
+
+# Debug residue that shouldn't ship in library code.
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+use_debug = "warn"
+
+# Resource-safety footguns
+mem_forget = "warn"
+exit = "warn"
+
 [package]
 name = "rvulk"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+
+[lints]
+workspace = true
 
 [dependencies]
 gpu = { path = "gpu" }
