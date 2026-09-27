@@ -10,6 +10,8 @@ pub enum MeshCreateError {
     EmptyVertices,
     #[error("Mesh must have at least one index")]
     EmptyIndices,
+    #[error("Mesh has {0} indices, more than a u32 index count can hold")]
+    TooManyIndices(usize),
     #[error("Failed to build mesh buffers: {0}")]
     Resource(#[from] ResourceError),
 }
@@ -35,6 +37,8 @@ impl<V: Copy + 'static> Mesh<V> {
         if indices.is_empty() {
             return Err(MeshCreateError::EmptyIndices);
         }
+        let index_count = u32::try_from(indices.len())
+            .map_err(|_| MeshCreateError::TooManyIndices(indices.len()))?;
 
         let vertex_buffer = rm.create_buffer(
             vertices,
@@ -53,11 +57,12 @@ impl<V: Copy + 'static> Mesh<V> {
         Ok(Self {
             vertex_buffer,
             index_buffer,
-            index_count: indices.len() as u32,
+            index_count,
             _marker: PhantomData,
         })
     }
 
+    #[must_use]
     pub fn draw_call(&self) -> DrawCall {
         DrawCall::indexed(
             Some(self.vertex_buffer),
@@ -67,8 +72,11 @@ impl<V: Copy + 'static> Mesh<V> {
         )
     }
 
-    #[inline] pub fn vertex_buffer(&self) -> BufferHandle { self.vertex_buffer }
-    #[inline] pub fn index_buffer(&self)  -> BufferHandle { self.index_buffer }
-    #[inline] pub fn index_count(&self)   -> u32          { self.index_count }
+    #[inline] #[must_use]
+    pub fn vertex_buffer(&self) -> BufferHandle { self.vertex_buffer }
+    #[inline] #[must_use]
+    pub fn index_buffer(&self)  -> BufferHandle { self.index_buffer }
+    #[inline] #[must_use]
+    pub fn index_count(&self)   -> u32          { self.index_count }
 }
 

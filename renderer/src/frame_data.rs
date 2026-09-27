@@ -30,9 +30,10 @@ impl<T: Copy, const N: usize> FrameData<T, N> {
     pub fn new(ctx: &Arc<Context>, name: Option<&str>) -> Result<Self, FrameDataCreateError> {
         let size = std::mem::size_of::<T>() as u64;
 
+        // length is always N by construction (Vec built from 0..N).
         let buffers: [BufferHandle; N] = (0..N)
             .map(|i| Buffer::new(ctx, &BufferDescription {
-                name:              name.map(|n| format!("{n}[{i}]").into()),
+                name:              name.map(|n| format!("{n}[{i}]")),
                 size,
                 minimum_alignment: None,
                 buffer_usage:      BufferUsage::UNIFORM_BUFFER,
@@ -52,12 +53,13 @@ impl<T: Copy, const N: usize> FrameData<T, N> {
         frame_index: usize,
         data:        &T,
     ) -> Result<(), FrameDataWriteError> {
-        ctx.resources.buffers.with(&self.current(frame_index), |b| {
-            b.memory_guard().write_slice(0, std::slice::from_ref(data))
-        })?
-        .map_err(FrameDataWriteError::Map)
+        ctx.resources.buffers.get(&self.current(frame_index))?
+            .memory_guard()
+            .write_slice(0, std::slice::from_ref(data))
+            .map_err(FrameDataWriteError::Map)
     }
 
+    #[must_use]
     pub fn current(&self, frame_index: usize) -> BufferHandle {
         self.buffers[frame_index % N]
     }

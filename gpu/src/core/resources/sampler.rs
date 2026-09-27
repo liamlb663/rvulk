@@ -39,6 +39,7 @@ impl Sampler {
             .border_color(info.border_color.into())
             .unnormalized_coordinates(false);
 
+        // SAFETY: `create_info` and everything it points to outlive the call.
         let vk_sampler = unsafe {
             context.device.vk.create_sampler(&create_info, None)
         }.map_err(SamplerError::CreationError)?;
@@ -62,6 +63,8 @@ impl Drop for Sampler {
         let name = self.name.clone().unwrap_or("N/A".to_string());
         gfx_trace!("Dropped Sampler: {name}");
 
+        // SAFETY: `self.vk` was created from `self.device`, which we keep alive. The arena only
+        // drops us once the GPU timeline has passed the last frame that used it.
         unsafe { self.device.vk.destroy_sampler(self.vk, None) }
     }
 }

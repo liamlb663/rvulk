@@ -9,10 +9,12 @@ pub struct RenderQueue {
 }
 
 impl RenderQueue {
+    #[must_use]
     pub fn new() -> Self {
         Self { objects: Vec::new() }
     }
 
+    #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
         Self { objects: Vec::with_capacity(capacity) }
     }
@@ -98,9 +100,11 @@ impl RenderQueue {
         self.objects.clear();
     }
 
-    #[inline] pub fn len(&self) -> usize { self.objects.len() }
+    #[inline] #[must_use]
+    pub fn len(&self) -> usize { self.objects.len() }
 
-    #[inline] pub fn is_empty(&self) -> bool { self.objects.is_empty() }
+    #[inline] #[must_use]
+    pub fn is_empty(&self) -> bool { self.objects.is_empty() }
 }
 
 impl Default for RenderQueue {

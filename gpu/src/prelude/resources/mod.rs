@@ -1,4 +1,5 @@
-use std::{marker::PhantomData, sync::{Mutex, RwLock}};
+use std::marker::PhantomData;
+use parking_lot::{MappedRwLockReadGuard, MappedRwLockWriteGuard, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use slotmap::{Key, SlotMap};
 
@@ -74,6 +75,7 @@ impl<K: Key, V: Send + Sync + 'static> Default for Arena<K, V> {
 }
 
 impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             map: RwLock::new(SlotMap::with_key()),
@@ -82,22 +84,33 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
     }
 
     pub fn insert(&self, value: V) -> Handle<K, V> {
-        let mut map = self.map.write().expect("RwLock write() to not panic!");
+        let mut map = self.map.write();
         let key = map.insert(Entry { value });
         Handle { key, _marker: PhantomData }
     }
 
     pub fn contains(&self, h: &Handle<K, V>) -> bool {
-        self.map.read().expect("RwLock read() to not panic!")
+        self.map.read()
             .contains_key(h.key)
+    }
+
+    // The returned guard holds the map lock, so don't call `get_mut`/`with_mut`/`insert`/
+    // `collect_*` on this same arena while holding one.
+    /// Read-only access
+    pub fn get(&self, h: &Handle<K, V>) -> Result<MappedRwLockReadGuard<'_, V>, ArenaError> {
+        RwLockReadGuard::try_map(self.map.read(), |m| m.get(h.key).map(|e| &e.value))
+            .map_err(|_| ArenaError::InvalidHandle)
+    }
+
+    /// Write access
+    pub fn get_mut(&self, h: &Handle<K, V>) -> Result<MappedRwLockWriteGuard<'_, V>, ArenaError> {
+        RwLockWriteGuard::try_map(self.map.write(), |m| m.get_mut(h.key).map(|e| &mut e.value))
+            .map_err(|_| ArenaError::InvalidHandle)
     }
 
     /// Read-only access
     pub fn with<R>(&self, h: &Handle<K, V>, f: impl FnOnce(&V) -> R) -> Result<R, ArenaError> {
-        let map = self.map.read().expect("RwLock read() to not panic!");
-        let v = map.get(h.key).ok_or(ArenaError::InvalidHandle)?;
-
-        Ok(f(&v.value))
+        Ok(f(&*self.get(h)?))
     }
 
     /// Write access
@@ -106,22 +119,19 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
         h: &Handle<K, V>,
         f: impl FnOnce(&mut V) -> R,
     ) -> Result<R, ArenaError> {
-        let mut map = self.map.write().expect("RwLock write() to not panic!");
-        let v = map.get_mut(h.key).ok_or(ArenaError::InvalidHandle)?;
-        Ok(f(&mut v.value))
-
+        Ok(f(&mut *self.get_mut(h)?))
     }
 
-    /// Logical destroy now - physical destroy at next collect_ready()
+    /// Logical destroy now - physical destroy at next `collect_ready()`
     pub fn destroy_next(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
-        self.pending_free.lock().expect("Mutex to lock!")
+        self.pending_free.lock()
             .push(0, h.key);
         Ok(())
     }
 
     /// Logical destroy now - physical destroy later
     pub fn destroy(&self, h: Handle<K, V>, free_after: u64) -> Result<(), ArenaError> {
-        self.pending_free.lock().expect("Mutex to lock!")
+        self.pending_free.lock()
             .push(free_after, h.key);
         Ok(())
     }
@@ -130,13 +140,13 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
     pub fn collect_ready(&self, free_before: u64) -> Vec<V> {
         // take ready keys
         let keys: Vec<K> = {
-            let mut q = self.pending_free.lock().expect("Mutex to lock!");
+            let mut q = self.pending_free.lock();
             let split = q.items.partition_point(|it| it.timeline_value <= free_before);
             q.items.drain(..split).map(|it| it.key).collect()
         };
 
         // remove from map and extract values
-        let mut map = self.map.write().expect("RwLock write() to not panic");
+        let mut map = self.map.write();
         let mut out = Vec::with_capacity(keys.len());
 
         for k in keys {
@@ -149,7 +159,7 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
     }
 
     pub fn collect_all(&self) -> Vec<V> {
-        let mut lock = self.map.write().expect("RwLock write() to not panic!");
+        let mut lock = self.map.write();
         let keys: Vec<K> = lock.keys().collect();
 
         let mut out = Vec::with_capacity(keys.len());

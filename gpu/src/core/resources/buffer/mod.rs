@@ -1,8 +1,9 @@
-use std::{ptr::NonNull, sync::{Arc, Mutex}};
+use std::{ptr::NonNull, sync::Arc};
+use parking_lot::Mutex;
 
 use ash::vk;
 use vk_mem::Alloc;
-use crate::{context::Context, prelude::*, util::logging::*, core::resources::buffer::memory::{BufferMemory, BufferMemoryGuard}};
+use crate::{context::Context, prelude::*, util::logging::{gfx_trace, gfx_warn}, core::resources::buffer::memory::{BufferMemory, BufferMemoryGuard}};
 
 mod memory;
 
@@ -67,6 +68,7 @@ impl Buffer {
 
         let create_info = cfg.memory_usage.allocation_info(cfg.memory_flags);
 
+        // SAFETY: `buffer_info` and everything it points to outlive the call.
         let (buffer, allocation): (vk::Buffer, vk_mem::Allocation) = unsafe {
             context.allocator.vk.create_buffer(&buffer_info, &create_info)
                 .map_err(BufferCreateError::AllocationError)?
@@ -74,6 +76,8 @@ impl Buffer {
 
         let alloc_info = context.allocator.vk.get_allocation_info(&allocation);
 
+        // SAFETY: `context.device.physical` was enumerated from `context.instance`, which is
+        // alive.
         let mem_props = unsafe {
             context.instance.vk.get_physical_device_memory_properties(context.device.physical)
         };
@@ -83,6 +87,7 @@ impl Buffer {
         let is_coherent = property_flags.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
 
         let mapped_ptr = NonNull::new(alloc_info.mapped_data.cast());
+        let persistent = mapped_ptr.is_some();
 
         let memory_description = MemoryInfo {
             size:      alloc_info.size,
@@ -96,6 +101,7 @@ impl Buffer {
         let memory = Arc::new(Mutex::new(BufferMemory {
             allocation,
             memory_description,
+            persistent,
             allocator: Arc::clone(&context.allocator),
         }));
 
@@ -113,8 +119,7 @@ impl Buffer {
     }
 
     pub fn memory_guard(&self) -> BufferMemoryGuard<'_> {
-        let lock = self.memory.lock().expect("Mutex to lock!");
-        BufferMemoryGuard::from_lock(lock)
+        self.memory.lock()
     }
 }
 
@@ -124,13 +129,16 @@ impl Drop for Buffer {
         gfx_trace!("Dropped Buffer: {name}");
 
         let mut memory_guard = self.memory_guard();
+        let memory = &mut *memory_guard;
 
-        let memory = &mut memory_guard.inner_mut();
-
-        if memory.memory_description.is_mapped {
-            memory.unmap().expect("Mapped memory source to unmap!");
+        if memory.memory_description.is_mapped
+            && !memory.persistent
+            && let Err(e) = memory.unmap() {
+            gfx_warn!("Failed to unmap buffer {name}: {e}");
         }
 
+        // SAFETY: the buffer and allocation were created together by this allocator. The arena
+        // only drops us once the GPU timeline has passed the last frame that used them.
         unsafe {
             memory.allocator.vk.destroy_buffer(self.vk, &mut memory.allocation);
         }

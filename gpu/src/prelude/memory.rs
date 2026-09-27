@@ -59,14 +59,14 @@ impl MemoryUsage {
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct MemoryFlags: u32 {
-        const NONE      = 0;
-        const MAPPED    = 1 << 0;   // TODO: Mapped does not work correctly when unmapping
+        const NONE          = 0;
+        const ALWAYS_MAPPED = 1 << 0;
     }
 }
 
 impl MemoryFlags {
     pub(crate) fn apply_to_info(self, info: &mut AllocationCreateInfo) {
-        if self.contains(MemoryFlags::MAPPED) {
+        if self.contains(MemoryFlags::ALWAYS_MAPPED) {
             info.flags |= AllocationCreateFlags::MAPPED;
         }
     }
@@ -91,8 +91,12 @@ pub enum MapError {
     AlreadyMapped,
     #[error("Data isn't mapped")]
     NotMapped,
+    #[error("Data is persistently mapped and can't be unmapped")]
+    PersistentlyMapped,
     #[error("Data isn't owned by the engine (swapchain image)")]
     NotOwned,
+    #[error("Allocator returned a null mapping")]
+    NullMapping,
     #[error("Allocator failed to map memory: {0}")]
     AllocationError(#[from] vk::Result),
     #[error("Incorrect Size and/or Offset given: ({0},{1})")]

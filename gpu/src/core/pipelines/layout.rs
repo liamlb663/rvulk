@@ -51,6 +51,7 @@ impl PipelineLayout {
                 set_info = set_info.flags(vk::DescriptorSetLayoutCreateFlags::UPDATE_AFTER_BIND_POOL);
             }
 
+            // SAFETY: `set_info` and everything it points to outlive the call.
             let set_layout = unsafe {
                 context.device.vk.create_descriptor_set_layout(&set_info, None)
                     .map_err(PipelineLayoutError::SetLayout)?
@@ -70,6 +71,7 @@ impl PipelineLayout {
             .set_layouts(&set_layouts)
             .push_constant_ranges(&push_constant_ranges);
 
+        // SAFETY: `layout_info` and everything it points to outlive the call.
         let layout = unsafe {
             context.device.vk.create_pipeline_layout(&layout_info, None)
                 .map_err(PipelineLayoutError::Layout)?
@@ -93,11 +95,13 @@ impl PipelineLayout {
 
 impl Drop for PipelineLayout {
     fn drop(&mut self) {
-        unsafe {
-            self.device.vk.destroy_pipeline_layout(self.vk, None);
-            for &set_layout in &self.set_layouts {
-                self.device.vk.destroy_descriptor_set_layout(set_layout, None);
-            }
+        // SAFETY: the layout and its set layouts were created from `self.device`,
+        // which we keep alive. The arena only drops us once the GPU timeline has
+        // passed the frame that last used them.
+        unsafe { self.device.vk.destroy_pipeline_layout(self.vk, None) };
+        for &set_layout in &self.set_layouts {
+            // SAFETY: as above; each set layout is owned by this pipeline layout.
+            unsafe { self.device.vk.destroy_descriptor_set_layout(set_layout, None) };
         }
     }
 }
@@ -110,10 +114,12 @@ pub struct PipelineLayoutBuilder {
 }
 
 impl PipelineLayoutBuilder {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
+    #[must_use]
     pub fn set(mut self, bindings: impl IntoIterator<Item = DescriptorBinding>) -> Self {
         self.set_layouts.push(DescriptorSetLayoutInfo {
             bindings: bindings.into_iter().collect(),
@@ -121,6 +127,7 @@ impl PipelineLayoutBuilder {
         self
     }
 
+    #[must_use]
     pub fn set_at(mut self, index: usize, bindings: impl IntoIterator<Item = DescriptorBinding>) -> Self {
         while self.set_layouts.len() <= index {
             self.set_layouts.push(DescriptorSetLayoutInfo { bindings: vec![] });
@@ -131,6 +138,7 @@ impl PipelineLayoutBuilder {
         self
     }
 
+    #[must_use]
     pub fn push_constant<T: Sized>(mut self, stages: ShaderStages) -> Self {
         let offset = self.push_constants.last().map_or(0, |r| r.offset + r.size);
         self.push_constants.push(PushConstantRange {
@@ -141,16 +149,19 @@ impl PipelineLayoutBuilder {
         self
     }
 
+    #[must_use]
     pub fn push_constant_range(mut self, stages: ShaderStages, offset: u32, size: u32) -> Self {
         self.push_constants.push(PushConstantRange { stages, offset, size });
         self
     }
 
+    #[must_use]
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
     }
 
+    #[must_use]
     pub fn build(self) -> PipelineLayoutInfo {
         PipelineLayoutInfo {
             set_layouts: self.set_layouts,

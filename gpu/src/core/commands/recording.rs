@@ -21,6 +21,8 @@ impl<'a> Recording<'a> {
     }
 
     pub fn end(self) -> Result<CommandBuffer<'a>, CommandError> {
+        // SAFETY: `self.vk` is in the recording state, and taking `self` by value ends it
+        // exactly once.
         unsafe {
             self.context.device.vk.end_command_buffer(self.vk)
                 .map_err(CommandError::VulkanError)?;
@@ -60,6 +62,8 @@ impl<'a> Recording<'a> {
         let dependency_info = vk::DependencyInfo::default()
             .image_memory_barriers(&vk_barriers);
 
+        // SAFETY: `self.vk` is in the recording state (begun in `CommandBuffer::begin`), and
+        // `&mut self` externally synchronises it.
         unsafe {
             self.context.device.vk.cmd_pipeline_barrier2(self.vk, &dependency_info);
         }
@@ -90,6 +94,9 @@ impl<'a> Recording<'a> {
             rendering_info = rendering_info.stencil_attachment(stencil);
         }
 
+        // SAFETY: `self.vk` is in the recording state (begun in `CommandBuffer::begin`), and
+        // `&mut self` externally synchronises it. `rendering_info` and its attachments outlive
+        // the call.
         unsafe {
             self.context.device.vk.cmd_begin_rendering(self.vk, &rendering_info);
         }
@@ -116,7 +123,7 @@ impl<'a> Recording<'a> {
             .map_err(|_| CommandError::InvalidImage)?;
 
         let vk_regions: Vec<vk::ImageBlit2> = info.regions.iter()
-            .map(|r| r.into())
+            .map(std::convert::Into::into)
             .collect();
 
         let blit_info = vk::BlitImageInfo2::default()
@@ -127,6 +134,8 @@ impl<'a> Recording<'a> {
             .regions(&vk_regions)
             .filter(info.filter.into());
 
+        // SAFETY: `self.vk` is in the recording state (begun in `CommandBuffer::begin`), and
+        // `&mut self` externally synchronises it.
         unsafe {
             self.context.device.vk.cmd_blit_image2(self.vk, &blit_info);
         }
@@ -151,6 +160,8 @@ impl<'a> Recording<'a> {
         let vk_regions: Vec<vk::BufferCopy> =
             regions.iter().copied().map(Into::into).collect();
 
+        // SAFETY: `self.vk` is in the recording state (begun in `CommandBuffer::begin`), and
+        // `&mut self` externally synchronises it.
         unsafe {
             self.context.device.vk.cmd_copy_buffer(
                 self.vk,
@@ -181,6 +192,8 @@ impl<'a> Recording<'a> {
         let vk_regions: Vec<vk::BufferImageCopy> =
             regions.iter().copied().map(Into::into).collect();
 
+        // SAFETY: `self.vk` is in the recording state (begun in `CommandBuffer::begin`), and
+        // `&mut self` externally synchronises it.
         unsafe {
             self.context.device.vk.cmd_copy_buffer_to_image(
                 self.vk,
@@ -212,6 +225,8 @@ impl<'a> Recording<'a> {
         let vk_regions: Vec<vk::BufferImageCopy> =
             regions.iter().copied().map(Into::into).collect();
 
+        // SAFETY: `self.vk` is in the recording state (begun in `CommandBuffer::begin`), and
+        // `&mut self` externally synchronises it.
         unsafe {
             self.context.device.vk.cmd_copy_image_to_buffer(self.vk, src_image, src_layout.into(), dst_buffer, &vk_regions);
         }

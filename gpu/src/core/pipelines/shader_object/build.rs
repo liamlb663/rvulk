@@ -21,6 +21,7 @@ fn next_stage(stage: ShaderStage) -> vk::ShaderStageFlags {
 pub fn binary_from_vkshader(context: &Context, vk: vk::ShaderEXT) -> Result<Vec<u8>, ShaderObjectError> {
     let ext = context.device.ext.shader_object.as_ref()
         .ok_or(ShaderObjectError::ExtensionNotEnabled)?;
+    // SAFETY: `vk` is a live shader object created with this extension.
     unsafe { ext.get_shader_binary_data(vk) }
         .map_err(ShaderObjectError::Create)
 }
@@ -42,27 +43,29 @@ fn create_with(
         return Err(ShaderObjectError::MisalignedBinary);
     }
 
-    let vk_shader = context.resources.pipeline_layouts
-        .with(layout, |l| {
-            let create_info = vk::ShaderCreateInfoEXT::default()
-                .stage(ir.stage.into())
-                .next_stage(next_stage(ir.stage))
-                .code_type(code_type)
-                .code(code)
-                .name(entry.as_c_str())
-                .set_layouts(&l.set_layouts)
-                .push_constant_ranges(&l.push_constant_ranges);
+    let vk_shader = {
+        let l = context.resources.pipeline_layouts.get(layout)
+            .map_err(|_| ShaderObjectError::InvalidLayout)?;
 
-            unsafe {
-                ext.create_shaders(&[create_info], None)
-                    .map(|shaders| shaders[0])
-                    .map_err(|(_, e)| match e {
-                        vk::Result::INCOMPATIBLE_SHADER_BINARY_EXT => ShaderObjectError::IncompatibleBinary,
-                        other => ShaderObjectError::Create(other),
-                    })
-            }
-        })
-        .map_err(|_| ShaderObjectError::InvalidLayout)??;
+        let create_info = vk::ShaderCreateInfoEXT::default()
+            .stage(ir.stage.into())
+            .next_stage(next_stage(ir.stage))
+            .code_type(code_type)
+            .code(code)
+            .name(entry.as_c_str())
+            .set_layouts(&l.set_layouts)
+            .push_constant_ranges(&l.push_constant_ranges);
+
+        // SAFETY: `create_info` and everything it points to outlive the call.
+        unsafe {
+            ext.create_shaders(&[create_info], None)
+                .map(|shaders| shaders[0])
+                .map_err(|(_, e)| match e {
+                    vk::Result::INCOMPATIBLE_SHADER_BINARY_EXT => ShaderObjectError::IncompatibleBinary,
+                    other => ShaderObjectError::Create(other),
+                })?
+        }
+    };
 
     Ok(ShaderObject {
         vk: vk_shader,
@@ -88,8 +91,10 @@ pub fn create_cached(
     }
 
     // Cache Miss
+    // SAFETY: a `[u32]` is always a valid `[u8]` of four times the length, with looser
+    // alignment.
     let code: &[u8] = unsafe {
-        std::slice::from_raw_parts(ir.spirv.as_ptr() as *const u8, ir.spirv.len() * 4)
+        std::slice::from_raw_parts(ir.spirv.as_ptr().cast::<u8>(), ir.spirv.len() * 4)
     };
     let shader = create_with(context, layout, ir, vk::ShaderCodeTypeEXT::SPIRV, code)?;
 

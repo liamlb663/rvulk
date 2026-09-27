@@ -8,26 +8,24 @@ use super::instance::Instance;
 
 use super::{QueueFamilyInfo, QueueFamilyInfos, Queue, Queues, DeviceCandidate};
 
-fn add_queue_family(queue_create_infos: &mut Vec<vk::DeviceQueueCreateInfo>, priorities: &mut Vec<Vec<f32>>, queue_family_info: &Option<QueueFamilyInfo>) {
-    let queue_family = match queue_family_info {
-        Some(queue_family) => queue_family,
-        None => return,
-    };
+fn add_queue_family(queue_create_infos: &mut Vec<vk::DeviceQueueCreateInfo>, priorities: &mut Vec<Vec<f32>>, queue_family_info: Option<&QueueFamilyInfo>) {
+    let Some(queue_family) = queue_family_info else { return };
 
     if queue_create_infos.iter()
             .any(|ci| ci.queue_family_index == queue_family.index) {
         return;
     }
 
-    priorities.push(vec![1.0; queue_family.usage_count as usize]);
-    let priorities_ref = priorities
-        .last()
-        .expect("Just pushed priorities, this cannot be None");
+    // The inner Vec's heap buffer doesn't move when it's pushed into `priorities`,
+    // so the pointer stays valid for as long as `priorities` is alive.
+    let family_priorities = vec![1.0; queue_family.usage_count as usize];
+    let priorities_ptr = family_priorities.as_ptr();
+    priorities.push(family_priorities);
 
     let create_info = vk::DeviceQueueCreateInfo {
         queue_family_index: queue_family.index,
         queue_count: queue_family.usage_count,
-        p_queue_priorities: priorities_ref.as_ptr(),
+        p_queue_priorities: priorities_ptr,
         ..Default::default()
     };
 
@@ -39,44 +37,54 @@ fn build_queue_creation_infos(physical_device: &DeviceCandidate) -> (Vec<vk::Dev
     let mut queue_create_infos = Vec::new();
     let mut priorities = Vec::new();
 
-    add_queue_family(&mut queue_create_infos, &mut priorities, &queues.graphics);
-    add_queue_family(&mut queue_create_infos, &mut priorities, &queues.transfer);
-    add_queue_family(&mut queue_create_infos, &mut priorities, &queues.compute);
-    add_queue_family(&mut queue_create_infos, &mut priorities, &queues.present);
+    add_queue_family(&mut queue_create_infos, &mut priorities, queues.graphics.as_ref());
+    add_queue_family(&mut queue_create_infos, &mut priorities, queues.transfer.as_ref());
+    add_queue_family(&mut queue_create_infos, &mut priorities, queues.compute.as_ref());
+    add_queue_family(&mut queue_create_infos, &mut priorities, queues.present.as_ref());
 
     (queue_create_infos, priorities)
 }
 
-fn get_single_queue(device: &ash::Device, indexes: &mut HashMap<u32, u32>, family_info: &Option<QueueFamilyInfo>) -> Option<Queue> {
-    let family_info = family_info.as_ref()?;
+fn get_single_queue(device: &ash::Device, indexes: &mut HashMap<u32, u32>, family_info: &QueueFamilyInfo) -> Queue {
 
-    let queue_index = *indexes.entry(family_info.index).or_insert(0);
+    let next_index = indexes.entry(family_info.index).or_insert(0);
+    let queue_index = *next_index;
 
     assert!(queue_index <= family_info.queue_count, "Queue Index too large!");
 
+    // SAFETY: `family_info.index` was passed to `create_device`, and the assert above bounds
+    // `queue_index`.
     let queue = unsafe {
         device.get_device_queue(family_info.index, queue_index)
     };
 
     if queue_index < family_info.queue_count {
-        *indexes.get_mut(&family_info.index).unwrap() += 1;
+        *next_index += 1;
     }
 
-    Some(Queue { vk: queue, family_info: family_info.clone() })
+    Queue { vk: queue, family_info: family_info.clone() }
 }
 
-fn get_queues(device: &ash::Device, families: &QueueFamilyInfos) -> Queues {
+fn get_queues(device: &ash::Device, graphics: &QueueFamilyInfo, families: &QueueFamilyInfos) -> Queues {
     let mut family_indexes: HashMap<u32, u32> = HashMap::new();
+    let graphics = get_single_queue(device, &mut family_indexes, graphics);
+    let mut get = |family: Option<&QueueFamilyInfo>| {
+        family.map(|f| get_single_queue(device, &mut family_indexes, f))
+    };
 
     Queues {
-        graphics: get_single_queue(device, &mut family_indexes, &families.graphics),
-        transfer: get_single_queue(device, &mut family_indexes, &families.transfer),
-        compute: get_single_queue(device, &mut family_indexes, &families.compute),
-        present: get_single_queue(device, &mut family_indexes, &families.present),
+        graphics,
+        transfer: get(families.transfer.as_ref()),
+        compute: get(families.compute.as_ref()),
+        present: get(families.present.as_ref()),
     }
 }
 
 pub fn build_logical_device(instance: &Instance, physical_device: &DeviceCandidate, features: Features, cfg: &DeviceCreateInfo) -> Result<(ash::Device, Queues), DeviceCreateError> {
+    // Checked before creating the device so a missing family can't leak it.
+    let graphics_family = physical_device.queue_families.graphics.as_ref()
+        .ok_or(DeviceCreateError::QueueFamilyNotFound(vk::QueueFlags::GRAPHICS))?;
+
     // Merge feature-required extensions with user-requested extensions
     let mut device_features = DeviceFeatures::new(features);
     let resolved_flags = device_features.flags();
@@ -116,13 +124,15 @@ pub fn build_logical_device(instance: &Instance, physical_device: &DeviceCandida
             .push_next(&mut device_features.extended_dynamic_state3);
     }
 
+    // SAFETY: `device_info` and everything it points to outlive the call. That includes the
+    // queue priorities and the feature pNext chain.
     let logical_device = unsafe {
         instance.vk
             .create_device(physical_device.device, &device_info, None)
             .map_err(DeviceCreateError::CreateDevice)?
     };
 
-    let queues = get_queues(&logical_device, &physical_device.queue_families);
+    let queues = get_queues(&logical_device, graphics_family, &physical_device.queue_families);
 
     Ok((logical_device, queues))
 }

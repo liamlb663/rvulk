@@ -25,6 +25,7 @@ pub enum DrawCall {
 }
 
 impl DrawCall {
+    #[must_use]
     pub fn vertices(
         vertex_buffer: Option<BufferHandle>,
         vertex_count:  u32,
@@ -39,6 +40,7 @@ impl DrawCall {
         }
     }
 
+    #[must_use]
     pub fn indexed(
         vertex_buffer: Option<BufferHandle>,
         index_buffer:  BufferHandle,

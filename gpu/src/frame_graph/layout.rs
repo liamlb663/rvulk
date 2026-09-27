@@ -1,7 +1,7 @@
 
 use std::sync::Arc;
 
-use super::*;
+use super::{Filter, MipmapMode, AddressMode, BorderColor, SamplerInfo, ImageExtent, ImageFormat, ImageUsage, ImageType, SampleCount, ShaderStages, DescriptorBinding, DescriptorType, DescriptorBindingFlags, Context, ImageHandle, ImageCreateError, ImageDescription, ImageTiling, ImageLayout, MemoryUsage, MemoryFlags, Image, BufferUsage, BufferHandle, BufferCreateError, BufferDescription, Buffer, PassKind, ResourceAccess, SyncPoint, ResourceId, Recording, PassResources, CommandError, PassNode, ResourceNode, ResourceLifetime, FrameGraph, ResourceAllocError, get_execution_order, CompiledResourceNode, CompiledResources, count_image_descriptors, GraphDescriptors, CompiledResourceData, build_pass_barriers};
 
 #[derive(Clone, Copy)]
 pub struct VirtualSamplerInfo {
@@ -19,6 +19,7 @@ pub struct VirtualSamplerInfo {
 }
 
 impl VirtualSamplerInfo {
+    #[must_use]
     pub fn linear_clamp() -> Self {
         Self {
             mag_filter:     Filter::Linear,
@@ -35,6 +36,7 @@ impl VirtualSamplerInfo {
         }
     }
 
+    #[must_use]
     pub fn nearest_clamp() -> Self {
         Self {
             mag_filter: Filter::Nearest,
@@ -73,10 +75,12 @@ pub struct VirtualImageDesc {
     pub sampler: Option<VirtualSamplerInfo>,
 }
 
+#[must_use]
 pub fn graph_image_stages() -> ShaderStages {
     ShaderStages::VERTEX | ShaderStages::FRAGMENT | ShaderStages::COMPUTE
 }
 
+#[must_use]
 pub fn sampled_image_binding(binding: u32) -> DescriptorBinding {
     DescriptorBinding {
         binding,
@@ -87,6 +91,7 @@ pub fn sampled_image_binding(binding: u32) -> DescriptorBinding {
     }
 }
 
+#[must_use]
 pub fn storage_image_binding(binding: u32) -> DescriptorBinding {
     DescriptorBinding {
         binding,
@@ -187,7 +192,14 @@ pub struct FrameGraphLayout {
     pub resources: Vec<ResourceNode>,
 }
 
+impl Default for FrameGraphLayout {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FrameGraphLayout {
+    #[must_use]
     pub fn new() -> Self { Self { passes: vec![], resources: vec![] } }
 
     pub fn add_resource(
@@ -224,7 +236,7 @@ impl FrameGraphLayout {
     }
 
     pub fn compile(self, context: Arc<Context>, compile_extent: [u32; 2]) -> Result<FrameGraph, ResourceAllocError> {
-        let order = get_execution_order(&self);
+        let order = get_execution_order(&self)?;
 
         let nodes: Result<Vec<CompiledResourceNode>, ResourceAllocError> = self.resources.iter()
             .map(|node| node.compile(&context, compile_extent))
@@ -245,7 +257,7 @@ impl FrameGraphLayout {
         let resources = PassResources::new(compiled_resources);
 
         Ok(FrameGraph {
-            context: context,
+            context,
             passes: self.passes,
             execute_order: order,
             resources,

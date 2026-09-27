@@ -5,45 +5,61 @@ use gpu::prelude::{DescriptorSetHandle, ShaderStages};
 
 pub struct PushConstantData {
     bytes:  [u8; 128],
-    size:   u32,
+    size:   usize,
     offset: u32,
     pub stages: ShaderStages,
 }
 
 impl PushConstantData {
+    /// Packs `value` into the push-constant staging buffer at `offset`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `offset + size_of::<T>()` exceeds the 128-byte push-constant
+    /// range guaranteed by the Vulkan spec.
     pub fn from_value<T: Sized>(value: &T, offset: u32, stages: ShaderStages) -> Self {
-        let size = std::mem::size_of::<T>() as u32;
+        let size = std::mem::size_of::<T>();
         assert!(
-            (offset + size) as usize <= 128,
+            offset as usize + size <= 128,
             "push constants exceed 128 bytes (offset={offset}, size={size})"
         );
         let mut bytes = [0u8; 128];
+        // SAFETY: `value` is a live reference to `size` bytes, and the assert above
+        // keeps `offset..offset + size` inside `bytes`.
         unsafe {
             std::ptr::copy_nonoverlapping(
-                (value as *const T).cast::<u8>(),
-                bytes.as_mut_ptr().add(offset as usize),
-                size as usize,
+                std::ptr::from_ref::<T>(value).cast::<u8>(),
+                bytes[offset as usize..].as_mut_ptr(),
+                size,
             );
         }
         Self { bytes, size, offset, stages }
     }
 
+    /// Copies `data` into the push-constant staging buffer at `offset`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `offset + data.len()` exceeds the 128-byte push-constant
+    /// range guaranteed by the Vulkan spec.
+    #[must_use]
     pub fn from_bytes(data: &[u8], offset: u32, stages: ShaderStages) -> Self {
-        let size = data.len() as u32;
+        let size = data.len();
         assert!(
-            (offset + size) as usize <= 128,
+            offset as usize + size <= 128,
             "push constants exceed 128 bytes (offset={offset}, size={size})"
         );
         let mut bytes = [0u8; 128];
-        bytes[offset as usize..][..size as usize].copy_from_slice(data);
+        bytes[offset as usize..][..size].copy_from_slice(data);
         Self { bytes, size, offset, stages }
     }
 
-    #[inline] pub fn offset(&self) -> u32 { self.offset }
+    #[inline] #[must_use]
+    pub fn offset(&self) -> u32 { self.offset }
 
-    #[inline]
+    #[inline] #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[self.offset as usize..][..self.size as usize]
+        &self.bytes[self.offset as usize..][..self.size]
     }
 }
 
@@ -57,6 +73,7 @@ pub struct RenderObject {
 }
 
 impl RenderObject {
+    #[must_use]
     pub fn new(material: Material, draw: DrawCall) -> Self {
         Self {
             material,
@@ -68,6 +85,7 @@ impl RenderObject {
         }
     }
 
+    #[must_use]
     pub fn with_descriptors(
         mut self,
         first_set: u32,
@@ -78,6 +96,7 @@ impl RenderObject {
         self
     }
 
+    #[must_use]
     pub fn with_push_constants<T: Sized>(
         mut self,
         data:   &T,
@@ -88,6 +107,7 @@ impl RenderObject {
         self
     }
 
+    #[must_use]
     pub fn with_dynamic_offsets(mut self, offsets: &[u32]) -> Self {
         self.dynamic_offsets.extend_from_slice(offsets);
         self

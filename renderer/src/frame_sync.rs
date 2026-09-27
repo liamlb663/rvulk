@@ -30,30 +30,30 @@ pub struct FrameSync {
 }
 
 impl FrameSync {
-    pub fn new(ctx: Arc<Context>) -> Result<Self, FrameSyncCreateError> {
+    pub fn new(ctx: &Arc<Context>) -> Result<Self, FrameSyncCreateError> {
         let queue = ctx.device.queues.get_queue(QueueType::Graphics);
 
-        let mut cmd_pool = CommandPool::new(&*ctx, CommandPoolCreateInfo {
+        let mut cmd_pool = CommandPool::new(ctx, CommandPoolCreateInfo {
             queue,
             transient: false,
         })?;
         cmd_pool.allocate_primary_buffers(1)?;
 
         let image_available = BinarySemaphore::new(
-            Arc::clone(&ctx), Some("image_available"),
+            ctx, Some("image_available"),
         )?;
         let render_finished = BinarySemaphore::new(
-            Arc::clone(&ctx), Some("render_finished"),
+            ctx, Some("render_finished"),
         )?;
 
-        let in_flight = Fence::new(&*ctx)?.with_name("in_flight");
+        let in_flight = Fence::new(ctx)?.with_name("in_flight");
 
         Ok(Self { cmd_pool, image_available, render_finished, in_flight })
     }
 
     pub fn reset_semaphores(&mut self, ctx: &Arc<Context>) -> Result<(), SemaphoreError> {
-        self.image_available = BinarySemaphore::new(Arc::clone(ctx), Some("image_available"))?;
-        self.render_finished = BinarySemaphore::new(Arc::clone(ctx), Some("render_finished"))?;
+        self.image_available = BinarySemaphore::new(ctx, Some("image_available"))?;
+        self.render_finished = BinarySemaphore::new(ctx, Some("render_finished"))?;
         Ok(())
     }
 }

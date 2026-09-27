@@ -58,8 +58,8 @@ impl Window {
         window.set_mouse_button_polling(true);
         window.set_scroll_polling(true);
 
-        let framebuffer_size = window.get_framebuffer_size();
-        let framebuffer_size = [framebuffer_size.0 as u32, framebuffer_size.1 as u32];
+        let (fb_w, fb_h) = window.get_framebuffer_size();
+        let framebuffer_size = size_from_glfw(fb_w, fb_h);
 
         let input_state = InputState::new(window.get_cursor_pos());
 
@@ -88,6 +88,7 @@ impl Window {
     pub(crate) fn get_required_extensions(&self) -> Result<Vec<CString>, WindowQueryError> {
         let exts = self.required_extensions_cstrs()?;
 
+        // SAFETY: `ash_window` returns pointers to static, NUL-terminated extension names.
         let v = unsafe {
             exts
                 .iter()
@@ -105,10 +106,10 @@ impl Window {
         for (_, event) in glfw::flush_messages(&self.events) {
             match event {
                 glfw::WindowEvent::Size(w, h) => {
-                    self.logical_size = [w as u32, h as u32];
+                    self.logical_size = size_from_glfw(w, h);
                 }
                 glfw::WindowEvent::FramebufferSize(w, h) => {
-                    self.framebuffer_size = [w as u32, h as u32];
+                    self.framebuffer_size = size_from_glfw(w, h);
                 }
                 glfw::WindowEvent::Key(key, _scancode, action, _mods) => {
                     self.input_state.handle_key(key.into(), action.into());
@@ -130,6 +131,7 @@ impl Window {
         }
     }
 
+    #[must_use]
     pub fn chars_typed(&self) -> &[char] { &self.char_buffer }
 
     pub fn set_cursor_captured(&mut self, captured: bool) {
@@ -137,11 +139,15 @@ impl Window {
         self.pwindow.set_cursor_mode(mode);
     }
 
+    #[must_use]
     pub fn should_close(&self) -> bool { self.pwindow.should_close() }
     pub fn close(&mut self) { self.pwindow.set_should_close(true) }
 
+    #[must_use]
     pub fn get_logical_size(&self) -> [u32; 2] { self.logical_size }
+    #[must_use]
     pub fn get_framebuffer_size(&self) -> [u32; 2] { self.framebuffer_size }
+    #[must_use]
     pub fn input(&self) -> &InputState { &self.input_state }
 }
 
@@ -150,3 +156,7 @@ impl Drop for Window {
     }
 }
 
+/// GLFW reports sizes as `i32`; a negative size isn't meaningful, so clamp it to 0.
+fn size_from_glfw(w: i32, h: i32) -> [u32; 2] {
+    [u32::try_from(w).unwrap_or(0), u32::try_from(h).unwrap_or(0)]
+}

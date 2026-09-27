@@ -38,6 +38,8 @@ pub enum ResourceAllocError {
     DescriptorLayout { error: PipelineLayoutError },
     #[error("Descriptor set for '{name}' failed to create: {error}")]
     DescriptorSet { name: String, error: DescriptorSetError },
+    #[error("Frame graph has no output pass")]
+    NoOutputPass,
     #[error("Descriptor for '{name}' could not be written: {error}")]
     DescriptorWrite { name: String, error: ArenaError },
 }
@@ -82,13 +84,15 @@ impl ResourceNode {
     }
 }
 
+pub type PassExecuteFn = Box<dyn Fn(&mut Recording, &PassResources) -> Result<(), CommandError> + Send + Sync>;
+
 pub struct PassNode {
     pub name: String,
     pub kind: PassKind,
     pub reads: Vec<ResourceAccess>,
     pub writes: Vec<ResourceAccess>,
     pub output_access: Option<(SyncPoint, ImageLayout)>,
-    pub execute: Box<dyn Fn(&mut Recording, &PassResources) -> Result<(), CommandError> + Send + Sync>,
+    pub execute: PassExecuteFn,
 }
 
 pub struct FrameGraph {

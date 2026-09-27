@@ -80,11 +80,11 @@ impl Renderer {
         ctx: Arc<Context>,
         presenter: ScreenPresenter,
     ) -> Result<Self, RendererCreateError> {
-        let frame_sync = FrameSync::new(Arc::clone(&ctx))?;
+        let frame_sync = FrameSync::new(&ctx)?;
         Ok(Self { ctx, presenter, frame_sync, frame_index: 0 })
     }
 
-    #[inline]
+    #[inline] #[must_use]
     pub fn frame_index(&self) -> usize { self.frame_index }
 
     #[cfg(feature = "imgui")]
@@ -98,6 +98,8 @@ impl Renderer {
             let fb = window.get_framebuffer_size();
             self.ctx.device.wait_idle();
             self.frame_sync.reset_semaphores(&self.ctx)?;
+            // SAFETY: `wait_idle` above guarantees the GPU is no longer using the old
+            // swapchain.
             unsafe {
                 let _ = self.presenter.recreate(&ScreenPresenterRecreateInfo {
                     extent: Some(fb),
@@ -118,7 +120,7 @@ impl Renderer {
             &AcquireSync::Binary(&self.frame_sync.image_available),
         ) {
             Ok(img) => img,
-            Err(PresentError::OutOfDate) | Err(PresentError::SurfaceLost) => {
+            Err(PresentError::OutOfDate | PresentError::SurfaceLost) => {
                 imgui.discard_frame();
                 return Ok(FrameOutcome::Skipped);
             }
@@ -145,6 +147,8 @@ impl Renderer {
             self.ctx.device.wait_idle();
             self.frame_sync.reset_semaphores(&self.ctx)?;
 
+            // SAFETY: `wait_idle` above guarantees the GPU is no longer using the old
+            // swapchain.
             unsafe {
                 self.presenter.recreate(&ScreenPresenterRecreateInfo {
                     extent: Some(fb),
@@ -152,7 +156,7 @@ impl Renderer {
                 })?;
             };
 
-            self.frame_sync = FrameSync::new(Arc::clone(&self.ctx))
+            self.frame_sync = FrameSync::new(&self.ctx)
                 .map_err(RenderError::FrameSyncRecreate)?;
 
             return Ok(FrameOutcome::Recreated { new_extent: fb });
@@ -167,7 +171,7 @@ impl Renderer {
             &AcquireSync::Binary(&self.frame_sync.image_available),
         ) {
             Ok(img) => img,
-            Err(PresentError::OutOfDate) | Err(PresentError::SurfaceLost) => {
+            Err(PresentError::OutOfDate | PresentError::SurfaceLost) => {
                 return Ok(FrameOutcome::Skipped);
             }
             Err(e) => return Err(RenderError::Present(e)),
@@ -189,7 +193,7 @@ impl Renderer {
 
 impl Drop for Renderer {
     fn drop(&mut self) {
-        let _ = self.ctx.device.wait_idle();
+        let () = self.ctx.device.wait_idle();
     }
 }
 

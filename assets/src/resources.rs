@@ -1,5 +1,6 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use parking_lot::Mutex;
 
 use gpu::{
     context::Context,
@@ -95,12 +96,10 @@ impl ResourceManager {
             memory_flags:      MemoryFlags::NONE,
         })?;
 
-        let mappable = self.ctx.resources.buffers.with(&handle, |b| {
-            b.memory_guard().info().is_mappable
-        })?;
+        let mappable = self.ctx.resources.buffers.get(&handle)?.memory_guard().info().is_mappable;
 
         if mappable {
-            self.write_host(&handle, data)?;
+            self.write_host(handle, data)?;
         } else {
             let staging = Buffer::new(&self.ctx, &BufferDescription {
                 name:              Some(format!("{}_staging", name.unwrap_or("buffer"))),
@@ -110,12 +109,11 @@ impl ResourceManager {
                 memory_usage:      MemoryUsage::CpuToGpu,
                 memory_flags:      MemoryFlags::NONE,
             })?;
-            self.write_host(&staging, data)?;
+            self.write_host(staging, data)?;
 
             self.uploader
                 .lock()
-                .expect("uploader mutex poisoned")
-                .copy(&self.ctx, &staging, &handle, size)?;
+                .copy(&self.ctx, staging, handle, size)?;
 
             // there is a fence in copy making this safe
             self.ctx.resources.buffers.destroy_next(staging)?;
@@ -124,10 +122,8 @@ impl ResourceManager {
         Ok(handle)
     }
 
-    fn write_host<T: Copy>(&self, handle: &BufferHandle, data: &[T]) -> Result<(), ResourceError> {
-        self.ctx.resources.buffers.with(handle, |b| {
-            b.memory_guard().write_slice(0, data)
-        })??;
+    fn write_host<T: Copy>(&self, handle: BufferHandle, data: &[T]) -> Result<(), ResourceError> {
+        self.ctx.resources.buffers.get(&handle)?.memory_guard().write_slice(0, data)?;
         Ok(())
     }
 }
@@ -161,8 +157,8 @@ impl Uploader {
     fn copy(
         &mut self,
         ctx:  &Context,
-        src:  &BufferHandle,
-        dst:  &BufferHandle,
+        src:  BufferHandle,
+        dst:  BufferHandle,
         size: u64,
     ) -> Result<(), ResourceError> {
         self.pool.reset()?;
@@ -170,7 +166,7 @@ impl Uploader {
 
         let mut bufs = self.pool.buffers_mut();
         let mut rec  = bufs.get(0).begin(ctx)?;
-        rec.copy_buffer(src, dst, &[BufferCopy { src_offset: 0, dst_offset: 0, size }])?;
+        rec.copy_buffer(&src, &dst, &[BufferCopy { src_offset: 0, dst_offset: 0, size }])?;
         let cb_done = rec.end()?;
 
         ctx.device.queues

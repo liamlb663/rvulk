@@ -44,10 +44,11 @@ impl ComputePipeline {
             .stage(stage)
             .layout(vk_layout);
 
+        // SAFETY: `create_info` and everything it points to outlive the call.
         let pipeline = unsafe {
             context.device.vk
                 .create_compute_pipelines(
-                    cache.map(|c| c.vk_pipeline_cache()).unwrap_or(vk::PipelineCache::null()),
+                    cache.map_or(vk::PipelineCache::null(), super::cache::PipelineCache::vk_pipeline_cache),
                     &[create_info],
                     None,
                 )
@@ -70,6 +71,8 @@ impl ComputePipeline {
 
 impl Drop for ComputePipeline {
     fn drop(&mut self) {
+        // SAFETY: `self.vk` was created from `self.device`, which we keep alive. The arena only
+        // drops us once the GPU timeline has passed the last frame that used it.
         unsafe { self.device.vk.destroy_pipeline(self.vk, None); }
     }
 }

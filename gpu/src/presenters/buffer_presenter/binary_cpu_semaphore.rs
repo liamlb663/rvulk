@@ -1,4 +1,4 @@
-use std::sync::{Condvar, Mutex};
+use parking_lot::{Condvar, Mutex};
 
 #[derive(Debug, Default)]
 pub struct BinarySemaphore {
@@ -19,7 +19,7 @@ impl BinarySemaphore {
     }
 
     pub fn signal(&self) {
-        let mut signaled = self.state.lock().expect("Mutex to lock!");
+        let mut signaled = self.state.lock();
         if !*signaled {
             *signaled = true;
             self.cv.notify_one();
@@ -27,18 +27,15 @@ impl BinarySemaphore {
     }
 
     pub fn wait(&self) {
-        let mut signaled = self.state.lock().expect("Mutex to lock!");
+        let mut signaled = self.state.lock();
         while !*signaled {
-            signaled = self
-                .cv
-                .wait(signaled)
-                .expect("Condvar to wait!");
+            self.cv.wait(&mut signaled);
         }
         *signaled = false;
     }
 
     pub fn _try_wait(&self) -> bool {
-        let mut signaled = self.state.lock().expect("Mutex to lock!");
+        let mut signaled = self.state.lock();
         if *signaled {
             *signaled = false;
             true

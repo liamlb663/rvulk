@@ -21,22 +21,27 @@ use syn::{
 #[proc_macro_derive(VertexInput, attributes(location, vertex_binding))]
 pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
+    expand_vertex_input(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+fn expand_vertex_input(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let name = &input.ident;
 
     let graphics = find_graphics_path();
     let (binding_idx, rate_tokens) = parse_vertex_binding_attr(&input.attrs, &graphics);
 
-    let fields = match &input.data {
-        Data::Struct(s) => match &s.fields {
-            Fields::Named(f) => &f.named,
-            _ => panic!("VertexInput only supports structs with named fields"),
-        },
-        _ => panic!("VertexInput only supports structs"),
+    let Data::Struct(data) = &input.data else {
+        return Err(syn::Error::new_spanned(name, "VertexInput only supports structs"));
+    };
+    let Fields::Named(fields) = &data.fields else {
+        return Err(syn::Error::new_spanned(name, "VertexInput only supports structs with named fields"));
     };
 
     let mut attribute_entries: Vec<TokenStream2> = Vec::new();
 
-    for field in fields {
+    for field in &fields.named {
         let location = field.attrs.iter().find_map(|attr| {
             if attr.path().is_ident("location") {
                 let lit: LitInt = attr.parse_args().ok()?;
@@ -48,11 +53,14 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
 
         let Some(location) = location else { continue };
 
-        let field_name = field.ident.as_ref().unwrap();
-        let format = type_to_format(&field.ty, &graphics).unwrap_or_else(|| {
-            panic!("VertexInput: unsupported type for field `{field_name}`. \
-                    Supported: f32, u32, i32, [f32/u32/i32; 2..=4]")
-        });
+        // Named fields always carry an ident.
+        let Some(field_name) = field.ident.as_ref() else { continue };
+        let format = type_to_format(&field.ty, &graphics).ok_or_else(|| {
+            syn::Error::new_spanned(&field.ty, format!(
+                "VertexInput: unsupported type for field `{field_name}`. \
+                 Supported: f32, u32, i32, [f32/u32/i32; 2..=4]"
+            ))
+        })?;
 
         attribute_entries.push(quote! {
             .attribute(
@@ -66,7 +74,7 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
 
     let stride = quote! { ::std::mem::size_of::<#name>() as u32 };
 
-    TokenStream::from(quote! {
+    Ok(quote! {
         impl #graphics::prelude::HasVertexLayout for #name {
             fn vertex_layout() -> #graphics::prelude::VertexLayout {
                 #graphics::prelude::VertexLayout::builder()
@@ -92,13 +100,10 @@ fn find_graphics_path() -> TokenStream2 {
         }
         Err(_) => {
             // `gpu` is not a direct dep — try `rvulk`, which re-exports it
-            match crate_name("rvulk") {
-                Ok(FoundCrate::Name(name)) => {
-                    let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
-                    quote! { ::#ident::gpu }
-                }
-                _ => quote! { ::gpu },
-            }
+            if let Ok(FoundCrate::Name(name)) = crate_name("rvulk") {
+                let ident = syn::Ident::new(&name, proc_macro2::Span::call_site());
+                quote! { ::#ident::gpu }
+            } else { quote! { ::gpu } }
         }
     }
 }
@@ -124,9 +129,7 @@ fn parse_vertex_binding_attr(attrs: &[syn::Attribute], graphics: &TokenStream2) 
 
         let rate = args.next()
             .and_then(|e| if let Expr::Path(ep) = e { Some(&ep.path) } else { None })
-            .filter(|p| p.is_ident("Instance"))
-            .map(|_| quote! { #graphics::prelude::VertexInputRate::Instance })
-            .unwrap_or_else(|| quote! { #graphics::prelude::VertexInputRate::Vertex });
+            .filter(|p| p.is_ident("Instance")).map_or_else(|| quote! { #graphics::prelude::VertexInputRate::Vertex }, |_| quote! { #graphics::prelude::VertexInputRate::Instance });
 
         return (binding, rate);
     }
@@ -136,7 +139,7 @@ fn parse_vertex_binding_attr(attrs: &[syn::Attribute], graphics: &TokenStream2) 
 fn type_to_format(ty: &Type, graphics: &TokenStream2) -> Option<TokenStream2> {
     match ty {
         Type::Path(tp) if tp.qself.is_none() => {
-            match tp.path.get_ident().map(|i| i.to_string()).as_deref() {
+            match tp.path.get_ident().map(std::string::ToString::to_string).as_deref() {
                 Some("f32") => Some(quote! { #graphics::prelude::VertexFormat::Float }),
                 Some("u32") => Some(quote! { #graphics::prelude::VertexFormat::Uint }),
                 Some("i32") => Some(quote! { #graphics::prelude::VertexFormat::Int }),
@@ -172,7 +175,7 @@ fn type_to_format(ty: &Type, graphics: &TokenStream2) -> Option<TokenStream2> {
 fn type_to_scalar(ty: &Type) -> Option<&'static str> {
     match ty {
         Type::Path(tp) if tp.qself.is_none() => {
-            match tp.path.get_ident().map(|i| i.to_string()).as_deref() {
+            match tp.path.get_ident().map(std::string::ToString::to_string).as_deref() {
                 Some("f32") => Some("f32"),
                 Some("u32") => Some("u32"),
                 Some("i32") => Some("i32"),

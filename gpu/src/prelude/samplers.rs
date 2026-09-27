@@ -82,6 +82,7 @@ pub struct SamplerInfo {
 }
 
 impl SamplerInfo {
+    #[must_use]
     pub fn linear_repeat() -> Self {
         Self {
             mag_filter:     Filter::Linear,
@@ -99,6 +100,7 @@ impl SamplerInfo {
         }
     }
 
+    #[must_use]
     pub fn nearest_repeat() -> Self {
         Self {
             mag_filter:     Filter::Nearest,
@@ -116,6 +118,7 @@ impl SamplerInfo {
         }
     }
 
+    #[must_use]
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self

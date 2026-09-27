@@ -94,7 +94,7 @@ impl FrameResources {
 
         let buf_desc = BufferDescription {
             name: Some(format!("Buffer Presenter Readback Buffer: {index}")),
-            size: (cfg.extent[0] * cfg.extent[1] * 4) as u64,
+            size: u64::from(cfg.extent[0] * cfg.extent[1] * 4),
             minimum_alignment: None,
             buffer_usage: BufferUsage::COPY_DST,
             memory_usage: MemoryUsage::GpuToCpu,
@@ -108,7 +108,7 @@ impl FrameResources {
         let copy_finished = Fence::new(context)
             .map_err(BufferPresenterCreateError::FenceCreateError)?
             .with_name(copy_name);
-        copy_finished.reset().unwrap();
+        copy_finished.reset().map_err(BufferPresenterCreateError::FenceCreateError)?;
 
         let image_available = binary_cpu_semaphore::BinarySemaphore::new(true);
 
@@ -172,6 +172,7 @@ pub struct BufferPresenter {
     frame_resources: Vec<FrameResources>,
     frame_number: u32,
     next_index: u32,
+    image_count: u32,
     context: Arc<Context>,
     extent: [u32; 2],
     pending_frame: Option<PresentedFrame>,
@@ -193,6 +194,7 @@ impl BufferPresenter {
             frame_resources: frames,
             frame_number: 0,
             next_index: 0,
+            image_count: cfg.image_count,
             context,
             extent: cfg.extent,
             pending_frame: None,
@@ -205,6 +207,7 @@ impl BufferPresenter {
         self.pending_frame.take()
     }
 
+    #[must_use]
     pub fn extent(&self) -> [u32; 2] {
         self.extent
     }
@@ -218,8 +221,7 @@ impl Presenter for BufferPresenter {
     ) -> Result<AcquiredImage, PresentError> {
         let index = self.next_index;
         let frame = &self.frame_resources[index as usize];
-        self.next_index += 1;
-        self.next_index %= self.frame_resources.len() as u32;
+        self.next_index = (index + 1) % self.image_count;
 
         frame.image_available.wait();
 
@@ -258,7 +260,7 @@ impl Presenter for BufferPresenter {
                     .submit(&self.context.device, &[submit], None)
                     .map_err(PresentError::SubmitError)?;
             }
-        };
+        }
 
         Ok(output)
     }
@@ -305,17 +307,21 @@ impl Presenter for BufferPresenter {
                 })?;
             frame.copy_finished.reset().map_err(PresentError::FenceError)?;
 
-            let mut bytes = self
-                .context
-                .resources
-                .buffers
-                .with(&frame.buffer, |buf| -> Result<Vec<u8>, PresentError> {
-                    let mut bytes = vec![0u8; buf.buffer_description.size as usize];
-                    let mut mem = buf.memory_guard();
-                    mem.read_bytes(0, &mut bytes).map_err(PresentError::BufferMapError)?;
-                    Ok(bytes)
-                })
-                .map_err(|_| PresentError::SurfaceLost)??;
+            let mut bytes = {
+                let buf = self
+                    .context
+                    .resources
+                    .buffers
+                    .get(&frame.buffer)
+                    .map_err(|_| PresentError::SurfaceLost)?;
+                let size = buf.buffer_description.size;
+                let len = usize::try_from(size).map_err(|_| {
+                    PresentError::BufferMapError(MapError::InvalidDataSize(0, size))
+                })?;
+                let mut bytes = vec![0u8; len];
+                buf.memory_guard().read_bytes(0, &mut bytes).map_err(PresentError::BufferMapError)?;
+                bytes
+            };
 
             let expected = (extent[0] as usize) * (extent[1] as usize) * 4;
             let rgba = &mut bytes[..expected];

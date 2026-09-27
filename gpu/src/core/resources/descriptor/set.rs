@@ -39,6 +39,7 @@ impl DescriptorSet {
             .descriptor_pool(pool_vk)
             .set_layouts(std::slice::from_ref(&set_layout));
 
+        // SAFETY: `alloc_info` and everything it points to outlive the call.
         let sets = unsafe {
             context.device.vk.allocate_descriptor_sets(&alloc_info)
                 .map_err(DescriptorSetError::Allocate)?
@@ -60,9 +61,6 @@ impl DescriptorSet {
     }
 
     pub fn update(&self, context: &Context, writes: &[DescriptorWrite]) {
-        let mut buffer_infos: Vec<vk::DescriptorBufferInfo> = Vec::new();
-        let mut image_infos: Vec<vk::DescriptorImageInfo> = Vec::new();
-
         struct Entry {
             binding: u32,
             array_element: u32,
@@ -70,6 +68,9 @@ impl DescriptorSet {
             buffer_range: Option<std::ops::Range<usize>>,
             image_range: Option<std::ops::Range<usize>>,
         }
+
+        let mut buffer_infos: Vec<vk::DescriptorBufferInfo> = Vec::new();
+        let mut image_infos: Vec<vk::DescriptorImageInfo> = Vec::new();
 
         let entries: Vec<Entry> = writes.iter().filter_map(|w| match w {
             DescriptorWrite::UniformBuffer { binding, array_element, buffer, offset, range } => {
@@ -163,6 +164,8 @@ impl DescriptorSet {
             w
         }).collect();
 
+        // SAFETY: `vk_writes` points into `buffer_infos`/`image_infos`, which outlive the call,
+        // and every handle was looked up live from the store.
         unsafe { context.device.vk.update_descriptor_sets(&vk_writes, &[]); }
     }
 }
@@ -170,6 +173,8 @@ impl DescriptorSet {
 impl Drop for DescriptorSet {
     fn drop(&mut self) {
         if self.free_on_drop {
+            // SAFETY: `free_on_drop` is only set when the pool has `FREE_DESCRIPTOR_SET`. The
+            // arena drops sets before their pools, once the GPU is done with them.
             unsafe {
                 self.device.vk.free_descriptor_sets(self.pool, &[self.vk]).ok();
             }

@@ -56,8 +56,12 @@ impl Instance {
 impl Drop for Instance {
     fn drop(&mut self) {
         if let (Some(du), Some(m)) = (&self.debug_utils, self.debug_messenger) {
+            // SAFETY: the messenger was created from this instance and is destroyed once,
+            // before the instance.
             unsafe { du.destroy_debug_utils_messenger(m, None) };
         }
+        // SAFETY: every child (device, surface, messenger) holds an `Arc<Instance>`, so all of
+        // them are gone by now.
         unsafe { self.vk.destroy_instance(None) };
     }
 }

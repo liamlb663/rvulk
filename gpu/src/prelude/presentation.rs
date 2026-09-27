@@ -63,6 +63,8 @@ pub enum PresentError {
     BufferMapError(MapError),
     #[error("Error outputting image to IO")]
     IoError,
+    #[error("Present did not capture a frame")]
+    MissingFrame,
 }
 
 impl PresenterErrorExt for PresentError {
@@ -82,6 +84,7 @@ impl PresenterErrorExt for PresentError {
             PresentError::BufferMapError(_) |
             PresentError::SubmitError(_) |
             PresentError::IoError |
+            PresentError::MissingFrame |
             PresentError::AcquireSyncSignalError
                 => RecoveryHint::Fatal,
         }
@@ -205,6 +208,7 @@ pub enum PresenterColorMode {
 }
 
 impl PresenterColorMode {
+    #[must_use]
     pub fn preferred_surface_format(self) -> (ImageFormat, ColorSpace) {
         match self {
             PresenterColorMode::Sdr8 => (

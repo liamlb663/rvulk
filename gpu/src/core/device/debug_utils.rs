@@ -24,6 +24,7 @@ pub struct DebugUtils {
 }
 
 impl DebugUtils {
+    #[must_use]
     pub fn new(instance: &Instance, device: &Device) -> Self {
         if instance.debug_utils.is_none() { return Self { vk: None}; }
 
@@ -33,14 +34,12 @@ impl DebugUtils {
 
     #[inline]
     fn name<T: vk::Handle>(&self, object_type: vk::ObjectType, object: T, name: &str) {
-        if self.vk.is_none() { return; }
+        let Some(du) = self.vk.as_ref() else { return };
 
         // Vulkan takes a *const c_char; we must keep CString alive until the call returns.
-        let cname = match CString::new(name) {
-            Ok(s) => s,
-            Err(_) => return {
-                gfx_warn!("[{:?}] contains interior NUL", name);
-            },
+        let Ok(cname) = CString::new(name) else {
+            gfx_warn!("[{:?}] contains interior NUL", name);
+            return;
         };
 
         let info = {
@@ -51,9 +50,9 @@ impl DebugUtils {
             info
         };
 
-        unsafe {
-            let _ = self.vk.clone().unwrap_unchecked().set_debug_utils_object_name(&info);
-        }
+        // SAFETY: `object` is a live handle owned by `device`, and `info` borrows
+        // `cname`, which outlives the call.
+        let _ = unsafe { du.set_debug_utils_object_name(&info) };
     }
 
     pub(crate) fn name_buffer(&self, buffer: &Buffer, name: &str) {

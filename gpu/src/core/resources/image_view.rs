@@ -31,7 +31,9 @@ pub struct ImageView {
 
 impl ImageView {
     pub fn new(image_handle: ImageHandle, context: &Context, cfg: &ImageViewCreateInfo) -> Result<ImageViewHandle, ImageViewError> {
-        let (image_view, image_name) = context.resources.images.with(&image_handle, |image| -> Result<(vk::ImageView, Option<String>), ImageViewError> {
+        let (image_view, image_name) = {
+            let image = context.resources.images.get(&image_handle)
+                .map_err(ImageViewError::InvalidHandle)?;
             let desc = &image.image_description;
 
             let view_type = match cfg.image_type_override {
@@ -62,12 +64,13 @@ impl ImageView {
                 .subresource_range(subresource_range)
                 .components(component_mapping);
 
+            // SAFETY: `info` and everything it points to outlive the call.
             let image_view = unsafe {
                 context.device.vk.create_image_view(&info, None)
-            }.map_err(ImageViewError::CreationError);
+            }.map_err(ImageViewError::CreationError)?;
 
-            Ok((image_view?, image.image_description.name.clone()))
-        }).map_err(ImageViewError::InvalidHandle)??;
+            (image_view, image.image_description.name.clone())
+        };
 
         let mut image_view = Self {
             vk: image_view,
@@ -80,7 +83,7 @@ impl ImageView {
             context.debug_utils.name_image_view(&image_view, name.as_str());
             image_view.name = Some(name.clone());
         } else if let Some(name) = image_name {
-            let view_name = format!("{}'s Image View", name);
+            let view_name = format!("{name}'s Image View");
             context.debug_utils.name_image_view(&image_view, view_name.as_str());
             image_view.name = Some(view_name);
         }
@@ -94,6 +97,8 @@ impl Drop for ImageView {
         let name = self.name.clone().unwrap_or("N/A".to_string());
         gfx_trace!("Dropped Image View: {name}");
 
+        // SAFETY: `self.vk` was created from `self.device`, which we keep alive. The arena only
+        // drops us once the GPU timeline has passed the last frame that used it.
         unsafe { self.device.vk.destroy_image_view(self.vk, None) }
     }
 }

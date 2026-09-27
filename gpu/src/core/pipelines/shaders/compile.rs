@@ -1,7 +1,8 @@
 use shaderc::{CompileOptions, Compiler as ShadercCompiler, OptimizationLevel, ShaderKind};
 use shaderc::Error as ShadercError;
 
-use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
+use std::{path::{Path, PathBuf}, sync::Arc};
+use parking_lot::Mutex;
 use once_cell::sync::OnceCell;
 
 use crate::prelude::*;
@@ -36,13 +37,13 @@ fn do_compile(
     compiler: &Mutex<ShadercCompiler>,
     source: &ShaderSource,
 ) -> Result<ShaderIr, CompileError> {
-    let compiler = compiler.lock().unwrap();
+    let compiler = compiler.lock();
     let mut opts = CompileOptions::new().map_err(CompileError::Compile)?;
 
     opts.set_source_language(
         source.language
             .try_into()
-            .map_err(|_| CompileError::UnsupportedLanguage(source.language))?
+            .map_err(|()| CompileError::UnsupportedLanguage(source.language))?
     );
 
     for (k, v) in &source.defines {
@@ -112,6 +113,7 @@ impl Default for GlslCompiler {
 }
 
 impl GlslCompiler {
+    #[must_use]
     pub fn new() -> Self {
         Self { inner: OnceCell::new() }
     }
@@ -141,6 +143,7 @@ impl Default for HlslCompiler {
 }
 
 impl HlslCompiler {
+    #[must_use]
     pub fn new() -> Self {
         Self { inner: OnceCell::new() }
     }
@@ -173,6 +176,7 @@ impl Default for ShaderCompiler {
 }
 
 impl ShaderCompiler {
+    #[must_use]
     pub fn new() -> Self {
         Self {
             glsl: GlslCompiler::new(),

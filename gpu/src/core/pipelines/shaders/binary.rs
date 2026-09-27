@@ -25,6 +25,7 @@ impl ShaderBinary {
         let create_info = vk::ShaderModuleCreateInfo::default()
             .code(code);
 
+        // SAFETY: `create_info` and everything it points to outlive the call.
         let shader = unsafe {
             context.device.vk.create_shader_module(&create_info, None)
                 .map_err(ShaderBinaryError::Create)?
@@ -40,6 +41,8 @@ impl ShaderBinary {
 
 impl Drop for ShaderBinary {
     fn drop(&mut self) {
+        // SAFETY: `self.vk` was created from `self.device`. Shader modules may be destroyed
+        // once the pipelines using them have been created.
         unsafe { self.device.vk.destroy_shader_module(self.vk, None); }
     }
 }

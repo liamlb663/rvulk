@@ -35,6 +35,8 @@ impl<'rec, 'dev> ComputePass<'rec, 'dev> {
             ShaderStage::Compute  => vk::ShaderStageFlags::COMPUTE,
         };
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             ext.cmd_bind_shaders(
                 self.recording.vk,
@@ -54,6 +56,8 @@ impl<'rec, 'dev> ComputePass<'rec, 'dev> {
             .with(pipeline, |p| p.vk)
             .map_err(|_| CommandError::InvalidPipeline)?;
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_bind_pipeline(
                 self.recording.vk,
@@ -81,6 +85,8 @@ impl<'rec, 'dev> ComputePass<'rec, 'dev> {
             .collect::<Result<_, _>>()
             .map_err(|_| CommandError::InvalidDescriptorSet)?;
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_bind_descriptor_sets(
                 self.recording.vk,
@@ -105,10 +111,14 @@ impl<'rec, 'dev> ComputePass<'rec, 'dev> {
             .with(layout, |l| l.vk)
             .map_err(|_| CommandError::InvalidLayout)?;
 
+        // SAFETY: `data` is a live reference to `size_of::<T>()` bytes. Callers must pass a
+        // type without padding (plain `#[repr(C)]` data), or uninitialised bytes are read.
         let bytes = unsafe {
-            std::slice::from_raw_parts(data as *const T as *const u8, std::mem::size_of::<T>())
+            std::slice::from_raw_parts(std::ptr::from_ref::<T>(data).cast::<u8>(), std::mem::size_of::<T>())
         };
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_push_constants(
                 self.recording.vk,
@@ -123,6 +133,8 @@ impl<'rec, 'dev> ComputePass<'rec, 'dev> {
     }
 
     pub fn dispatch(&mut self, group_count_x: u32, group_count_y: u32, group_count_z: u32) {
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_dispatch(
                 self.recording.vk,

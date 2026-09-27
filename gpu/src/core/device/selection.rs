@@ -11,6 +11,7 @@ use super::instance::Instance;
 use super::surface::Surface;
 
 pub fn get_physical_devices(instance: &Instance) -> Result<Vec<vk::PhysicalDevice>, DeviceCreateError> {
+    // SAFETY: `instance.vk` is a live instance.
     let physical_devices = unsafe {
         instance.vk
             .enumerate_physical_devices()
@@ -37,6 +38,8 @@ fn get_queue_capabilities(
     if family.queue_flags.contains(vk::QueueFlags::SPARSE_BINDING) { output |= QueueCapabilities::SPARSE_BINDING; }
 
     if let Some(surf) = surface {
+        // SAFETY: `phys` came from this instance, `family_index` is below its queue family
+        // count, and `surf` is alive.
         let supports_present = unsafe {
             surf.loader
                 .get_physical_device_surface_support(phys, family_index, surf.vk)
@@ -55,13 +58,12 @@ fn queue_families_to_internal_type(
     surface: Option<&Surface>,
     families: &[vk::QueueFamilyProperties]
 ) -> Vec<QueueFamilyInfo> {
-    families
-        .iter()
-        .enumerate()
+    (0u32..)
+        .zip(families)
         .map(|(id, family)| {
-            let caps = get_queue_capabilities(phys, surface, id as u32, family);
+            let caps = get_queue_capabilities(phys, surface, id, family);
             QueueFamilyInfo {
-                index: id as u32,
+                index: id,
                 queue_count: family.queue_count,
                 usage_count: 0,
                 queue_capability: caps,
@@ -138,9 +140,8 @@ fn get_queues(
 ) -> QueueFamilyInfos {
     let mut families = families.to_owned();
 
-    let graphics_family_index = match get_graphics_queue_family(&mut families) {
-        Some(family) => family,
-        None => return QueueFamilyInfos { graphics: None, transfer: None, compute: None, present: None },
+    let Some(graphics_family_index) = get_graphics_queue_family(&mut families) else {
+        return QueueFamilyInfos { graphics: None, transfer: None, compute: None, present: None };
     };
 
     if queue_policy == QueueAllocationPolicy::SingleQueue {
@@ -167,6 +168,7 @@ fn get_queues(
 }
 
 fn device_local_vram(instance: &Instance, dev: vk::PhysicalDevice) -> u64 {
+    // SAFETY: `dev` was enumerated from `instance`, which is alive.
     let mem_props = unsafe { instance.vk.get_physical_device_memory_properties(dev) };
     (0..mem_props.memory_heap_count as usize)
         .filter(|&i| {
@@ -182,10 +184,13 @@ fn filter_incompatible_devices(
     surface: Option<&Surface>,
     queue_policy: QueueAllocationPolicy,
     features: Features,
-) -> Result<Vec<DeviceCandidate>, DeviceCreateError> {
-    let compatible: Vec<DeviceCandidate> = physical_devices.iter()
+) -> Vec<DeviceCandidate> {
+    physical_devices.iter()
         .filter_map(|dev| {
+            // SAFETY: `dev` was enumerated from `instance`, which is alive.
             let props = unsafe { instance.vk.get_physical_device_properties(*dev) };
+            // SAFETY: Vulkan guarantees `device_name` is a NUL-terminated string inside the
+            // fixed-size array.
             let device_name = unsafe { CStr::from_ptr(props.device_name.as_ptr()) }.to_owned();
             let device_type = props.device_type;
 
@@ -198,29 +203,31 @@ fn filter_incompatible_devices(
             }
 
             let families = {
+                // SAFETY: `dev` was enumerated from `instance`, which is alive.
                 let vk_families = unsafe { instance.vk.get_physical_device_queue_family_properties(*dev) };
                 queue_families_to_internal_type(*dev, surface, &vk_families)
             };
 
             let queue_families = get_queues(&families, queue_policy);
 
-            queue_families.graphics.as_ref()?;
+            let graphics = queue_families.graphics.as_ref()?;
 
             if let Some(surface) = surface {
                 if queue_families.present.is_none()
-                && !queue_families.graphics
-                    .as_ref()
-                    .unwrap()
-                    .queue_capability.contains(QueueCapabilities::PRESENT) {
+                && !graphics.queue_capability.contains(QueueCapabilities::PRESENT) {
                     return None;
                 }
 
+                // SAFETY: `dev` was enumerated from `instance`, which is alive. `surface` was
+                // created from the same instance.
                 let formats = unsafe {
                     surface.loader
                         .get_physical_device_surface_formats(*dev, surface.vk)
                         .unwrap_or(vec![])
                 };
 
+                // SAFETY: `dev` was enumerated from `instance`, which is alive. `surface` was
+                // created from the same instance.
                 let modes = unsafe {
                     surface.loader
                         .get_physical_device_surface_present_modes(*dev, surface.vk)
@@ -246,9 +253,8 @@ fn filter_incompatible_devices(
                 api_version,
                 max_image2d,
             })
-        }).collect();
-
-    Ok(compatible)
+        })
+        .collect()
 }
 
 fn rank_device(candidate: &DeviceCandidate) -> u64 {
@@ -266,12 +272,12 @@ fn rank_device(candidate: &DeviceCandidate) -> u64 {
     if candidate.queue_families.transfer.is_some() { score += 10_000; }
     if candidate.queue_families.compute.is_some()  { score += 10_000; }
 
-    score += (candidate.max_image2d as u64) * 10;
+    score += u64::from(candidate.max_image2d) * 10;
 
     // 5) API version as a small nudge (favor newer drivers)
-    score += (vk::api_version_major(candidate.api_version) as u64) * 1_000
-          +  (vk::api_version_minor(candidate.api_version) as u64) *   100
-          +  (vk::api_version_patch(candidate.api_version) as u64) *    10;
+    score += u64::from(vk::api_version_major(candidate.api_version)) * 1_000
+          +  u64::from(vk::api_version_minor(candidate.api_version)) *   100
+          +  u64::from(vk::api_version_patch(candidate.api_version)) *    10;
 
     score
 }
@@ -283,7 +289,7 @@ pub fn select_physical_device(
     queue_policy: QueueAllocationPolicy,
     features: Features,
 ) -> Result<DeviceCandidate, DeviceCreateError> {
-    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface, queue_policy, features)?;
+    let mut candidates = filter_incompatible_devices(physical_devices, instance, surface, queue_policy, features);
 
     candidates.sort_by_key(|d| Reverse(rank_device(d)));
 

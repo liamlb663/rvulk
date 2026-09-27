@@ -79,6 +79,9 @@ impl ShaderObject {
 impl Drop for ShaderObject {
     fn drop(&mut self) {
         if let Some(ext) = &self.device.ext.shader_object {
+            // SAFETY: `self.vk` was created from this extension on `self.device`, which we keep
+            // alive. The arena only drops us once the GPU timeline has passed the last frame
+            // that used it.
             unsafe { ext.destroy_shader(self.vk, None); }
         }
     }
@@ -90,6 +93,7 @@ pub struct ShaderObjectSet {
 }
 
 impl ShaderObjectSet {
+    #[must_use]
     pub fn new(shaders: Vec<ShaderObjectHandle>, name: Option<String>) -> Self {
         Self { shaders, name }
     }

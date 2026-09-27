@@ -63,6 +63,7 @@ pub struct Queue {
     pub(crate) family_info: QueueFamilyInfo,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum QueueType {
     Graphics,
     Transfer,
@@ -72,22 +73,22 @@ pub enum QueueType {
 
 #[derive(Debug, Clone)]
 pub struct Queues {
-    pub graphics: Option<Queue>,
+    pub graphics: Queue,
     pub transfer: Option<Queue>,
     pub compute: Option<Queue>,
     pub present: Option<Queue>,
 }
 
 impl Queues {
+    #[must_use]
     pub fn get_queue(&self, queue_type: QueueType) -> &Queue {
         match queue_type {
-            QueueType::Graphics => self.graphics.as_ref(),
+            QueueType::Graphics => None,
             QueueType::Transfer => self.transfer.as_ref(),
             QueueType::Compute => self.compute.as_ref(),
             QueueType::Present => self.present.as_ref(),
         }
-        .or(self.graphics.as_ref())
-        .expect("Graphics queue must exist")
+        .unwrap_or(&self.graphics)
     }
 }
 
@@ -138,10 +139,10 @@ pub struct Device {
 }
 
 impl Device {
-    pub fn new(instance: Arc<Instance>, surface: Option<Arc<Surface>>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
+    pub fn new(instance: Arc<Instance>, surface: Option<&Surface>, cfg: &DeviceCreateInfo) -> Result<Self, DeviceCreateError> {
         let physical_device = {
             let physical_devices = selection::get_physical_devices(&instance)?;
-            selection::select_physical_device(&physical_devices, &instance, surface.as_deref(), cfg.queue_policy, cfg.features)?
+            selection::select_physical_device(&physical_devices, &instance, surface, cfg.queue_policy, cfg.features)?
         };
 
         gfx_info!("GPU: {}", physical_device.device_name.to_string_lossy());
@@ -150,7 +151,7 @@ impl Device {
 
         let resource_queue_indices: Vec<u32> = {
             let mut seen = std::collections::HashSet::new();
-            [&queues.graphics, &queues.transfer, &queues.compute]
+            [Some(&queues.graphics), queues.transfer.as_ref(), queues.compute.as_ref()]
                 .into_iter()
                 .flatten()
                 .filter_map(|q| seen.insert(q.family_info.index).then_some(q.family_info.index))
@@ -167,6 +168,7 @@ impl Device {
                 .then(|| ash::ext::vertex_input_dynamic_state::Device::new(&instance.vk, &logical_device)),
         };
 
+        // SAFETY: `physical_device.device` was enumerated from `instance`, which is alive.
         let properties = unsafe { instance.vk.get_physical_device_properties(physical_device.device) };
 
         Ok(Self {
@@ -181,12 +183,15 @@ impl Device {
     }
 
     pub fn wait_idle(&self) {
+        // SAFETY: `self.vk` is a live device. Waiting for idle has no other preconditions.
         unsafe { self.vk.device_wait_idle().ok(); }
     }
 }
 
 impl Drop for Device {
     fn drop(&mut self) {
+        // SAFETY: every object created from this device holds an `Arc<Device>`, so all of them
+        // are gone by now.
         unsafe {
             self.vk.destroy_device(None);
         }

@@ -36,6 +36,15 @@ pub enum CommandError {
     InvalidLayout,
     #[error("Invalid descriptor set handle")]
     InvalidDescriptorSet,
+
+    #[error("Frame graph resource {id} does not exist")]
+    InvalidGraphResource { id: usize },
+    #[error("Frame graph resource {id} is not an image")]
+    NotAnImage { id: usize },
+    #[error("Frame graph resource {id} is not a buffer")]
+    NotABuffer { id: usize },
+    #[error("Frame graph output accessed outside of FrameGraph::execute")]
+    NoFrameOutput,
 }
 
 pub struct CommandBuffer<'a> {
@@ -50,6 +59,8 @@ impl<'a> CommandBuffer<'a> {
 
     pub fn begin(self, context: &'a Context) -> Result<Recording<'a>, CommandError> {
         let info = vk::CommandBufferBeginInfo::default();
+        // SAFETY: `self.vk` was allocated from a pool that was reset or freshly allocated, so
+        // it is in the initial state.
         unsafe {
             self.device.vk.begin_command_buffer(self.vk, &info)
                 .map_err(CommandError::VulkanError)?;

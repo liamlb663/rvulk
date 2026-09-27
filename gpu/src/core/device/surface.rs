@@ -27,6 +27,8 @@ impl Surface {
     pub fn new(instance: Arc<Instance>, window: &Window) -> Result<Self, SurfaceCreateError> {
         let loader = VkSurface::new(&instance.entry, &instance.vk);
 
+        // SAFETY: the handles come from a live window that outlives the surface, and `instance`
+        // was created with the extensions the window requires.
         let vk = unsafe {
             let pwindow = &window.pwindow;
             let display_handle = pwindow.display_handle().map_err(SurfaceCreateError::WindowHandleError)?;
@@ -45,6 +47,8 @@ impl Surface {
 
 impl Drop for Surface {
     fn drop(&mut self) {
+        // SAFETY: the surface was created from our instance, which we keep alive. Swapchains
+        // built on it hold an `Arc<Surface>` via the context.
         unsafe {
             self.loader.destroy_surface(self.vk, None);
         }
