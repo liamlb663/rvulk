@@ -47,9 +47,6 @@ pub struct Context {
 
 impl Context {
     pub fn new(window: Option<&Window>, cfg: &ContextCreateInfo) -> Result<Self, ContextCreateError> {
-        #[cfg(feature = "deadlock-detection")]
-        crate::util::spawn_deadlock_watchdog();
-
         let mut instance_exts: Vec<CString> = vec![];
         if let Some(w) = window {
             let mut window_exts = w.get_required_extensions().map_err(ContextCreateError::WindowQueryError)?;

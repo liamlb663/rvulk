@@ -65,5 +65,4 @@ renderer = { path = "renderer" }
 [features]
 default = ["imgui"]
 imgui = ["gpu/imgui", "renderer/imgui"]
-deadlock-detection = ["gpu/deadlock-detection"]
 
