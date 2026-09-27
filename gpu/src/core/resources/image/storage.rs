@@ -7,6 +7,7 @@ use crate::core::device::allocator::Allocator;
 pub struct OwnedImageSource {
     pub(crate) allocation: vk_mem::Allocation,
     pub(crate) memory_description: MemoryInfo,
+    pub(crate) persistent: bool,
     pub(crate) allocator: Arc<Allocator>,
 }
 
@@ -46,6 +47,10 @@ impl OwnedImageSource {
 
         if !self.memory_description.is_mapped {
             return Err(MapError::NotMapped);
+        }
+
+        if self.persistent {
+            return Err(MapError::PersistentlyMapped);
         }
 
         // SAFETY: `is_mapped` was checked above, so this balances the earlier `map_memory`.

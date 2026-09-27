@@ -135,6 +135,7 @@ impl Image {
         let is_coherent = property_flags.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
 
         let mapped_ptr = NonNull::new(alloc_info.mapped_data.cast());
+        let persistent = mapped_ptr.is_some();
 
         let memory_description = MemoryInfo {
             size:      alloc_info.size,
@@ -149,6 +150,7 @@ impl Image {
             OwnedImageSource {
                 allocation,
                 memory_description,
+                persistent,
                 allocator: Arc::clone(&context.allocator),
             }
         )));
@@ -196,7 +198,9 @@ impl Drop for Image {
 
         match &mut **memory_guard.inner_mut() {
             ImageMemorySource::Owned(owned) => {
-                if owned.memory_description.is_mapped && let Err(e) = owned.unmap() {
+                if owned.memory_description.is_mapped
+                    && !owned.persistent
+                    && let Err(e) = owned.unmap() {
                     gfx_warn!("Failed to unmap image {name}: {e}");
                 }
 

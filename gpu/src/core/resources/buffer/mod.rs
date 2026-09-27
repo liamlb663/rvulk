@@ -86,6 +86,7 @@ impl Buffer {
         let is_coherent = property_flags.contains(vk::MemoryPropertyFlags::HOST_COHERENT);
 
         let mapped_ptr = NonNull::new(alloc_info.mapped_data.cast());
+        let persistent = mapped_ptr.is_some();
 
         let memory_description = MemoryInfo {
             size:      alloc_info.size,
@@ -99,6 +100,7 @@ impl Buffer {
         let memory = Arc::new(Mutex::new(BufferMemory {
             allocation,
             memory_description,
+            persistent,
             allocator: Arc::clone(&context.allocator),
         }));
 
@@ -131,7 +133,9 @@ impl Drop for Buffer {
 
         let memory = memory_guard.inner_mut();
 
-        if memory.memory_description.is_mapped && let Err(e) = memory.unmap() {
+        if memory.memory_description.is_mapped
+            && !memory.persistent
+            && let Err(e) = memory.unmap() {
             gfx_warn!("Failed to unmap buffer {name}: {e}");
         }
 

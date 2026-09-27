@@ -153,7 +153,8 @@ pub(crate) unsafe extern "system" fn debug_callback(
 
     // Suppress bad messages to debug level
     let hidden_messages: &[(u32, &str)] = &[
-    (0x8228_06fa, "TODO: why is this suppressed?"),
+    (0x675d_c32e, "Best-practices false positive: VK_EXT_debug_utils is flagged as a \
+                  debugging extension, but we only enable it alongside validation"),
     (0xb3f8_7f7d, "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
                   warning fires on pipeline library pieces even when it's present"),
     (0x3883_f938, "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
