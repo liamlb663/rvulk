@@ -118,10 +118,8 @@ impl Buffer {
         Ok(context.resources.buffers.insert(buffer))
     }
 
-    #[must_use]
     pub fn memory_guard(&self) -> BufferMemoryGuard<'_> {
-        let lock = self.memory.lock();
-        BufferMemoryGuard::from_lock(lock)
+        self.memory.lock()
     }
 }
 
@@ -131,8 +129,7 @@ impl Drop for Buffer {
         gfx_trace!("Dropped Buffer: {name}");
 
         let mut memory_guard = self.memory_guard();
-
-        let memory = memory_guard.inner_mut();
+        let memory = &mut *memory_guard;
 
         if memory.memory_description.is_mapped
             && !memory.persistent

@@ -18,6 +18,10 @@ unsafe impl Send for BufferMemory {}
 unsafe impl Sync for BufferMemory {}
 
 impl BufferMemory {
+    pub fn info(&self) -> &MemoryInfo {
+        &self.memory_description
+    }
+
     /// Checks `offset..offset + size` lies inside the allocation and returns `offset` as a
     /// host-addressable `usize`.
     fn check_range(&self, offset: u64, size: u64) -> Result<usize, MapError> {
@@ -177,52 +181,4 @@ impl BufferMemory {
     }
 }
 
-pub struct BufferMemoryGuard<'a> {
-    lock: MutexGuard<'a, BufferMemory>,
-}
-
-impl<'a> BufferMemoryGuard<'a> {
-    pub fn from_lock(lock: MutexGuard<'a, BufferMemory>) -> Self {
-        Self { lock }
-    }
-
-    pub fn inner(&self) -> &BufferMemory {
-        &self.lock
-    }
-
-    pub fn inner_mut(&mut self) -> &mut BufferMemory {
-        &mut self.lock
-    }
-
-    pub fn info(&self) -> &MemoryInfo {
-        &self.lock.memory_description
-    }
-
-    pub fn map(&mut self) -> Result<NonNull<u8>, MapError> {
-        self.lock.map()
-    }
-
-    pub fn unmap(&mut self) -> Result<(), MapError> {
-        self.lock.unmap()
-    }
-
-    pub fn write_bytes(&mut self, offset: u64, data: &[u8]) -> Result<(), MapError> {
-        self.lock.write_bytes(offset, data)
-    }
-
-    pub fn write_slice<T: Copy>(&mut self, offset: u64, data: &[T]) -> Result<(), MapError> {
-        self.lock.write_slice(offset, data)
-    }
-
-    pub fn read_bytes(&mut self, offset: u64, out: &mut [u8]) -> Result<(), MapError> {
-        self.lock.read_bytes(offset, out)
-    }
-
-    pub fn flush(&mut self, offset: u64, size: u64) -> Result<(), MapError> {
-        self.lock.flush(offset, size)
-    }
-
-    pub fn invalidate(&mut self, offset: u64, size: u64) -> Result<(), MapError> {
-        self.lock.invalidate(offset, size)
-    }
-}
+pub type BufferMemoryGuard<'a> = MutexGuard<'a, BufferMemory>;

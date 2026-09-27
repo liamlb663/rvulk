@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use parking_lot::Mutex;
+use parking_lot::{RwLock, RwLockUpgradableReadGuard};
 
 use crate::core::pipelines::shaders::ir::ShaderIr;
 use crate::prelude::*;
@@ -9,24 +9,28 @@ use crate::prelude::*;
 use super::{Cursor, write_len};
 
 pub struct ShaderObjectCache {
-    shaders: Mutex<HashMap<u64, Vec<u8>>>,
+    shaders: RwLock<HashMap<u64, Vec<u8>>>,
 }
 
 impl ShaderObjectCache {
     pub(super) fn new(shaders: HashMap<u64, Vec<u8>>) -> Self {
-        Self { shaders: Mutex::new(shaders) }
+        Self { shaders: RwLock::new(shaders) }
     }
 
     pub(super) fn binary(&self, ir: &ShaderIr) -> Option<Vec<u8>> {
-        self.shaders.lock().get(&shader_key(ir)).cloned()
+        self.shaders.read().get(&shader_key(ir)).cloned()
     }
 
     pub(super) fn store(&self, ir: &ShaderIr, bytes: Vec<u8>) {
-        self.shaders.lock().insert(shader_key(ir), bytes);
+        let key = shader_key(ir);
+        let shaders = self.shaders.upgradable_read();
+        if !shaders.contains_key(&key) {
+            RwLockUpgradableReadGuard::upgrade(shaders).insert(key, bytes);
+        }
     }
 
     pub(super) fn write(&self, out: &mut Vec<u8>) -> std::io::Result<()> {
-        let shaders = self.shaders.lock();
+        let shaders = self.shaders.read();
         write_len(out, shaders.len())?;
         for (key, bytes) in shaders.iter() {
             out.extend_from_slice(&key.to_le_bytes());

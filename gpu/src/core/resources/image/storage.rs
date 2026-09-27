@@ -1,6 +1,5 @@
 use std::ptr::NonNull;
 use std::sync::Arc;
-use parking_lot::MutexGuard;
 
 use crate::prelude::*;
 use crate::core::device::allocator::Allocator;
@@ -243,35 +242,5 @@ impl ImageMemorySource {
             ImageMemorySource::Swapchain(sc) => Ok(sc),
             ImageMemorySource::Owned(_) => Err(ImageMemorySourceError::NotSwapchain),
         }
-    }
-}
-
-pub struct ImageMemorySourceGuard<'a> {
-    inner: MutexGuard<'a, ImageMemorySource>,
-}
-
-impl<'a> ImageMemorySourceGuard<'a> {
-    pub fn from_lock(lock: MutexGuard<'a, ImageMemorySource>) -> Self {
-        Self { inner: lock }
-    }
-
-    pub fn as_owned(&self) -> Result<&OwnedImageSource, ImageMemorySourceError> {
-        self.inner.as_owned()
-    }
-
-    pub fn as_owned_mut(&mut self) -> Result<&mut OwnedImageSource, ImageMemorySourceError> {
-        self.inner.as_owned_mut()
-    }
-
-    pub fn as_swapchain(&self) -> Result<&SwapchainImageSource, ImageMemorySourceError> {
-        self.inner.as_swapchain()
-    }
-
-    pub(crate) fn _inner(&self) -> &MutexGuard<'_, ImageMemorySource> {
-        &self.inner
-    }
-
-    pub(crate) fn inner_mut(&mut self) -> &mut MutexGuard<'a, ImageMemorySource> {
-        &mut self.inner
     }
 }

@@ -42,3 +42,4 @@ imgui-rs-vulkan-renderer = { version = "1.16", features = ["dynamic-rendering"],
 
 [features]
 imgui = ["dep:imgui", "dep:imgui-rs-vulkan-renderer"]
+deadlock-detection = ["parking_lot/deadlock_detection"]

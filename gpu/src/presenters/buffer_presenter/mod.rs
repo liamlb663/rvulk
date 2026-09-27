@@ -307,21 +307,21 @@ impl Presenter for BufferPresenter {
                 })?;
             frame.copy_finished.reset().map_err(PresentError::FenceError)?;
 
-            let mut bytes = self
-                .context
-                .resources
-                .buffers
-                .with(&frame.buffer, |buf| -> Result<Vec<u8>, PresentError> {
-                    let size = buf.buffer_description.size;
-                    let len = usize::try_from(size).map_err(|_| {
-                        PresentError::BufferMapError(MapError::InvalidDataSize(0, size))
-                    })?;
-                    let mut bytes = vec![0u8; len];
-                    let mut mem = buf.memory_guard();
-                    mem.read_bytes(0, &mut bytes).map_err(PresentError::BufferMapError)?;
-                    Ok(bytes)
-                })
-                .map_err(|_| PresentError::SurfaceLost)??;
+            let mut bytes = {
+                let buf = self
+                    .context
+                    .resources
+                    .buffers
+                    .get(&frame.buffer)
+                    .map_err(|_| PresentError::SurfaceLost)?;
+                let size = buf.buffer_description.size;
+                let len = usize::try_from(size).map_err(|_| {
+                    PresentError::BufferMapError(MapError::InvalidDataSize(0, size))
+                })?;
+                let mut bytes = vec![0u8; len];
+                buf.memory_guard().read_bytes(0, &mut bytes).map_err(PresentError::BufferMapError)?;
+                bytes
+            };
 
             let expected = (extent[0] as usize) * (extent[1] as usize) * 4;
             let rgba = &mut bytes[..expected];

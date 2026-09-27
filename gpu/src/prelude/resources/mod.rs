@@ -1,5 +1,5 @@
 use std::marker::PhantomData;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{MappedRwLockReadGuard, MappedRwLockWriteGuard, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use slotmap::{Key, SlotMap};
 
@@ -94,12 +94,23 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
             .contains_key(h.key)
     }
 
+    // The returned guard holds the map lock, so don't call `get_mut`/`with_mut`/`insert`/
+    // `collect_*` on this same arena while holding one.
+    /// Read-only access
+    pub fn get(&self, h: &Handle<K, V>) -> Result<MappedRwLockReadGuard<'_, V>, ArenaError> {
+        RwLockReadGuard::try_map(self.map.read(), |m| m.get(h.key).map(|e| &e.value))
+            .map_err(|_| ArenaError::InvalidHandle)
+    }
+
+    /// Write access
+    pub fn get_mut(&self, h: &Handle<K, V>) -> Result<MappedRwLockWriteGuard<'_, V>, ArenaError> {
+        RwLockWriteGuard::try_map(self.map.write(), |m| m.get_mut(h.key).map(|e| &mut e.value))
+            .map_err(|_| ArenaError::InvalidHandle)
+    }
+
     /// Read-only access
     pub fn with<R>(&self, h: &Handle<K, V>, f: impl FnOnce(&V) -> R) -> Result<R, ArenaError> {
-        let map = self.map.read();
-        let v = map.get(h.key).ok_or(ArenaError::InvalidHandle)?;
-
-        Ok(f(&v.value))
+        Ok(f(&*self.get(h)?))
     }
 
     /// Write access
@@ -108,10 +119,7 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
         h: &Handle<K, V>,
         f: impl FnOnce(&mut V) -> R,
     ) -> Result<R, ArenaError> {
-        let mut map = self.map.write();
-        let v = map.get_mut(h.key).ok_or(ArenaError::InvalidHandle)?;
-        Ok(f(&mut v.value))
-
+        Ok(f(&mut *self.get_mut(h)?))
     }
 
     /// Logical destroy now - physical destroy at next `collect_ready()`

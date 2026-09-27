@@ -1,6 +1,6 @@
 use std::ptr::NonNull;
 use std::sync::Arc;
-use parking_lot::Mutex;
+use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
 
 use ash::vk;
 use vk_mem::Alloc;
@@ -10,7 +10,7 @@ use crate::prelude::*;
 use crate::util::logging::{gfx_trace, gfx_warn};
 
 mod storage;
-use storage::{ImageMemorySource, OwnedImageSource, SwapchainImageSource, ImageMemorySourceGuard};
+use storage::{ImageMemorySource, ImageMemorySourceError, OwnedImageSource, SwapchainImageSource};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImageDescriptionError {
@@ -183,10 +183,22 @@ impl Image {
         context.resources.images.insert(image)
     }
 
-    #[must_use]
-    pub fn memory_guard(&self) -> ImageMemorySourceGuard<'_> {
-        let lock = self.memory.lock();
-        ImageMemorySourceGuard::from_lock(lock)
+    pub fn memory_guard(&self) -> MutexGuard<'_, ImageMemorySource> {
+        self.memory.lock()
+    }
+
+    // Mapped guards: the whole lock stays held, but the caller only sees the variant it asked for.
+    pub fn owned_memory(&self) -> Result<MappedMutexGuard<'_, OwnedImageSource>, ImageMemorySourceError> {
+        MutexGuard::try_map(self.memory.lock(), |m| m.as_owned_mut().ok())
+            .map_err(|_| ImageMemorySourceError::NotOwned)
+    }
+
+    pub fn swapchain_memory(&self) -> Result<MappedMutexGuard<'_, SwapchainImageSource>, ImageMemorySourceError> {
+        MutexGuard::try_map(self.memory.lock(), |m| match m {
+            ImageMemorySource::Swapchain(sc) => Some(sc),
+            ImageMemorySource::Owned(_) => None,
+        })
+        .map_err(|_| ImageMemorySourceError::NotSwapchain)
     }
 }
 
@@ -195,9 +207,7 @@ impl Drop for Image {
         let name = self.image_description.name.clone().unwrap_or("N/A".to_string());
         gfx_trace!("Dropped Image: {name}");
 
-        let mut memory_guard = self.memory_guard();
-
-        match &mut **memory_guard.inner_mut() {
+        match &mut *self.memory_guard() {
             ImageMemorySource::Owned(owned) => {
                 if owned.memory_description.is_mapped
                     && !owned.persistent
