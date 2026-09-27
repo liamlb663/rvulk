@@ -89,6 +89,7 @@ name = "assets"
 version = "0.1.0"
 dependencies = [
  "gpu",
+ "parking_lot",
  "smallvec",
  "thiserror 2.0.18",
  "tracing",
@@ -523,6 +524,7 @@ dependencies = [
  "imgui",
  "imgui-rs-vulkan-renderer",
  "once_cell",
+ "parking_lot",
  "raw-window-handle",
  "shaderc",
  "slotmap",

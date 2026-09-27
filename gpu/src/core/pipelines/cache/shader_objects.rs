@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::{Mutex, PoisonError};
+use parking_lot::Mutex;
 
 use crate::core::pipelines::shaders::ir::ShaderIr;
 use crate::prelude::*;
@@ -18,15 +18,15 @@ impl ShaderObjectCache {
     }
 
     pub(super) fn binary(&self, ir: &ShaderIr) -> Option<Vec<u8>> {
-        self.shaders.lock().unwrap_or_else(PoisonError::into_inner).get(&shader_key(ir)).cloned()
+        self.shaders.lock().get(&shader_key(ir)).cloned()
     }
 
     pub(super) fn store(&self, ir: &ShaderIr, bytes: Vec<u8>) {
-        self.shaders.lock().unwrap_or_else(PoisonError::into_inner).insert(shader_key(ir), bytes);
+        self.shaders.lock().insert(shader_key(ir), bytes);
     }
 
     pub(super) fn write(&self, out: &mut Vec<u8>) -> std::io::Result<()> {
-        let shaders = self.shaders.lock().unwrap_or_else(PoisonError::into_inner);
+        let shaders = self.shaders.lock();
         write_len(out, shaders.len())?;
         for (key, bytes) in shaders.iter() {
             out.extend_from_slice(&key.to_le_bytes());

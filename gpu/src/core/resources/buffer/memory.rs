@@ -1,4 +1,5 @@
-use std::{ptr::NonNull, sync::{Arc, MutexGuard}};
+use std::{ptr::NonNull, sync::Arc};
+use parking_lot::MutexGuard;
 
 use crate::{prelude::*, core::device::allocator::Allocator};
 

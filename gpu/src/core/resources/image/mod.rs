@@ -1,5 +1,6 @@
 use std::ptr::NonNull;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
+use parking_lot::Mutex;
 
 use ash::vk;
 use vk_mem::Alloc;
@@ -184,7 +185,7 @@ impl Image {
 
     #[must_use]
     pub fn memory_guard(&self) -> ImageMemorySourceGuard<'_> {
-        let lock = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
+        let lock = self.memory.lock();
         ImageMemorySourceGuard::from_lock(lock)
     }
 }

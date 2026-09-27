@@ -1,4 +1,5 @@
-use std::{ptr::NonNull, sync::{Arc, Mutex, PoisonError}};
+use std::{ptr::NonNull, sync::Arc};
+use parking_lot::Mutex;
 
 use ash::vk;
 use vk_mem::Alloc;
@@ -119,7 +120,7 @@ impl Buffer {
 
     #[must_use]
     pub fn memory_guard(&self) -> BufferMemoryGuard<'_> {
-        let lock = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
+        let lock = self.memory.lock();
         BufferMemoryGuard::from_lock(lock)
     }
 }

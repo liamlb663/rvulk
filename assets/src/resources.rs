@@ -1,5 +1,6 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use parking_lot::Mutex;
 
 use gpu::{
     context::Context,
@@ -114,9 +115,6 @@ impl ResourceManager {
 
             self.uploader
                 .lock()
-                // The uploader resets its pool and fence before every copy, so
-                // state left behind by a panicked holder is harmless.
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .copy(&self.ctx, staging, handle, size)?;
 
             // there is a fence in copy making this safe

@@ -34,6 +34,7 @@ smallvec = "1.15.1"
 image = "0.25.9"
 shaderc = "0.10.1"
 once_cell = "1"
+parking_lot = { workspace = true }
 gpu-macros = { path = "../gpu-macros" }
 
 imgui = { version = "0.12", optional = true }
