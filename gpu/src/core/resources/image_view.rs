@@ -31,7 +31,9 @@ pub struct ImageView {
 
 impl ImageView {
     pub fn new(image_handle: ImageHandle, context: &Context, cfg: &ImageViewCreateInfo) -> Result<ImageViewHandle, ImageViewError> {
-        let (image_view, image_name) = context.resources.images.with(&image_handle, |image| -> Result<(vk::ImageView, Option<String>), ImageViewError> {
+        let (image_view, image_name) = {
+            let image = context.resources.images.get(&image_handle)
+                .map_err(ImageViewError::InvalidHandle)?;
             let desc = &image.image_description;
 
             let view_type = match cfg.image_type_override {
@@ -65,10 +67,10 @@ impl ImageView {
             // SAFETY: `info` and everything it points to outlive the call.
             let image_view = unsafe {
                 context.device.vk.create_image_view(&info, None)
-            }.map_err(ImageViewError::CreationError);
+            }.map_err(ImageViewError::CreationError)?;
 
-            Ok((image_view?, image.image_description.name.clone()))
-        }).map_err(ImageViewError::InvalidHandle)??;
+            (image_view, image.image_description.name.clone())
+        };
 
         let mut image_view = Self {
             vk: image_view,

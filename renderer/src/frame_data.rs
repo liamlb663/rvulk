@@ -53,10 +53,10 @@ impl<T: Copy, const N: usize> FrameData<T, N> {
         frame_index: usize,
         data:        &T,
     ) -> Result<(), FrameDataWriteError> {
-        ctx.resources.buffers.with(&self.current(frame_index), |b| {
-            b.memory_guard().write_slice(0, std::slice::from_ref(data))
-        })?
-        .map_err(FrameDataWriteError::Map)
+        ctx.resources.buffers.get(&self.current(frame_index))?
+            .memory_guard()
+            .write_slice(0, std::slice::from_ref(data))
+            .map_err(FrameDataWriteError::Map)
     }
 
     #[must_use]

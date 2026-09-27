@@ -96,9 +96,7 @@ impl ResourceManager {
             memory_flags:      MemoryFlags::NONE,
         })?;
 
-        let mappable = self.ctx.resources.buffers.with(&handle, |b| {
-            b.memory_guard().info().is_mappable
-        })?;
+        let mappable = self.ctx.resources.buffers.get(&handle)?.memory_guard().info().is_mappable;
 
         if mappable {
             self.write_host(handle, data)?;
@@ -125,9 +123,7 @@ impl ResourceManager {
     }
 
     fn write_host<T: Copy>(&self, handle: BufferHandle, data: &[T]) -> Result<(), ResourceError> {
-        self.ctx.resources.buffers.with(&handle, |b| {
-            b.memory_guard().write_slice(0, data)
-        })??;
+        self.ctx.resources.buffers.get(&handle)?.memory_guard().write_slice(0, data)?;
         Ok(())
     }
 }
