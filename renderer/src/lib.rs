@@ -80,7 +80,7 @@ impl Renderer {
         ctx: Arc<Context>,
         presenter: ScreenPresenter,
     ) -> Result<Self, RendererCreateError> {
-        let frame_sync = FrameSync::new(Arc::clone(&ctx))?;
+        let frame_sync = FrameSync::new(&ctx)?;
         Ok(Self { ctx, presenter, frame_sync, frame_index: 0 })
     }
 
@@ -98,6 +98,8 @@ impl Renderer {
             let fb = window.get_framebuffer_size();
             self.ctx.device.wait_idle();
             self.frame_sync.reset_semaphores(&self.ctx)?;
+            // SAFETY: `wait_idle` above guarantees the GPU is no longer using the old
+            // swapchain.
             unsafe {
                 let _ = self.presenter.recreate(&ScreenPresenterRecreateInfo {
                     extent: Some(fb),
@@ -145,6 +147,8 @@ impl Renderer {
             self.ctx.device.wait_idle();
             self.frame_sync.reset_semaphores(&self.ctx)?;
 
+            // SAFETY: `wait_idle` above guarantees the GPU is no longer using the old
+            // swapchain.
             unsafe {
                 self.presenter.recreate(&ScreenPresenterRecreateInfo {
                     extent: Some(fb),
@@ -152,7 +156,7 @@ impl Renderer {
                 })?;
             };
 
-            self.frame_sync = FrameSync::new(Arc::clone(&self.ctx))
+            self.frame_sync = FrameSync::new(&self.ctx)
                 .map_err(RenderError::FrameSyncRecreate)?;
 
             return Ok(FrameOutcome::Recreated { new_extent: fb });

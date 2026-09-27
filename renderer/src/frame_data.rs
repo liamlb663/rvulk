@@ -30,6 +30,7 @@ impl<T: Copy, const N: usize> FrameData<T, N> {
     pub fn new(ctx: &Arc<Context>, name: Option<&str>) -> Result<Self, FrameDataCreateError> {
         let size = std::mem::size_of::<T>() as u64;
 
+        // length is always N by construction (Vec built from 0..N).
         let buffers: [BufferHandle; N] = (0..N)
             .map(|i| Buffer::new(ctx, &BufferDescription {
                 name:              name.map(|n| format!("{n}[{i}]")),

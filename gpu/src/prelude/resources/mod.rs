@@ -1,4 +1,4 @@
-use std::{marker::PhantomData, sync::{Mutex, RwLock}};
+use std::{marker::PhantomData, sync::{Mutex, PoisonError, RwLock}};
 
 use slotmap::{Key, SlotMap};
 
@@ -63,6 +63,8 @@ pub enum ArenaError {
 *   Destruction Queue behind mutex
 */
 pub struct Arena<K: Key, V: Send + Sync + 'static> {
+    // TODO: consider `parking_lot` locks crate-wide; they don't poison, which would drop the
+    // `unwrap_or_else(PoisonError::into_inner)` at every lock site.
     map: RwLock<SlotMap<K, Entry<V>>>,
     pending_free: Mutex<DestroyQueue<K>>,
 }
@@ -83,19 +85,19 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
     }
 
     pub fn insert(&self, value: V) -> Handle<K, V> {
-        let mut map = self.map.write().expect("RwLock write() to not panic!");
+        let mut map = self.map.write().unwrap_or_else(PoisonError::into_inner);
         let key = map.insert(Entry { value });
         Handle { key, _marker: PhantomData }
     }
 
     pub fn contains(&self, h: &Handle<K, V>) -> bool {
-        self.map.read().expect("RwLock read() to not panic!")
+        self.map.read().unwrap_or_else(PoisonError::into_inner)
             .contains_key(h.key)
     }
 
     /// Read-only access
     pub fn with<R>(&self, h: &Handle<K, V>, f: impl FnOnce(&V) -> R) -> Result<R, ArenaError> {
-        let map = self.map.read().expect("RwLock read() to not panic!");
+        let map = self.map.read().unwrap_or_else(PoisonError::into_inner);
         let v = map.get(h.key).ok_or(ArenaError::InvalidHandle)?;
 
         Ok(f(&v.value))
@@ -107,7 +109,7 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
         h: &Handle<K, V>,
         f: impl FnOnce(&mut V) -> R,
     ) -> Result<R, ArenaError> {
-        let mut map = self.map.write().expect("RwLock write() to not panic!");
+        let mut map = self.map.write().unwrap_or_else(PoisonError::into_inner);
         let v = map.get_mut(h.key).ok_or(ArenaError::InvalidHandle)?;
         Ok(f(&mut v.value))
 
@@ -115,14 +117,14 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
 
     /// Logical destroy now - physical destroy at next `collect_ready()`
     pub fn destroy_next(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
-        self.pending_free.lock().expect("Mutex to lock!")
+        self.pending_free.lock().unwrap_or_else(PoisonError::into_inner)
             .push(0, h.key);
         Ok(())
     }
 
     /// Logical destroy now - physical destroy later
     pub fn destroy(&self, h: Handle<K, V>, free_after: u64) -> Result<(), ArenaError> {
-        self.pending_free.lock().expect("Mutex to lock!")
+        self.pending_free.lock().unwrap_or_else(PoisonError::into_inner)
             .push(free_after, h.key);
         Ok(())
     }
@@ -131,13 +133,13 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
     pub fn collect_ready(&self, free_before: u64) -> Vec<V> {
         // take ready keys
         let keys: Vec<K> = {
-            let mut q = self.pending_free.lock().expect("Mutex to lock!");
+            let mut q = self.pending_free.lock().unwrap_or_else(PoisonError::into_inner);
             let split = q.items.partition_point(|it| it.timeline_value <= free_before);
             q.items.drain(..split).map(|it| it.key).collect()
         };
 
         // remove from map and extract values
-        let mut map = self.map.write().expect("RwLock write() to not panic");
+        let mut map = self.map.write().unwrap_or_else(PoisonError::into_inner);
         let mut out = Vec::with_capacity(keys.len());
 
         for k in keys {
@@ -150,7 +152,7 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
     }
 
     pub fn collect_all(&self) -> Vec<V> {
-        let mut lock = self.map.write().expect("RwLock write() to not panic!");
+        let mut lock = self.map.write().unwrap_or_else(PoisonError::into_inner);
         let keys: Vec<K> = lock.keys().collect();
 
         let mut out = Vec::with_capacity(keys.len());

@@ -8,19 +8,27 @@ pub struct BufferMemory {
     pub(crate) allocator: Arc<Allocator>,
 }
 
+// SAFETY: the raw `mapped_ptr` is the only non-Send field. It points into this allocation, VMA
+// is internally synchronised, and `Buffer` hands out access through a `Mutex`.
 unsafe impl Send for BufferMemory {}
+// SAFETY: shared access never touches the mapping. Every read or write of the mapped memory
+// goes through `&mut self`.
 unsafe impl Sync for BufferMemory {}
 
 impl BufferMemory {
-    fn check_range(&self, offset: u64, size: u64) -> Result<(), MapError> {
+    /// Checks `offset..offset + size` lies inside the allocation and returns `offset` as a
+    /// host-addressable `usize`.
+    fn check_range(&self, offset: u64, size: u64) -> Result<usize, MapError> {
         let total = self.memory_description.size;
+        let host_offset =
+            usize::try_from(offset).map_err(|_| MapError::InvalidDataSize(offset, size))?;
 
         if size == 0 {
-            return Ok(());
+            return Ok(host_offset);
         }
 
         match offset.checked_add(size) {
-            Some(end) if end <= total => Ok(()),
+            Some(end) if end <= total => Ok(host_offset),
             _ => Err(MapError::InvalidDataSize(offset, size)),
         }
 
@@ -35,8 +43,10 @@ impl BufferMemory {
         }
 
 
+        // SAFETY: `self.allocation` belongs to `self.allocator`, and `is_mapped` was checked
+        // above so we don't map twice.
         let ptr = unsafe { self.allocator.vk.map_memory(&mut self.allocation)? };
-        let nn = NonNull::new(ptr).expect("VMA map_memory returned null pointer");
+        let nn = NonNull::new(ptr).ok_or(MapError::NullMapping)?;
 
         self.memory_description.is_mapped = true;
         self.memory_description.mapped_ptr = Some(nn);
@@ -50,6 +60,7 @@ impl BufferMemory {
 
         }
 
+        // SAFETY: `is_mapped` was checked above, so this balances the earlier `map_memory`.
         unsafe {
             self.allocator.vk.unmap_memory(&mut self.allocation);
         }
@@ -76,14 +87,14 @@ impl BufferMemory {
     }
 
     pub fn write_bytes(&mut self, offset: u64, data: &[u8]) -> Result<(), MapError> {
-        self.check_range(offset, data.len() as u64)?;
+        let host_offset = self.check_range(offset, data.len() as u64)?;
 
         let base = self.ensure_mapped()?;
+        let dst = base.as_ptr().wrapping_add(host_offset);
 
-        unsafe {
-            let dst = base.as_ptr().add(offset as usize);
-            std::ptr::copy_nonoverlapping(data.as_ptr(), dst, data.len());
-        }
+        // SAFETY: `check_range` proved `offset..offset + data.len()` lies inside the
+        // mapped allocation, and `data` is host memory so the two can't overlap.
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), dst, data.len()) };
 
         Ok(())
     }
@@ -98,36 +109,37 @@ impl BufferMemory {
             .checked_mul(data.len())
             .ok_or(MapError::InvalidDataSize(offset, u64::MAX))?;
 
-        self.check_range(offset, byte_len as u64)?;
+        let host_offset = self.check_range(offset, byte_len as u64)?;
 
         let align = std::mem::align_of::<T>();
-        if !(offset as usize).is_multiple_of(align) {
+        if !host_offset.is_multiple_of(align) {
             return Err(MapError::InvalidAlignment(align));
 
         }
 
         let base = self.ensure_mapped()?;
+        let dst = base.as_ptr().wrapping_add(host_offset);
 
-        unsafe {
-            let dst = base.as_ptr().add(offset as usize).cast::<T>();
-            std::ptr::copy_nonoverlapping(data.as_ptr(), dst, data.len());
-        }
+        // SAFETY: `check_range` proved `offset..offset + byte_len` lies inside the
+        // mapped allocation, and `data` is host memory so the two can't overlap.
+        // Copying as bytes means the mapping needn't be aligned for `T`.
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr().cast::<u8>(), dst, byte_len) };
 
         Ok(())
     }
 
     pub fn read_bytes(&mut self, offset: u64, out: &mut [u8]) -> Result<(), MapError> {
-        self.check_range(offset, out.len() as u64)?;
+        let host_offset = self.check_range(offset, out.len() as u64)?;
 
         // Make GPU writes visible to the CPU on non-coherent memory.
         self.invalidate(offset, out.len() as u64)?;
 
         let base = self.ensure_mapped()?;
+        let src = base.as_ptr().wrapping_add(host_offset);
 
-        unsafe {
-            let src = base.as_ptr().add(offset as usize);
-            std::ptr::copy_nonoverlapping(src, out.as_mut_ptr(), out.len());
-        }
+        // SAFETY: `check_range` proved `offset..offset + out.len()` lies inside the
+        // mapped allocation, and `out` is host memory so the two can't overlap.
+        unsafe { std::ptr::copy_nonoverlapping(src, out.as_mut_ptr(), out.len()) };
 
         Ok(())
     }

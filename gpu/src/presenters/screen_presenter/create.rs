@@ -1,4 +1,4 @@
-use super::{vk, Presenter, ScreenPresenterCreateError, PresenterColorMode, SwapchainPresentMode, ImageUsage, ScreenPresenterCreateInfo, ScreenPresenterDescription};
+use super::{vk, ScreenPresenterCreateError, PresenterColorMode, SwapchainPresentMode, ImageUsage, ScreenPresenterCreateInfo, ScreenPresenterDescription};
 
 use crate::{context::Context, core::device::surface::Surface};
 
@@ -21,34 +21,23 @@ fn swapchain_sharing(
     context: &Context,
     requested: PresenterSharingMode,
 ) -> (PresenterSharingMode, Vec<u32>) {
-    let graphics_family = context.device.queues.graphics.as_ref()
-        .map(|q| q.family_info.index)
-        .expect("Graphics queue not present!");
+    let graphics_family = context.device.queues.graphics.family_info.index;
     let present_family = context.device.queues.present.as_ref()
         .map(|q| q.family_info.index);
 
-
-    let needs_two_families = match present_family {
-        Some(p) => p != graphics_family,
-        None => false,
-    };
-
-    if !needs_two_families {
+    let Some(present_family) = present_family.filter(|&p| p != graphics_family) else {
         return (PresenterSharingMode::Exclusive, Vec::new());
-    }
+    };
 
     match requested {
         PresenterSharingMode::Concurrent => {
-            (PresenterSharingMode::Concurrent, vec![
-                graphics_family,
-                present_family.unwrap()
-            ])
+            (PresenterSharingMode::Concurrent, vec![graphics_family, present_family])
         }
         PresenterSharingMode::Exclusive => (PresenterSharingMode::Exclusive, Vec::new()),
     }
 }
 
-fn pick_composite_alpha(supported: &vk::CompositeAlphaFlagsKHR) -> vk::CompositeAlphaFlagsKHR {
+fn pick_composite_alpha(supported: vk::CompositeAlphaFlagsKHR) -> vk::CompositeAlphaFlagsKHR {
     if supported.contains(vk::CompositeAlphaFlagsKHR::OPAQUE) {
         vk::CompositeAlphaFlagsKHR::OPAQUE
     } else if supported.contains(vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED) {
@@ -65,6 +54,7 @@ fn get_surface_capabilities(
     context: &Context,
     surface: &Surface
 ) -> Result<vk::SurfaceCapabilitiesKHR, ScreenPresenterCreateError> {
+    // SAFETY: the physical device and surface both come from the same live instance.
     unsafe {
         surface.loader.get_physical_device_surface_capabilities(
             context.device.physical,
@@ -77,6 +67,7 @@ fn get_formats(
     context: &Context,
     surface: &Surface
 ) -> Result<Vec<vk::SurfaceFormatKHR>, ScreenPresenterCreateError> {
+    // SAFETY: the physical device and surface both come from the same live instance.
     unsafe {
         surface.loader.get_physical_device_surface_formats(
             context.device.physical,
@@ -89,6 +80,7 @@ fn get_present_modes(
     context: &Context,
     surface: &Surface
 ) -> Result<Vec<vk::PresentModeKHR>, ScreenPresenterCreateError> {
+    // SAFETY: the physical device and surface both come from the same live instance.
     unsafe {
         surface.loader.get_physical_device_surface_present_modes(
             context.device.physical,
@@ -257,7 +249,7 @@ pub fn create_swapchain(
         .image_usage(desc.image_usage.into())
         .queue_family_indices(desc.family_indices.as_slice())
         .pre_transform(caps.current_transform)
-        .composite_alpha(pick_composite_alpha(&caps.supported_composite_alpha))
+        .composite_alpha(pick_composite_alpha(caps.supported_composite_alpha))
         .present_mode(desc.present_mode.into())
         .clipped(true);
 
@@ -266,6 +258,8 @@ pub fn create_swapchain(
         swapchain_info = swapchain_info.old_swapchain(old);
     }
 
+    // SAFETY: `swapchain_info` and everything it points to outlive the call. Any
+    // `old_swapchain` is retired by this call.
     let swapchain = unsafe { swapchain_loader.create_swapchain(&swapchain_info, None) }
         .map_err(ScreenPresenterCreateError::ErrorCreatingScreenPresenter)?;
 

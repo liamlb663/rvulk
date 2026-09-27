@@ -65,25 +65,25 @@ impl Features {
         let mut extensions = Vec::new();
 
         if self.contains(Self::SWAPCHAIN) {
-            extensions.push(CString::new("VK_KHR_swapchain").unwrap());
+            extensions.push(ash::khr::swapchain::NAME.into());
         }
 
         if self.contains(Self::ACCELERATION_STRUCTURE) {
-            extensions.push(CString::new("VK_KHR_deferred_host_operations").unwrap());
-            extensions.push(CString::new("VK_KHR_acceleration_structure").unwrap());
+            extensions.push(ash::khr::deferred_host_operations::NAME.into());
+            extensions.push(ash::khr::acceleration_structure::NAME.into());
         }
 
         if self.contains(Self::RAY_TRACING_PIPELINE) {
-            extensions.push(CString::new("VK_KHR_ray_tracing_pipeline").unwrap());
+            extensions.push(ash::khr::ray_tracing_pipeline::NAME.into());
         }
 
         if self.contains(Self::RAY_QUERY) {
-            extensions.push(CString::new("VK_KHR_ray_query").unwrap());
+            extensions.push(ash::khr::ray_query::NAME.into());
         }
 
         if self.contains(Self::SHADER_OBJECT) {
-            extensions.push(CString::new("VK_EXT_shader_object").unwrap());
-            extensions.push(CString::new("VK_EXT_extended_dynamic_state3").unwrap());
+            extensions.push(ash::ext::shader_object::NAME.into());
+            extensions.push(ash::ext::extended_dynamic_state3::NAME.into());
         }
 
         if self.contains(Self::PIPELINE_LIBRARY) {
@@ -101,11 +101,14 @@ impl Features {
         // Check required extensions are present before querying features backed by them
         let required_extensions = required.device_extensions();
         if !required_extensions.is_empty() {
+            // SAFETY: `dev` was enumerated from `instance`, which is alive.
             let available = unsafe {
                 instance.vk.enumerate_device_extension_properties(dev).unwrap_or_default()
             };
             let available_names: HashSet<&CStr> = available
                 .iter()
+                // SAFETY: Vulkan guarantees `extension_name` is a NUL-terminated string inside
+                // the fixed-size array.
                 .map(|ext| unsafe { CStr::from_ptr(ext.extension_name.as_ptr()) })
                 .collect();
             if !required_extensions.iter().all(|req| available_names.contains(req.as_c_str())) {
@@ -145,6 +148,8 @@ impl Features {
                 .push_next(&mut extended_dynamic_state3);
         }
 
+        // SAFETY: `dev` was enumerated from `instance`, which is alive. `features2` and its
+        // pNext chain outlive the call.
         unsafe { instance.vk.get_physical_device_features2(dev, &mut features2); }
 
         if required.contains(Self::TIMELINE_SEMAPHORES) && vulkan12.timeline_semaphore != vk::TRUE { return false; }

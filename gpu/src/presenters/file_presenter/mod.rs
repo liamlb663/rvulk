@@ -108,7 +108,7 @@ impl Presenter for FilePresenter {
     ) -> Result<(), PresentError> {
         self.inner.present(img, render_finished)?;
 
-        let frame = self.inner.take_frame().unwrap();
+        let frame = self.inner.take_frame().ok_or(PresentError::MissingFrame)?;
         let path = self.output_path(frame.frame_number);
 
         let img_buf: ImageBuffer<Rgba<u8>, _> =

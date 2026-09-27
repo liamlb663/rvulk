@@ -93,6 +93,8 @@ pub enum MapError {
     NotMapped,
     #[error("Data isn't owned by the engine (swapchain image)")]
     NotOwned,
+    #[error("Allocator returned a null mapping")]
+    NullMapping,
     #[error("Allocator failed to map memory: {0}")]
     AllocationError(#[from] vk::Result),
     #[error("Incorrect Size and/or Offset given: ({0},{1})")]

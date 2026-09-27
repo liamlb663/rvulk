@@ -22,6 +22,8 @@ pub fn setup_debug_utils(entry: &Entry, instance: &ash::Instance) -> Result<(deb
         )
         .pfn_user_callback(Some(debug_callback));
 
+    // SAFETY: `create_info` and everything it points to outlive the call. `debug_callback`
+    // matches `PFN_vkDebugUtilsMessengerCallbackEXT`.
     let debug_messenger = unsafe {
         debug_utils.create_debug_utils_messenger(&create_info, None)
             .map_err(InstanceCreateError::Debug)?
@@ -30,21 +32,36 @@ pub fn setup_debug_utils(entry: &Entry, instance: &ash::Instance) -> Result<(deb
     Ok((debug_utils, debug_messenger))
 }
 
+const VALIDATION_LAYER: &CStr = c"VK_LAYER_KHRONOS_validation";
+const EXT_VALIDATION_FEATURES: &CStr = c"VK_EXT_validation_features";
+
+fn dedup_cstrings_keep_order(mut v: Vec<CString>) -> Vec<CString> {
+    let mut seen: HashSet<Vec<u8>> = HashSet::new();
+    v.retain(|s| seen.insert(s.as_bytes().to_vec()));
+    v
+}
+
 pub fn collect_layers_and_extensions(entry: &Entry, cfg: &InstanceCreateInfo) -> Result<(Vec<CString>, Vec<CString>), InstanceCreateError> {
     // Enumerate available layers & extensions
+    // SAFETY: `entry` holds a loaded Vulkan loader.
     let available_layers = unsafe { entry.enumerate_instance_layer_properties() }
         .map_err(InstanceCreateError::Create)?;
     let available_layer_names: HashSet<Vec<u8>> = available_layers
         .iter()
+        // SAFETY: Vulkan guarantees `layer_name` is a NUL-terminated string inside the fixed-
+        // size array.
         .map(|lp| unsafe { CStr::from_ptr(lp.layer_name.as_ptr()) }
         .to_bytes()
         .to_vec())
         .collect();
 
+    // SAFETY: `entry` holds a loaded Vulkan loader.
     let available_exts = unsafe { entry.enumerate_instance_extension_properties(None) }
         .map_err(InstanceCreateError::Create)?;
     let available_ext_names: HashSet<Vec<u8>> = available_exts
         .iter()
+        // SAFETY: Vulkan guarantees `extension_name` is a NUL-terminated string inside the
+        // fixed-size array.
         .map(|ep| unsafe { CStr::from_ptr(ep.extension_name.as_ptr()) }
         .to_bytes()
         .to_vec())
@@ -55,9 +72,6 @@ pub fn collect_layers_and_extensions(entry: &Entry, cfg: &InstanceCreateInfo) ->
     let mut exts: Vec<CString> = cfg.requested_extensions.clone();
 
     // If validation: ensure the validation layer is present and add debug utils extension
-    const VALIDATION_LAYER: &CStr = c"VK_LAYER_KHRONOS_validation";
-    const EXT_VALIDATION_FEATURES: &CStr = c"VK_EXT_validation_features";
-
     if cfg.validation {
         let has_validation_available = available_layer_names.contains(VALIDATION_LAYER.to_bytes());
         if !has_validation_available {
@@ -83,11 +97,6 @@ pub fn collect_layers_and_extensions(entry: &Entry, cfg: &InstanceCreateInfo) ->
     }
 
     // Dedup (preserve order)
-    fn dedup_cstrings_keep_order(mut v: Vec<CString>) -> Vec<CString> {
-        let mut seen: HashSet<Vec<u8>> = HashSet::new();
-        v.retain(|s| seen.insert(s.as_bytes().to_vec()));
-        v
-    }
     layers = dedup_cstrings_keep_order(layers);
     exts = dedup_cstrings_keep_order(exts);
 
@@ -119,12 +128,16 @@ pub(crate) unsafe extern "system" fn debug_callback(
         return vk::FALSE;
     }
 
+    // SAFETY: checked non-null above. Vulkan keeps the callback data valid for the duration of
+    // the callback.
     let data = unsafe { &*cb_data };
 
     // Message text (lossy to avoid panics on invalid UTF-8)
     let message = if data.p_message.is_null() {
         std::borrow::Cow::Borrowed("<null>")
     } else {
+        // SAFETY: checked non-null above. Vulkan passes a NUL-terminated string valid for the
+        // callback.
         unsafe { CStr::from_ptr(data.p_message).to_string_lossy() }
     };
 
@@ -132,24 +145,25 @@ pub(crate) unsafe extern "system" fn debug_callback(
     let message_id_name = if data.p_message_id_name.is_null() {
         std::borrow::Cow::Borrowed("<none>")
     } else {
+        // SAFETY: checked non-null above. Vulkan passes a NUL-terminated string valid for the
+        // callback.
         unsafe { CStr::from_ptr(data.p_message_id_name).to_string_lossy() }
     };
     let message_id_number = data.message_id_number;
 
     // Suppress bad messages to debug level
     let hidden_messages: &[(u32, &str)] = &[
-    (0x822806fa, "TODO: why is this suppressed?"),
-    (0xb3f87f7d, "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
+    (0x8228_06fa, "TODO: why is this suppressed?"),
+    (0xb3f8_7f7d, "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
                   warning fires on pipeline library pieces even when it's present"),
-    (948173112,  "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
+    (0x3883_f938, "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
                   warning fires on pipeline library pieces even when it's present"),
     ];
 
-    if let Some((_, reason)) = hidden_messages
-        .iter()
-        .find(|(id, _)| *id == message_id_number as u32)
-    {
-        vk_debug!("Suppressed validation message {:#010x}: {}", message_id_number as u32, reason);
+    // Validation layers report the message ID as an `i32`; the hex IDs above are its bits.
+    let message_id = message_id_number.cast_unsigned();
+    if let Some((_, reason)) = hidden_messages.iter().find(|(id, _)| *id == message_id) {
+        vk_debug!("Suppressed validation message {:#010x}: {}", message_id, reason);
         return vk::FALSE;
     }
 

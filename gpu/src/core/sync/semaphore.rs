@@ -18,9 +18,10 @@ pub struct BinarySemaphore {
 }
 
 impl BinarySemaphore {
-    pub fn new(context: Arc<Context>, name: Option<&str>) -> Result<Self, SemaphoreError> {
+    pub fn new(context: &Arc<Context>, name: Option<&str>) -> Result<Self, SemaphoreError> {
         let info = vk::SemaphoreCreateInfo::default();
 
+        // SAFETY: `info` and everything it points to outlive the call.
         let sema = unsafe {
             context.device.vk.create_semaphore(&info, None)
                 .map_err(SemaphoreError::Create)?
@@ -28,7 +29,7 @@ impl BinarySemaphore {
 
         let sema = BinarySemaphore {
             vk: sema,
-            context: Arc::clone(&context),
+            context: Arc::clone(context),
         };
 
         if let Some(name) = name {
@@ -41,6 +42,8 @@ impl BinarySemaphore {
 
 impl Drop for BinarySemaphore {
     fn drop(&mut self) {
+        // SAFETY: `self.vk` was created from our context's device, which we keep alive. Owners
+        // idle the device before dropping semaphores.
         unsafe { self.context.device.vk.destroy_semaphore(self.vk, None); }
     }
 
@@ -62,6 +65,8 @@ impl TimelineSemaphore {
         let info = vk::SemaphoreCreateInfo::default()
             .push_next(&mut type_info);
 
+        // SAFETY: `info` and everything it points to outlive the call. That includes the
+        // timeline type info.
         let sema = unsafe {
             context.device.vk.create_semaphore(&info, None)
                 .map_err(SemaphoreError::Create)?
@@ -80,6 +85,7 @@ impl TimelineSemaphore {
     }
 
     pub fn counter_value(&self) -> Result<u64, vk::Result> {
+        // SAFETY: `self.vk` is a live timeline semaphore created from `self.device`.
         unsafe { self.device.vk.get_semaphore_counter_value(self.vk) }
     }
 
@@ -88,6 +94,8 @@ impl TimelineSemaphore {
             .semaphore(self.vk)
             .value(value);
 
+        // SAFETY: `info` refers to our live timeline semaphore. Vulkan checks the value is
+        // increasing.
         unsafe { self.device.vk.signal_semaphore(&info) }
     }
 
@@ -99,12 +107,16 @@ impl TimelineSemaphore {
             .semaphores(semaphores)
             .values(values);
 
+        // SAFETY: `info` and the arrays it points to outlive the call, and refer to our live
+        // timeline semaphore.
         unsafe { self.device.vk.wait_semaphores(&info, timeout_ns) }
     }
 }
 
 impl Drop for TimelineSemaphore {
     fn drop(&mut self) {
+        // SAFETY: `self.vk` was created from `self.device`, which we keep alive. Owners idle
+        // the device before dropping semaphores.
         unsafe { self.device.vk.destroy_semaphore(self.vk, None); }
     }
 

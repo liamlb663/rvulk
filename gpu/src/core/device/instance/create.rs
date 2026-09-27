@@ -5,6 +5,8 @@ use std::ffi::CString;
 use super::{InstanceCreateInfo, InstanceCreateError, debug};
 
 pub fn load_entry() -> Result<Entry, InstanceCreateError> {
+    // SAFETY: loading the system Vulkan loader runs its initialisation code. We trust the
+    // installed loader.
     unsafe { Entry::load().map_err(|_| InstanceCreateError::Loader) }
 }
 
@@ -39,6 +41,7 @@ pub fn create_instance(entry: &Entry, cfg: &InstanceCreateInfo) -> Result<ash::I
         create_info = create_info.push_next(&mut validation_features);
     }
 
+    // SAFETY: `create_info` and everything it points to outlive the call.
     unsafe { entry.create_instance(&create_info, None).map_err(InstanceCreateError::Create) }
 }
 

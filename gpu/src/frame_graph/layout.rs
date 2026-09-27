@@ -236,7 +236,7 @@ impl FrameGraphLayout {
     }
 
     pub fn compile(self, context: Arc<Context>, compile_extent: [u32; 2]) -> Result<FrameGraph, ResourceAllocError> {
-        let order = get_execution_order(&self);
+        let order = get_execution_order(&self)?;
 
         let nodes: Result<Vec<CompiledResourceNode>, ResourceAllocError> = self.resources.iter()
             .map(|node| node.compile(&context, compile_extent))

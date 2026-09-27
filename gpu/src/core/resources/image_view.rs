@@ -62,6 +62,7 @@ impl ImageView {
                 .subresource_range(subresource_range)
                 .components(component_mapping);
 
+            // SAFETY: `info` and everything it points to outlive the call.
             let image_view = unsafe {
                 context.device.vk.create_image_view(&info, None)
             }.map_err(ImageViewError::CreationError);
@@ -94,6 +95,8 @@ impl Drop for ImageView {
         let name = self.name.clone().unwrap_or("N/A".to_string());
         gfx_trace!("Dropped Image View: {name}");
 
+        // SAFETY: `self.vk` was created from `self.device`, which we keep alive. The arena only
+        // drops us once the GPU timeline has passed the last frame that used it.
         unsafe { self.device.vk.destroy_image_view(self.vk, None) }
     }
 }

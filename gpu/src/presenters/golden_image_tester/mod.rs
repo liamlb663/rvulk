@@ -151,7 +151,7 @@ impl Presenter for GoldenImageTester {
     ) -> Result<(), PresentError> {
         self.inner.present(img, render_finished)?;
 
-        let frame = self.inner.take_frame().unwrap();
+        let frame = self.inner.take_frame().ok_or(PresentError::MissingFrame)?;
         let path = self.reference_path(frame.frame_number);
 
         let result = match image::open(&path) {

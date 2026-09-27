@@ -38,6 +38,8 @@ impl Allocator {
         );
         create_info.flags = flags;
 
+        // SAFETY: `create_info` borrows the live instance and device, and we store both Arcs so
+        // they outlive the allocator.
         let vma = unsafe { VmaAllocator::new(create_info)? };
         Ok(Self {
             vk: vma,

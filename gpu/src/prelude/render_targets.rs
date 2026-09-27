@@ -313,6 +313,7 @@ impl RenderConfig {
         self
     }
 
+    #[must_use]
     pub fn with_colors<I>(mut self, colors: I) -> Self
     where
         I: IntoIterator<Item = ColorAttachmentConfig>,

@@ -108,7 +108,7 @@ impl FrameResources {
         let copy_finished = Fence::new(context)
             .map_err(BufferPresenterCreateError::FenceCreateError)?
             .with_name(copy_name);
-        copy_finished.reset().unwrap();
+        copy_finished.reset().map_err(BufferPresenterCreateError::FenceCreateError)?;
 
         let image_available = binary_cpu_semaphore::BinarySemaphore::new(true);
 
@@ -172,6 +172,7 @@ pub struct BufferPresenter {
     frame_resources: Vec<FrameResources>,
     frame_number: u32,
     next_index: u32,
+    image_count: u32,
     context: Arc<Context>,
     extent: [u32; 2],
     pending_frame: Option<PresentedFrame>,
@@ -193,6 +194,7 @@ impl BufferPresenter {
             frame_resources: frames,
             frame_number: 0,
             next_index: 0,
+            image_count: cfg.image_count,
             context,
             extent: cfg.extent,
             pending_frame: None,
@@ -219,8 +221,7 @@ impl Presenter for BufferPresenter {
     ) -> Result<AcquiredImage, PresentError> {
         let index = self.next_index;
         let frame = &self.frame_resources[index as usize];
-        self.next_index += 1;
-        self.next_index %= self.frame_resources.len() as u32;
+        self.next_index = (index + 1) % self.image_count;
 
         frame.image_available.wait();
 
@@ -311,7 +312,11 @@ impl Presenter for BufferPresenter {
                 .resources
                 .buffers
                 .with(&frame.buffer, |buf| -> Result<Vec<u8>, PresentError> {
-                    let mut bytes = vec![0u8; buf.buffer_description.size as usize];
+                    let size = buf.buffer_description.size;
+                    let len = usize::try_from(size).map_err(|_| {
+                        PresentError::BufferMapError(MapError::InvalidDataSize(0, size))
+                    })?;
+                    let mut bytes = vec![0u8; len];
                     let mut mem = buf.memory_guard();
                     mem.read_bytes(0, &mut bytes).map_err(PresentError::BufferMapError)?;
                     Ok(bytes)

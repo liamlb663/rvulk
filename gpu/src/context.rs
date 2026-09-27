@@ -96,7 +96,7 @@ impl Context {
             Arc::new(
                 Device::new(
                     Arc::clone(&instance),
-                    surface.as_ref().map(Arc::clone),
+                    surface.as_deref(),
                     &device_cfg
                 ).map_err(ContextCreateError::DeviceCreateError)?
             )

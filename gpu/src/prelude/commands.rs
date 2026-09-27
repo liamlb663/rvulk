@@ -250,7 +250,7 @@ impl BlitRegion {
             src_layer_count: 1,
             src_offsets: [
                 [0, 0, 0],
-                [src_extent[0] as i32, src_extent[1] as i32, 1],
+                [src_extent[0].cast_signed(), src_extent[1].cast_signed(), 1],
             ],
             dst_aspect: Aspect::Color,
             dst_mip: 0,
@@ -258,7 +258,7 @@ impl BlitRegion {
             dst_layer_count: 1,
             dst_offsets: [
                 [0, 0, 0],
-                [dst_extent[0] as i32, dst_extent[1] as i32, 1],
+                [dst_extent[0].cast_signed(), dst_extent[1].cast_signed(), 1],
             ],
         }
     }

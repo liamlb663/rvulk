@@ -126,6 +126,7 @@ impl SwapchainBundle {
         let swapchain =
             create::create_swapchain(&swapchain_desc, context, swapchain_loader, old_swapchain)?;
 
+        // SAFETY: `swapchain` was just created by `swapchain_loader`.
         let vk_images = unsafe {
             swapchain_loader
                 .get_swapchain_images(swapchain)
@@ -137,9 +138,9 @@ impl SwapchainBundle {
             .enumerate()
             .map(|(index, &img)| {
                 image_desc.name = Some(format!("Swapchain: {index}"));
-                Image::from_swapchain(context, img, index, &image_desc).map_err(ScreenPresenterCreateError::ImageCreate)
+                Image::from_swapchain(context, img, index, &image_desc)
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect();
 
         let mut view_cfg = ImageViewCreateInfo {
             name_override: None,
@@ -169,24 +170,25 @@ impl SwapchainBundle {
     }
 
     pub fn destroy(&mut self, context: &Context, swapchain_loader: &ash::khr::swapchain::Device) {
-        unsafe {
-            let resources = &context.resources;
+        let resources = &context.resources;
 
-            for view in self.image_views.clone() {
-                let _ = resources.image_views.destroy(view, 0);
-            }
-            self.image_views.clear();
-
-            if self.swapchain != vk::SwapchainKHR::null() {
-                swapchain_loader.destroy_swapchain(self.swapchain, None);
-                self.swapchain = vk::SwapchainKHR::null();
-            }
-
-            for image in self.images.clone() {
-                let _ = resources.images.destroy(image, 0);
-            }
-            self.images.clear();
+        for view in self.image_views.clone() {
+            let _ = resources.image_views.destroy(view, 0);
         }
+        self.image_views.clear();
+
+        if self.swapchain != vk::SwapchainKHR::null() {
+            // SAFETY: the swapchain was created by `swapchain_loader` and is nulled
+            // below so it is destroyed only once. Callers (`recreate`, `Drop`) only
+            // get here once presentation using it has finished.
+            unsafe { swapchain_loader.destroy_swapchain(self.swapchain, None) };
+            self.swapchain = vk::SwapchainKHR::null();
+        }
+
+        for image in self.images.clone() {
+            let _ = resources.images.destroy(image, 0);
+        }
+        self.images.clear();
     }
 }
 
@@ -307,11 +309,12 @@ impl Presenter for ScreenPresenter {
         let (semaphore, fence) = match acquire {
             AcquireSync::Binary(sema) => (sema.vk, vk::Fence::null()),
             AcquireSync::Fence(fence) => (vk::Semaphore::null(), fence.vk),
-            AcquireSync::Timeline { sem: _ , value: _ } => {
-                panic!()
-            }
+            AcquireSync::Timeline { .. } => return Err(PresentError::InvalidAcquireSyncType),
         };
 
+        // SAFETY: the swapchain is live (we return `Suspended` above when it isn't), and
+        // exactly one of `semaphore`/`fence` is non-null. Callers pass one that is
+        // unsignalled and not pending.
         let (image_index, suboptimal) = unsafe {
             self.swapchain_loader.acquire_next_image(
                 self.bundle.swapchain,
@@ -355,6 +358,8 @@ impl Presenter for ScreenPresenter {
 
         let present_queue = self.context.device.queues.get_queue(QueueType::Present);
 
+        // SAFETY: `present_info` and the arrays it points to outlive the call, and the image
+        // index came from `acquire_next_image` on this swapchain.
         let suboptimal = unsafe {
             self.swapchain_loader
                 .queue_present(present_queue.vk, &present_info)

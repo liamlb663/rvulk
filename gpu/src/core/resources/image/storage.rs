@@ -21,6 +21,8 @@ impl OwnedImageSource {
         }
 
         let ptr = {
+            // SAFETY: `self.allocation` belongs to `self.allocator`, and `is_mapped` was
+            // checked above so we don't map twice.
             let raw_ptr = unsafe {
                 self.allocator
                     .vk
@@ -46,6 +48,7 @@ impl OwnedImageSource {
             return Err(MapError::NotMapped);
         }
 
+        // SAFETY: `is_mapped` was checked above, so this balances the earlier `map_memory`.
         unsafe {
             self.allocator.vk.unmap_memory(&mut self.allocation);
         }
@@ -123,16 +126,15 @@ impl OwnedImageSource {
             return Err(MapError::NotMappable);
         }
 
+        let size = self.memory_description.size;
+        let len = usize::try_from(size).map_err(|_| MapError::InvalidDataSize(0, size))?;
+
         if need_map {
             self.map()?;
         }
 
-        let (ptr, len) = {
-            let ptr = self.memory_description.mapped_ptr
-                .expect("mapped_ptr must be Some when is_mapped == true");
-            let len = self.memory_description.size as usize;
-
-            (ptr, len)
+        let Some(ptr) = self.memory_description.mapped_ptr else {
+            return Err(MapError::NotMapped);
         };
 
         let result = f(ptr, len);
@@ -149,6 +151,8 @@ impl OwnedImageSource {
         f: impl FnOnce(&mut [u8]) -> R,
     ) -> Result<R, MapError> {
         self.with_mapped_raw(|ptr, len| {
+            // SAFETY: `with_mapped_raw` passes the mapped base pointer and its full length.
+            // `&mut self` makes this the only live view.
             let slice = unsafe { std::slice::from_raw_parts_mut(ptr.as_ptr(), len) };
             f(slice)
         })
@@ -179,6 +183,9 @@ impl OwnedImageSource {
 
             let elem_count = byte_len / elem_size;
 
+            // SAFETY: the pointer is non-null, aligned for `T` (checked above), and covers
+            // `elem_count * size_of::<T>()` mapped bytes. Callers must only use `T` types that
+            // are valid for any bit pattern.
             let typed_slice: &mut [T] = unsafe {
                 std::slice::from_raw_parts_mut(ptr_u8.as_ptr().cast::<T>(), elem_count)
             };
@@ -197,7 +204,11 @@ pub enum ImageMemorySource {
     Swapchain(SwapchainImageSource),
 }
 
+// SAFETY: the owned variant's raw `mapped_ptr` is the only non-Send field. It points into this
+// allocation, VMA is internally synchronised, and `Image` hands out access through a `Mutex`.
 unsafe impl Send for ImageMemorySource {}
+// SAFETY: shared access never touches the mapping. Every read or write of the mapped memory
+// goes through `&mut self`.
 unsafe impl Sync for ImageMemorySource {}
 
 #[derive(Debug)]
@@ -210,21 +221,21 @@ impl ImageMemorySource {
     pub fn as_owned(&self) -> Result<&OwnedImageSource, ImageMemorySourceError> {
         match self {
             ImageMemorySource::Owned(owned) => Ok(owned),
-            _ => Err(ImageMemorySourceError::NotOwned),
+            ImageMemorySource::Swapchain(_) => Err(ImageMemorySourceError::NotOwned),
         }
     }
 
     pub fn as_owned_mut(&mut self) -> Result<&mut OwnedImageSource, ImageMemorySourceError> {
         match self {
             ImageMemorySource::Owned(owned) => Ok(owned),
-            _ => Err(ImageMemorySourceError::NotOwned),
+            ImageMemorySource::Swapchain(_) => Err(ImageMemorySourceError::NotOwned),
         }
     }
 
     pub fn as_swapchain(&self) -> Result<&SwapchainImageSource, ImageMemorySourceError> {
         match self {
             ImageMemorySource::Swapchain(sc) => Ok(sc),
-            _ => Err(ImageMemorySourceError::NotSwapchain),
+            ImageMemorySource::Owned(_) => Err(ImageMemorySourceError::NotSwapchain),
         }
     }
 }

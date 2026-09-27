@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use super::{VirtualImageDesc, ImageHandle, ImageViewHandle, DescriptorSetHandle, SamplerHandle, DescriptorPoolHandle, PipelineLayoutHandle, ResourceAllocError, DescriptorPoolSize, DescriptorType, DescriptorPoolInfo, sampled_image_binding, storage_image_binding, ImageUsage, DescriptorSetInfo, ResourceNode, VirtualResourceDesc, DescriptorWrite, ImageLayout, VirtualBufferDesc, BufferHandle, ResourceLifetime, ResourceId, PassId, FrameGraphLayout, ResourceAccess, ImageBarrier, PassNode, SyncPoint};
+use super::{VirtualImageDesc, ImageHandle, ImageViewHandle, DescriptorSetHandle, SamplerHandle, DescriptorPoolHandle, PipelineLayoutHandle, ResourceAllocError, DescriptorPoolSize, DescriptorType, DescriptorPoolInfo, sampled_image_binding, storage_image_binding, ImageUsage, DescriptorSetInfo, ResourceNode, VirtualResourceDesc, DescriptorWrite, ImageLayout, VirtualBufferDesc, BufferHandle, ResourceLifetime, ResourceId, PassId, FrameGraphLayout, ResourceAccess, ImageBarrier, PassNode, SyncPoint, CommandError};
 
 use crate::context::Context;
 use crate::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
@@ -230,25 +230,28 @@ impl PassResources {
         }
     }
 
-    #[must_use]
-    pub fn get_image(&self, id: ResourceId) -> GraphImage {
-        match self.compiled.nodes[id.0].data {
-            CompiledResourceData::Image(img) => img,
-            CompiledResourceData::Buffer { .. } => panic!("resource {} is a buffer, not an image", id.0),
+    fn node_data(&self, id: ResourceId) -> Result<&CompiledResourceData, CommandError> {
+        self.compiled.nodes.get(id.0)
+            .map(|node| &node.data)
+            .ok_or(CommandError::InvalidGraphResource { id: id.0 })
+    }
+
+    pub fn get_image(&self, id: ResourceId) -> Result<GraphImage, CommandError> {
+        match *self.node_data(id)? {
+            CompiledResourceData::Image(img) => Ok(img),
+            CompiledResourceData::Buffer { .. } => Err(CommandError::NotAnImage { id: id.0 }),
         }
     }
 
-    #[must_use]
-    pub fn get_buffer(&self, id: ResourceId) -> BufferHandle {
-        match self.compiled.nodes[id.0].data {
-            CompiledResourceData::Buffer { handle, .. } => handle,
-            CompiledResourceData::Image(_) => panic!("resource {} is an image, not a buffer", id.0),
+    pub fn get_buffer(&self, id: ResourceId) -> Result<BufferHandle, CommandError> {
+        match *self.node_data(id)? {
+            CompiledResourceData::Buffer { handle, .. } => Ok(handle),
+            CompiledResourceData::Image(_) => Err(CommandError::NotABuffer { id: id.0 }),
         }
     }
 
-    #[must_use]
-    pub fn output(&self) -> OutputInfo {
-        self.output.expect("output accessed outside of FrameGraph::execute")
+    pub fn output(&self) -> Result<OutputInfo, CommandError> {
+        self.output.ok_or(CommandError::NoFrameOutput)
     }
 
     pub(super) fn set_output(&mut self, image: ImageHandle, view: ImageViewHandle, extent: [u32; 2]) {
@@ -291,13 +294,13 @@ fn build_dependancy_information(layout: &FrameGraphLayout) -> Vec<PassDependancy
     dep_info
 }
 
-fn gather_live_passes(layout: &FrameGraphLayout, dep_info: &[PassDependancyInfo]) -> Vec<bool> {
+fn gather_live_passes(layout: &FrameGraphLayout, dep_info: &[PassDependancyInfo]) -> Result<Vec<bool>, ResourceAllocError> {
     let num_passes = layout.passes.len();
     let mut live = vec![false; num_passes];
 
     let output_pass = layout.passes.iter()
         .position(|pass| pass.output_access.is_some())
-        .expect("Frame graph has no output pass");
+        .ok_or(ResourceAllocError::NoOutputPass)?;
 
     let mut queue = VecDeque::new();
     queue.push_back(PassId(output_pass));
@@ -312,7 +315,7 @@ fn gather_live_passes(layout: &FrameGraphLayout, dep_info: &[PassDependancyInfo]
         }
     }
 
-    live
+    Ok(live)
 }
 
 fn topo_sort(dep_info: &[PassDependancyInfo]) -> Vec<PassId> {
@@ -339,17 +342,16 @@ fn topo_sort(dep_info: &[PassDependancyInfo]) -> Vec<PassId> {
     order
 }
 
-#[must_use]
-pub fn get_execution_order(layout: &FrameGraphLayout) -> Vec<PassId> {
+pub fn get_execution_order(layout: &FrameGraphLayout) -> Result<Vec<PassId>, ResourceAllocError> {
     let dep_info = build_dependancy_information(layout);
-    let live = gather_live_passes(layout, &dep_info);
+    let live = gather_live_passes(layout, &dep_info)?;
     let order = topo_sort(&dep_info);
 
     let living_ordered: Vec<PassId> = order.into_iter()
         .filter(|pass| live[pass.0])
         .collect();
 
-    living_ordered
+    Ok(living_ordered)
 }
 
 #[must_use]

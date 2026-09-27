@@ -1,4 +1,4 @@
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, PoisonError};
 
 #[derive(Debug, Default)]
 pub struct BinarySemaphore {
@@ -19,7 +19,7 @@ impl BinarySemaphore {
     }
 
     pub fn signal(&self) {
-        let mut signaled = self.state.lock().expect("Mutex to lock!");
+        let mut signaled = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if !*signaled {
             *signaled = true;
             self.cv.notify_one();
@@ -27,18 +27,18 @@ impl BinarySemaphore {
     }
 
     pub fn wait(&self) {
-        let mut signaled = self.state.lock().expect("Mutex to lock!");
+        let mut signaled = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         while !*signaled {
             signaled = self
                 .cv
                 .wait(signaled)
-                .expect("Condvar to wait!");
+                .unwrap_or_else(PoisonError::into_inner);
         }
         *signaled = false;
     }
 
     pub fn _try_wait(&self) -> bool {
-        let mut signaled = self.state.lock().expect("Mutex to lock!");
+        let mut signaled = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if *signaled {
             *signaled = false;
             true

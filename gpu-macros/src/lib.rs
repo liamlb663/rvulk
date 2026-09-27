@@ -21,22 +21,27 @@ use syn::{
 #[proc_macro_derive(VertexInput, attributes(location, vertex_binding))]
 pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
+    expand_vertex_input(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+fn expand_vertex_input(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let name = &input.ident;
 
     let graphics = find_graphics_path();
     let (binding_idx, rate_tokens) = parse_vertex_binding_attr(&input.attrs, &graphics);
 
-    let fields = match &input.data {
-        Data::Struct(s) => match &s.fields {
-            Fields::Named(f) => &f.named,
-            _ => panic!("VertexInput only supports structs with named fields"),
-        },
-        _ => panic!("VertexInput only supports structs"),
+    let Data::Struct(data) = &input.data else {
+        return Err(syn::Error::new_spanned(name, "VertexInput only supports structs"));
+    };
+    let Fields::Named(fields) = &data.fields else {
+        return Err(syn::Error::new_spanned(name, "VertexInput only supports structs with named fields"));
     };
 
     let mut attribute_entries: Vec<TokenStream2> = Vec::new();
 
-    for field in fields {
+    for field in &fields.named {
         let location = field.attrs.iter().find_map(|attr| {
             if attr.path().is_ident("location") {
                 let lit: LitInt = attr.parse_args().ok()?;
@@ -48,11 +53,14 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
 
         let Some(location) = location else { continue };
 
-        let field_name = field.ident.as_ref().unwrap();
-        let format = type_to_format(&field.ty, &graphics).unwrap_or_else(|| {
-            panic!("VertexInput: unsupported type for field `{field_name}`. \
-                    Supported: f32, u32, i32, [f32/u32/i32; 2..=4]")
-        });
+        // Named fields always carry an ident.
+        let Some(field_name) = field.ident.as_ref() else { continue };
+        let format = type_to_format(&field.ty, &graphics).ok_or_else(|| {
+            syn::Error::new_spanned(&field.ty, format!(
+                "VertexInput: unsupported type for field `{field_name}`. \
+                 Supported: f32, u32, i32, [f32/u32/i32; 2..=4]"
+            ))
+        })?;
 
         attribute_entries.push(quote! {
             .attribute(
@@ -66,7 +74,7 @@ pub fn derive_vertex_input(input: TokenStream) -> TokenStream {
 
     let stride = quote! { ::std::mem::size_of::<#name>() as u32 };
 
-    TokenStream::from(quote! {
+    Ok(quote! {
         impl #graphics::prelude::HasVertexLayout for #name {
             fn vertex_layout() -> #graphics::prelude::VertexLayout {
                 #graphics::prelude::VertexLayout::builder()

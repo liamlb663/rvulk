@@ -160,6 +160,9 @@ impl ResourceStore {
 
 impl Drop for ResourceStore {
     fn drop(&mut self) {
+        // SAFETY: the store only drops with the last `Arc<Context>`, so nothing can
+        // reference these resources any more. The GPU must be idle by then; `Context`
+        // doesn't wait itself, so its owner has to (e.g. `Device::wait_idle`).
         unsafe { self.force_drop_all() };
     }
 }

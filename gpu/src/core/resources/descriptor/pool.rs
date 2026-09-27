@@ -38,6 +38,7 @@ impl DescriptorPool {
             .max_sets(info.max_sets)
             .pool_sizes(&pool_sizes);
 
+        // SAFETY: `create_info` and everything it points to outlive the call.
         let pool = unsafe {
             context.device.vk.create_descriptor_pool(&create_info, None)
                 .map_err(DescriptorPoolError::Create)?
@@ -58,6 +59,8 @@ impl DescriptorPool {
     }
 
     pub fn reset(&self) {
+        // SAFETY: `self.vk` is a live pool. Callers reset it only when no set from it is still
+        // in use by the GPU.
         unsafe {
             self.device.vk
                 .reset_descriptor_pool(self.vk, vk::DescriptorPoolResetFlags::empty())
@@ -68,6 +71,9 @@ impl DescriptorPool {
 
 impl Drop for DescriptorPool {
     fn drop(&mut self) {
+        // SAFETY: `self.vk` was created from `self.device`, which we keep alive. The arena only
+        // drops us once the GPU timeline has passed the last frame that used it. Sets are
+        // collected before pools.
         unsafe { self.device.vk.destroy_descriptor_pool(self.vk, None); }
     }
 }

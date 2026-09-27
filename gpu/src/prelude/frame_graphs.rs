@@ -20,7 +20,7 @@ impl ImageExtent {
                 let width = compile_extent[0] as f32 * x[0];
                 let height = compile_extent[1] as f32 * x[1];
 
-                [width.ceil() as u32, height as u32, 1]
+                [width.ceil() as u32, height.ceil() as u32, 1]
             }
         }
     }

@@ -1,7 +1,7 @@
 use shaderc::{CompileOptions, Compiler as ShadercCompiler, OptimizationLevel, ShaderKind};
 use shaderc::Error as ShadercError;
 
-use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
+use std::{path::{Path, PathBuf}, sync::{Arc, Mutex, PoisonError}};
 use once_cell::sync::OnceCell;
 
 use crate::prelude::*;
@@ -36,7 +36,7 @@ fn do_compile(
     compiler: &Mutex<ShadercCompiler>,
     source: &ShaderSource,
 ) -> Result<ShaderIr, CompileError> {
-    let compiler = compiler.lock().unwrap();
+    let compiler = compiler.lock().unwrap_or_else(PoisonError::into_inner);
     let mut opts = CompileOptions::new().map_err(CompileError::Compile)?;
 
     opts.set_source_language(

@@ -1,8 +1,8 @@
-use std::{ptr::NonNull, sync::{Arc, Mutex}};
+use std::{ptr::NonNull, sync::{Arc, Mutex, PoisonError}};
 
 use ash::vk;
 use vk_mem::Alloc;
-use crate::{context::Context, prelude::*, util::logging::gfx_trace, core::resources::buffer::memory::{BufferMemory, BufferMemoryGuard}};
+use crate::{context::Context, prelude::*, util::logging::{gfx_trace, gfx_warn}, core::resources::buffer::memory::{BufferMemory, BufferMemoryGuard}};
 
 mod memory;
 
@@ -67,6 +67,7 @@ impl Buffer {
 
         let create_info = cfg.memory_usage.allocation_info(cfg.memory_flags);
 
+        // SAFETY: `buffer_info` and everything it points to outlive the call.
         let (buffer, allocation): (vk::Buffer, vk_mem::Allocation) = unsafe {
             context.allocator.vk.create_buffer(&buffer_info, &create_info)
                 .map_err(BufferCreateError::AllocationError)?
@@ -74,6 +75,8 @@ impl Buffer {
 
         let alloc_info = context.allocator.vk.get_allocation_info(&allocation);
 
+        // SAFETY: `context.device.physical` was enumerated from `context.instance`, which is
+        // alive.
         let mem_props = unsafe {
             context.instance.vk.get_physical_device_memory_properties(context.device.physical)
         };
@@ -114,7 +117,7 @@ impl Buffer {
 
     #[must_use]
     pub fn memory_guard(&self) -> BufferMemoryGuard<'_> {
-        let lock = self.memory.lock().expect("Mutex to lock!");
+        let lock = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
         BufferMemoryGuard::from_lock(lock)
     }
 }
@@ -126,12 +129,14 @@ impl Drop for Buffer {
 
         let mut memory_guard = self.memory_guard();
 
-        let memory = &mut memory_guard.inner_mut();
+        let memory = memory_guard.inner_mut();
 
-        if memory.memory_description.is_mapped {
-            memory.unmap().expect("Mapped memory source to unmap!");
+        if memory.memory_description.is_mapped && let Err(e) = memory.unmap() {
+            gfx_warn!("Failed to unmap buffer {name}: {e}");
         }
 
+        // SAFETY: the buffer and allocation were created together by this allocator. The arena
+        // only drops us once the GPU timeline has passed the last frame that used them.
         unsafe {
             memory.allocator.vk.destroy_buffer(self.vk, &mut memory.allocation);
         }

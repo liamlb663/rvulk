@@ -20,7 +20,6 @@ pedantic = { level = "warn", priority = -1 }
 unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
-unreachable = "warn"
 todo = "warn"
 unimplemented = "warn"
 
@@ -41,6 +40,11 @@ exit = "warn"
 
 ## Allows
 missing_errors_doc = "allow"
+unreachable = "allow"
+
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
 
 [package]
 name = "rvulk"

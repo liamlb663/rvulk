@@ -73,6 +73,8 @@ impl Queue {
 
         let fence = fence.map_or(vk::Fence::null(), |fence| fence.vk);
 
+        // SAFETY: `vk_submits` and the command buffers and semaphores it points to outlive the
+        // call. `self.vk` is a queue of `device`.
         unsafe {
             device.vk.queue_submit2(self.vk, &vk_submits, fence)
                 .map_err(SubmitError::Submit)

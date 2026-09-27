@@ -72,10 +72,10 @@ impl PipelineCache {
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> std::io::Result<()> {
-        std::fs::write(path, self.serialize())
+        std::fs::write(path, self.serialize()?)
     }
 
-    fn serialize(&self) -> Vec<u8> {
+    fn serialize(&self) -> std::io::Result<Vec<u8>> {
         let pipeline_blob = self.vanilla.data();
 
         let mut out = Vec::new();
@@ -83,11 +83,11 @@ impl PipelineCache {
         out.extend_from_slice(&VERSION.to_le_bytes());
         self.fingerprint.write(&mut out);
 
-        out.extend_from_slice(&(pipeline_blob.len() as u32).to_le_bytes());
+        write_len(&mut out, pipeline_blob.len())?;
         out.extend_from_slice(&pipeline_blob);
 
-        self.shader_objects.write(&mut out);
-        out
+        self.shader_objects.write(&mut out)?;
+        Ok(out)
     }
 
     fn parse(bytes: &[u8], expected: DeviceFingerprint) -> Option<CachePayload> {
@@ -144,6 +144,13 @@ impl DeviceFingerprint {
             device_id:           cur.u32()?,
         })
     }
+}
+
+/// Writes a length prefix as a little-endian `u32`, failing if `len` doesn't fit.
+fn write_len(out: &mut Vec<u8>, len: usize) -> std::io::Result<()> {
+    let len = u32::try_from(len).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    out.extend_from_slice(&len.to_le_bytes());
+    Ok(())
 }
 
 struct Cursor<'a> {

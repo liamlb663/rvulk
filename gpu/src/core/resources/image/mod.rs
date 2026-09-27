@@ -1,12 +1,12 @@
 use std::ptr::NonNull;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ash::vk;
 use vk_mem::Alloc;
 
 use crate::context::Context;
 use crate::prelude::*;
-use crate::util::logging::gfx_trace;
+use crate::util::logging::{gfx_trace, gfx_warn};
 
 mod storage;
 use storage::{ImageMemorySource, OwnedImageSource, SwapchainImageSource, ImageMemorySourceGuard};
@@ -116,6 +116,7 @@ impl Image {
 
         let alloc_create_info = cfg.memory_usage.allocation_info(cfg.memory_flags);
 
+        // SAFETY: `image_info` and everything it points to outlive the call.
         let (image, allocation): (vk::Image, vk_mem::Allocation) = unsafe {
             context.allocator.vk.create_image(&image_info, &alloc_create_info)
                 .map_err(ImageCreateError::AllocationError)?
@@ -123,6 +124,8 @@ impl Image {
 
         let alloc_info = context.allocator.vk.get_allocation_info(&allocation);
 
+        // SAFETY: `context.device.physical` was enumerated from `context.instance`, which is
+        // alive.
         let mem_props = unsafe {
             context.instance.vk.get_physical_device_memory_properties(context.device.physical)
         };
@@ -163,7 +166,7 @@ impl Image {
         Ok(context.resources.images.insert(image))
     }
 
-    pub(crate) fn from_swapchain(context: &Context, vk: vk::Image, index: usize, cfg: &ImageDescription) -> Result<ImageHandle, ImageCreateError> {
+    pub(crate) fn from_swapchain(context: &Context, vk: vk::Image, index: usize, cfg: &ImageDescription) -> ImageHandle {
         let memory = Arc::new(Mutex::new(ImageMemorySource::Swapchain(
             SwapchainImageSource { image_index: index }
         )));
@@ -174,12 +177,12 @@ impl Image {
             memory
         };
 
-        Ok(context.resources.images.insert(image))
+        context.resources.images.insert(image)
     }
 
     #[must_use]
     pub fn memory_guard(&self) -> ImageMemorySourceGuard<'_> {
-        let lock = self.memory.lock().expect("Mutex to lock!");
+        let lock = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
         ImageMemorySourceGuard::from_lock(lock)
     }
 }
@@ -193,10 +196,13 @@ impl Drop for Image {
 
         match &mut **memory_guard.inner_mut() {
             ImageMemorySource::Owned(owned) => {
-                if owned.memory_description.is_mapped {
-                    owned.unmap().expect("Mapped memory source to unmap!");
+                if owned.memory_description.is_mapped && let Err(e) = owned.unmap() {
+                    gfx_warn!("Failed to unmap image {name}: {e}");
                 }
 
+                // SAFETY: the image and allocation were created together by this allocator. The
+                // arena only drops us once the GPU timeline has passed the last frame that used
+                // them.
                 unsafe {
                     owned.allocator.vk.destroy_image(self.vk, &mut owned.allocation);
                 }

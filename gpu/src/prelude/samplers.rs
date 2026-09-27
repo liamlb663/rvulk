@@ -118,6 +118,7 @@ impl SamplerInfo {
         }
     }
 
+    #[must_use]
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self

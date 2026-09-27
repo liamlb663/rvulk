@@ -29,6 +29,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
             .with(pipeline, |p| p.vk)
             .map_err(|_| CommandError::InvalidPipeline)?;
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_bind_pipeline(
                 self.recording.vk,
@@ -63,30 +65,32 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
             vk_shaders.push(vk);
         }
 
-        unsafe {
-            ext.cmd_bind_shaders(self.recording.vk, &stages, &vk_shaders);
+        // SAFETY: `self.recording` is in the recording state for the lifetime of
+        // the pass, and `stages`/`vk_shaders` are the same length.
+        unsafe { ext.cmd_bind_shaders(self.recording.vk, &stages, &vk_shaders) };
 
-            if let Some(vi_ext) = &self.context.device.ext.vertex_input_dynamic_state {
-                vi_ext.cmd_set_vertex_input(self.recording.vk, &[], &[]);
-            }
+        if let Some(vi_ext) = &self.context.device.ext.vertex_input_dynamic_state {
+            // SAFETY: `self.recording` is in the recording state.
+            unsafe { vi_ext.cmd_set_vertex_input(self.recording.vk, &[], &[]) };
         }
 
         Ok(())
     }
 
+    #[allow(clippy::multiple_unsafe_ops_per_block)]
     pub fn set_dynamic_state(&mut self, state: &DynamicState) {
         // I got a little lazy with this function
         let cmd = self.recording.vk;
         let dev = &self.context.device.vk;
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it. Every command below only sets dynamic state.
         unsafe {
             if let Some(v) = state.viewport {
-                let vk_v: vk::Viewport = v.into();
-                dev.cmd_set_viewport_with_count(cmd, &[vk_v]);
+                dev.cmd_set_viewport_with_count(cmd, &[v.into()]);
             }
             if let Some(s) = state.scissor {
-                let vk_s: vk::Rect2D = s.into();
-                dev.cmd_set_scissor_with_count(cmd, &[vk_s]);
+                dev.cmd_set_scissor_with_count(cmd, &[s.into()]);
             }
             if let Some(w) = state.line_width {
                 dev.cmd_set_line_width(cmd, w);
@@ -122,16 +126,12 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
                 dev.cmd_set_stencil_test_enable(cmd, e);
             }
             if let Some(s) = &state.stencil_op {
-                dev.cmd_set_stencil_op(
-                    cmd, vk::StencilFaceFlags::FRONT,
-                    s.front.fail_op.into(), s.front.pass_op.into(),
-                    s.front.depth_fail_op.into(), s.front.compare_op.into(),
-                );
-                dev.cmd_set_stencil_op(
-                    cmd, vk::StencilFaceFlags::BACK,
-                    s.back.fail_op.into(), s.back.pass_op.into(),
-                    s.back.depth_fail_op.into(), s.back.compare_op.into(),
-                );
+                for (face, op) in [(vk::StencilFaceFlags::FRONT, &s.front), (vk::StencilFaceFlags::BACK, &s.back)] {
+                    dev.cmd_set_stencil_op(
+                        cmd, face,
+                        op.fail_op.into(), op.pass_op.into(), op.depth_fail_op.into(), op.compare_op.into(),
+                    );
+                }
             }
             if let Some(e) = state.rasterizer_discard_enable {
                 dev.cmd_set_rasterizer_discard_enable(cmd, e);
@@ -149,14 +149,12 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
                 }
                 if let Some(s) = state.rasterization_samples {
                     let samples: vk::SampleCountFlags = s.into();
-                    ext3.cmd_set_rasterization_samples(cmd, samples);
                     let mask = state.sample_mask.unwrap_or(u32::MAX);
+                    ext3.cmd_set_rasterization_samples(cmd, samples);
                     ext3.cmd_set_sample_mask(cmd, samples, &[mask]);
                 }
                 if let Some(enables) = &state.color_blend_enables {
-                    let vk_enables: Vec<vk::Bool32> = enables.iter()
-                        .map(|&e| if e { vk::TRUE } else { vk::FALSE })
-                        .collect();
+                    let vk_enables: Vec<vk::Bool32> = enables.iter().map(|&e| e.into()).collect();
                     ext3.cmd_set_color_blend_enable(cmd, 0, &vk_enables);
                 }
                 if let Some(equations) = &state.color_blend_equations {
@@ -173,9 +171,7 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
                     ext3.cmd_set_color_blend_equation(cmd, 0, &vk_equations);
                 }
                 if let Some(masks) = &state.color_write_masks {
-                    let vk_masks: Vec<vk::ColorComponentFlags> = masks.iter()
-                        .map(|&m| m.into())
-                        .collect();
+                    let vk_masks: Vec<vk::ColorComponentFlags> = masks.iter().map(|&m| m.into()).collect();
                     ext3.cmd_set_color_write_mask(cmd, 0, &vk_masks);
                 }
                 if let Some(e) = state.alpha_to_coverage_enable {
@@ -192,6 +188,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         if let Some(vi_ext) = &self.context.device.ext.vertex_input_dynamic_state {
             let bindings = layout.to_vk_bindings_2ext();
             let attributes = layout.to_vk_attributes_2ext();
+            // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+            // synchronises it.
             unsafe { vi_ext.cmd_set_vertex_input(self.recording.vk, &bindings, &attributes); }
         }
     }
@@ -212,6 +210,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
             .collect::<Result<_, _>>()
             .map_err(|_| CommandError::InvalidDescriptorSet)?;
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_bind_descriptor_sets(
                 self.recording.vk,
@@ -233,6 +233,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         offset: u32,
         data: &T,
     ) -> Result<(), CommandError> {
+        // SAFETY: `data` is a live reference to `size_of::<T>()` bytes. Callers must pass a
+        // type without padding (plain `#[repr(C)]` data), or uninitialised bytes are read.
         let bytes = unsafe {
             std::slice::from_raw_parts(std::ptr::from_ref::<T>(data).cast::<u8>(), std::mem::size_of::<T>())
         };
@@ -251,6 +253,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
             .with(layout, |l| l.vk)
             .map_err(|_| CommandError::InvalidLayout)?;
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_push_constants(
                 self.recording.vk,
@@ -274,6 +278,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
             .with(buffer, |b| b.vk)
             .map_err(|_| CommandError::InvalidBuffer)?;
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_bind_vertex_buffers(
                 self.recording.vk,
@@ -296,6 +302,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
             .with(buffer, |b| b.vk)
             .map_err(|_| CommandError::InvalidBuffer)?;
 
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_bind_index_buffer(
                 self.recording.vk,
@@ -309,6 +317,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
     }
 
     pub fn draw(&mut self, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) {
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_draw(
                 self.recording.vk,
@@ -328,6 +338,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         vertex_offset: i32,
         first_instance: u32,
     ) {
+        // SAFETY: `self.recording` is in the recording state, and `&mut self` externally
+        // synchronises it.
         unsafe {
             self.context.device.vk.cmd_draw_indexed(
                 self.recording.vk,
@@ -343,6 +355,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
 impl Drop for RenderPass<'_, '_> {
     fn drop(&mut self) {
+        // SAFETY: `RenderPass` is only created by `Recording::begin_rendering`, so rendering is
+        // active and ends exactly once, here.
         unsafe { self.context.device.vk.cmd_end_rendering(self.recording.vk); }
     }
 }
@@ -411,14 +425,12 @@ pub(super) fn get_depth_stencil_attachments<'a>(
     ),
     CommandError
 > {
-    let cfg = match rt.render_config.depth_stencil.as_ref() {
-        Some(cfg) => cfg,
-        None => return Ok((None, None)),
+    let Some(cfg) = rt.render_config.depth_stencil.as_ref() else {
+        return Ok((None, None));
     };
 
-    let bind = match rt.depth_stencil.as_ref() {
-        Some(bind) => bind,
-        None => return Ok((None, None)),
+    let Some(bind) = rt.depth_stencil.as_ref() else {
+        return Ok((None, None));
     };
 
     let image_view = rs.image_views

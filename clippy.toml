@@ -1,0 +1,7 @@
+# Clippy lint settings
+#
+# Tests are allowed to fail loudly, so these exempt `#[test]` and `#[cfg(test)]` modules.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+

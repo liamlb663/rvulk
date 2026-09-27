@@ -57,13 +57,8 @@ impl GraphicsPipeline {
                 ShaderStage::Compute  => false,
             })
             .map(|(s, entry)| {
-                let stage_flag = match s.stage {
-                    ShaderStage::Vertex   => vk::ShaderStageFlags::VERTEX,
-                    ShaderStage::Fragment => vk::ShaderStageFlags::FRAGMENT,
-                    ShaderStage::Compute  => vk::ShaderStageFlags::COMPUTE,
-                };
                 vk::PipelineShaderStageCreateInfo::default()
-                    .stage(stage_flag)
+                    .stage(s.stage.into())
                     .module(s.vk)
                     .name(entry.as_c_str())
             })
@@ -73,101 +68,37 @@ impl GraphicsPipeline {
         let vk_dynamic_states = info.dynamic_state.to_vk_states();
 
         // Pre-raster state
-        let vk_bindings: Vec<vk::VertexInputBindingDescription>;
-        let vk_attributes: Vec<vk::VertexInputAttributeDescription>;
-
-        let vertex_input = if let Some(layout) = &info.vertex_input {
-            vk_bindings = layout.to_vk_bindings();
-            vk_attributes = layout.to_vk_attributes();
-            vk::PipelineVertexInputStateCreateInfo::default()
-                .vertex_binding_descriptions(&vk_bindings)
-                .vertex_attribute_descriptions(&vk_attributes)
-        } else {
-            vk_bindings = Vec::new();
-            vk_attributes = Vec::new();
-            vk::PipelineVertexInputStateCreateInfo::default()
-                .vertex_binding_descriptions(&vk_bindings)
-                .vertex_attribute_descriptions(&vk_attributes)
-        };
+        let (vk_bindings, vk_attributes) = info.vertex_input.as_ref()
+            .map(|layout| (layout.to_vk_bindings(), layout.to_vk_attributes()))
+            .unwrap_or_default();
+        let vertex_input = vk::PipelineVertexInputStateCreateInfo::default()
+            .vertex_binding_descriptions(&vk_bindings)
+            .vertex_attribute_descriptions(&vk_attributes);
 
         let input_assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
             .topology(info.topology.into())
             .primitive_restart_enable(false);
 
-        let vp_count = u32::from(!vk_dynamic_states.contains(&vk::DynamicState::VIEWPORT_WITH_COUNT));
-        let sc_count = u32::from(!vk_dynamic_states.contains(&vk::DynamicState::SCISSOR_WITH_COUNT));
-
         let viewport_state = vk::PipelineViewportStateCreateInfo::default()
-            .viewport_count(vp_count)
-            .scissor_count(sc_count);
+            .viewport_count(u32::from(!vk_dynamic_states.contains(&vk::DynamicState::VIEWPORT_WITH_COUNT)))
+            .scissor_count(u32::from(!vk_dynamic_states.contains(&vk::DynamicState::SCISSOR_WITH_COUNT)));
 
-        let rs = &info.rasterization;
-        let (bias_enable, bias_constant, bias_clamp, bias_slope) = match rs.depth_bias {
-            Some(b) => (true, b.constant_factor, b.clamp, b.slope_factor),
-            None    => (false, 0.0, 0.0, 0.0),
-        };
-        let rasterization = vk::PipelineRasterizationStateCreateInfo::default()
-            .polygon_mode(rs.polygon_mode.into())
-            .cull_mode(rs.cull_mode.into())
-            .front_face(rs.front_face.into())
-            .line_width(rs.line_width)
-            .depth_clamp_enable(rs.depth_clamp)
-            .depth_bias_enable(bias_enable)
-            .depth_bias_constant_factor(bias_constant)
-            .depth_bias_clamp(bias_clamp)
-            .depth_bias_slope_factor(bias_slope)
-            .rasterizer_discard_enable(false);
+        let rasterization = rasterization_state(&info.rasterization);
 
         // Fragment shader state
-        let depth_stencil = info.depth_stencil.as_ref().map(|ds| {
-            let (bounds_test, min_depth_bounds, max_depth_bounds) = match ds.depth_bounds {
-                Some((min, max)) => (true, min, max),
-                None             => (false, 0.0, 1.0),
-            };
-            vk::PipelineDepthStencilStateCreateInfo::default()
-                .depth_test_enable(ds.depth_test)
-                .depth_write_enable(ds.depth_write)
-                .depth_compare_op(ds.depth_compare.into())
-                .depth_bounds_test_enable(bounds_test)
-                .min_depth_bounds(min_depth_bounds)
-                .max_depth_bounds(max_depth_bounds)
-                .stencil_test_enable(ds.stencil_test)
-                .front(ds.front.into())
-                .back(ds.back.into())
-        });
+        let depth_stencil = info.depth_stencil.as_ref().map(depth_stencil_state);
 
         // Fragment output state
-        let ms = &info.multisample;
-        let (sample_shading_enable, min_sample_shading) = match ms.sample_shading {
-            Some(v) => (true, v),
-            None    => (false, 0.0),
-        };
-        let multisample = vk::PipelineMultisampleStateCreateInfo::default()
-            .rasterization_samples(ms.samples.into())
-            .sample_shading_enable(sample_shading_enable)
-            .min_sample_shading(min_sample_shading);
+        let multisample = multisample_state(&info.multisample);
 
         let vk_attachments: Vec<vk::PipelineColorBlendAttachmentState> = info.color_blend
-            .attachments.iter().map(|a| {
-                vk::PipelineColorBlendAttachmentState::default()
-                    .blend_enable(a.blend_enable)
-                    .src_color_blend_factor(a.src_color.into())
-                    .dst_color_blend_factor(a.dst_color.into())
-                    .color_blend_op(a.color_op.into())
-                    .src_alpha_blend_factor(a.src_alpha.into())
-                    .dst_alpha_blend_factor(a.dst_alpha.into())
-                    .alpha_blend_op(a.alpha_op.into())
-                    .color_write_mask(a.write_mask.into())
-            })
-            .collect();
+            .attachments.iter().map(color_blend_attachment).collect();
         let color_blend = vk::PipelineColorBlendStateCreateInfo::default()
             .logic_op_enable(false)
             .attachments(&vk_attachments)
             .blend_constants(info.color_blend.blend_constants);
 
-        let color_formats: Vec<vk::Format> = info.rendering.color_formats.iter()
-            .map(|&f| f.into())
-            .collect();
+        let color_formats: Vec<vk::Format> = info.rendering.color_formats.iter().map(|&f| f.into()).collect();
         let mut rendering_info = vk::PipelineRenderingCreateInfo::default()
             .color_attachment_formats(&color_formats)
             .depth_attachment_format(info.rendering.depth_format.map_or(vk::Format::UNDEFINED, vk::Format::from))
@@ -182,20 +113,15 @@ impl GraphicsPipeline {
             .flags(stages.unwrap_or_default().into());
 
         // Compose create info — only attach state belonging to the active stages
-        let flags = if info.library_stages.is_library() {
-            vk::PipelineCreateFlags::LIBRARY_KHR
-        } else {
-            vk::PipelineCreateFlags::empty()
-        };
-
         let mut create_info = vk::GraphicsPipelineCreateInfo::default()
-            .flags(flags)
             .stages(&shader_stages)
             .dynamic_state(&dynamic_state)
             .layout(vk_layout);
 
         if info.library_stages.is_library() {
-            create_info = create_info.push_next(&mut library_create_info);
+            create_info = create_info
+                .flags(vk::PipelineCreateFlags::LIBRARY_KHR)
+                .push_next(&mut library_create_info);
         }
 
         if has_pre_raster {
@@ -218,18 +144,10 @@ impl GraphicsPipeline {
 
         create_info = create_info.push_next(&mut rendering_info);
 
-        let pipeline = unsafe {
-            context.device.vk
-                .create_graphics_pipelines(
-                    cache.map_or(vk::PipelineCache::null(), super::cache::PipelineCache::vk_pipeline_cache),
-                    &[create_info],
-                    None,
-                )
-                .map_err(|(_, e)| GraphicsPipelineError::Create(e))?
-        };
+        let pipeline = create_pipeline(context, cache, &create_info)?;
 
         let gfx_pipeline = Self {
-            vk: pipeline[0],
+            vk: pipeline,
             device: Arc::clone(&context.device),
             name: info.name.clone(),
         };
@@ -263,18 +181,10 @@ impl GraphicsPipeline {
             .layout(vk_layout)
             .push_next(&mut library_link_info);
 
-        let pipeline = unsafe {
-            context.device.vk
-                .create_graphics_pipelines(
-                    cache.map_or(vk::PipelineCache::null(), super::cache::PipelineCache::vk_pipeline_cache),
-                    &[create_info],
-                    None,
-                )
-                .map_err(|(_, e)| GraphicsPipelineError::Create(e))?
-        };
+        let pipeline = create_pipeline(context, cache, &create_info)?;
 
         Ok(Self {
-            vk: pipeline[0],
+            vk: pipeline,
             device: Arc::clone(&context.device),
             name: None,
         })
@@ -310,8 +220,86 @@ impl GraphicsPipeline {
 
 impl Drop for GraphicsPipeline {
     fn drop(&mut self) {
+        // SAFETY: `self.vk` was created from `self.device`, which we keep alive. The arena only
+        // drops us once the GPU timeline has passed the last frame that used it.
         unsafe { self.device.vk.destroy_pipeline(self.vk, None); }
     }
+}
+
+fn create_pipeline(
+    context: &Context,
+    cache: Option<&PipelineCache>,
+    create_info: &vk::GraphicsPipelineCreateInfo,
+) -> Result<vk::Pipeline, GraphicsPipelineError> {
+    // SAFETY: `create_info` and everything it points to outlive the call.
+    let pipelines = unsafe {
+        context.device.vk.create_graphics_pipelines(
+            cache.map_or(vk::PipelineCache::null(), PipelineCache::vk_pipeline_cache),
+            std::slice::from_ref(create_info),
+            None,
+        )
+    }
+    .map_err(|(_, e)| GraphicsPipelineError::Create(e))?;
+
+    Ok(pipelines[0])
+}
+
+fn rasterization_state(rs: &RasterizationState) -> vk::PipelineRasterizationStateCreateInfo<'static> {
+    let (bias_enable, bias_constant, bias_clamp, bias_slope) = match rs.depth_bias {
+        Some(b) => (true, b.constant_factor, b.clamp, b.slope_factor),
+        None    => (false, 0.0, 0.0, 0.0),
+    };
+    vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(rs.polygon_mode.into())
+        .cull_mode(rs.cull_mode.into())
+        .front_face(rs.front_face.into())
+        .line_width(rs.line_width)
+        .depth_clamp_enable(rs.depth_clamp)
+        .depth_bias_enable(bias_enable)
+        .depth_bias_constant_factor(bias_constant)
+        .depth_bias_clamp(bias_clamp)
+        .depth_bias_slope_factor(bias_slope)
+        .rasterizer_discard_enable(false)
+}
+
+fn depth_stencil_state(ds: &DepthStencilState) -> vk::PipelineDepthStencilStateCreateInfo<'static> {
+    let (bounds_test, min_depth_bounds, max_depth_bounds) = match ds.depth_bounds {
+        Some((min, max)) => (true, min, max),
+        None             => (false, 0.0, 1.0),
+    };
+    vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(ds.depth_test)
+        .depth_write_enable(ds.depth_write)
+        .depth_compare_op(ds.depth_compare.into())
+        .depth_bounds_test_enable(bounds_test)
+        .min_depth_bounds(min_depth_bounds)
+        .max_depth_bounds(max_depth_bounds)
+        .stencil_test_enable(ds.stencil_test)
+        .front(ds.front.into())
+        .back(ds.back.into())
+}
+
+fn multisample_state(ms: &MultisampleState) -> vk::PipelineMultisampleStateCreateInfo<'static> {
+    let (sample_shading_enable, min_sample_shading) = match ms.sample_shading {
+        Some(v) => (true, v),
+        None    => (false, 0.0),
+    };
+    vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(ms.samples.into())
+        .sample_shading_enable(sample_shading_enable)
+        .min_sample_shading(min_sample_shading)
+}
+
+fn color_blend_attachment(a: &ColorBlendAttachment) -> vk::PipelineColorBlendAttachmentState {
+    vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(a.blend_enable)
+        .src_color_blend_factor(a.src_color.into())
+        .dst_color_blend_factor(a.dst_color.into())
+        .color_blend_op(a.color_op.into())
+        .src_alpha_blend_factor(a.src_alpha.into())
+        .dst_alpha_blend_factor(a.dst_alpha.into())
+        .alpha_blend_op(a.alpha_op.into())
+        .color_write_mask(a.write_mask.into())
 }
 
 pub struct GraphicsPipelineBuilder {
@@ -412,6 +400,7 @@ impl GraphicsPipelineBuilder {
         self
     }
 
+    #[must_use]
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
