@@ -16,6 +16,7 @@ use gpu::{
         commands::{
             buffer::CommandError,
             pool::CommandPoolError,
+            recording::Recording,
             submit::{SubmitInfo, SubmitError},
         },
         sync::{
@@ -54,8 +55,6 @@ pub enum RenderError {
     Recreate(#[from] ScreenPresenterCreateError),
     #[error("Semaphore error: {0}")]
     Semaphore(#[from] SemaphoreError),
-    #[error("Failed to recreate frame sync: {0}")]
-    FrameSyncRecreate(FrameSyncCreateError),
     #[cfg(feature = "imgui")]
     #[error("ImGui render error: {0}")]
     Imgui(String),
@@ -79,8 +78,9 @@ impl Renderer {
     pub fn new(
         ctx: Arc<Context>,
         presenter: ScreenPresenter,
+        frames_in_flight: u32,
     ) -> Result<Self, RendererCreateError> {
-        let frame_sync = FrameSync::new(&ctx)?;
+        let frame_sync = FrameSync::new(&ctx, frames_in_flight, presenter.desc.image_count)?;
         Ok(Self { ctx, presenter, frame_sync, frame_index: 0 })
     }
 
@@ -94,58 +94,35 @@ impl Renderer {
         imgui: &mut Imgui,
         frame_graph: &mut FrameGraph,
     ) -> Result<FrameOutcome, RenderError> {
-        if self.presenter.needs_recreate() {
-            let fb = window.get_framebuffer_size();
-            self.ctx.device.wait_idle();
-            self.frame_sync.reset_semaphores(&self.ctx)?;
-            // SAFETY: `wait_idle` above guarantees the GPU is no longer using the old
-            // swapchain.
-            unsafe {
-                let _ = self.presenter.recreate(&ScreenPresenterRecreateInfo {
-                    extent: Some(fb),
-                    ..Default::default()
-                });
-            };
+        let mut recorded = false;
+        let outcome = self.frame(window, |rec, acquired| {
+            recorded = true;
+            frame_graph.execute(rec, acquired)?;
+            imgui.render(rec, acquired.image, acquired.view, acquired.extent)
+                .map_err(|e| RenderError::Imgui(e.to_string()))
+        })?;
+        if !recorded {
             imgui.discard_frame();
-            return Ok(FrameOutcome::Recreated { new_extent: fb });
         }
-
-        if self.presenter.is_suspended() {
-            imgui.discard_frame();
-            return Ok(FrameOutcome::Skipped);
-        }
-
-        let acquired = match self.presenter.acquire_image(
-            u64::MAX,
-            &AcquireSync::Binary(&self.frame_sync.image_available),
-        ) {
-            Ok(img) => img,
-            Err(PresentError::OutOfDate | PresentError::SurfaceLost) => {
-                imgui.discard_frame();
-                return Ok(FrameOutcome::Skipped);
-            }
-            Err(e) => return Err(RenderError::Present(e)),
-        };
-
-        record_and_submit_imgui(
-            &self.ctx,
-            &mut self.frame_sync,
-            frame_graph,
-            &acquired,
-            imgui,
-        )?;
-
-        let _ = self.presenter.present(acquired, &self.frame_sync.render_finished);
-        self.frame_index = self.frame_index.wrapping_add(1);
-        Ok(FrameOutcome::Presented)
+        Ok(outcome)
     }
 
     pub fn render(&mut self, window: &Window, frame_graph: &mut FrameGraph) -> Result<FrameOutcome, RenderError> {
+        self.frame(window, |rec, acquired| Ok(frame_graph.execute(rec, acquired)?))
+    }
+
+    fn frame(
+        &mut self,
+        window: &Window,
+        record: impl FnOnce(&mut Recording<'_>, &AcquiredImage) -> Result<(), RenderError>,
+    ) -> Result<FrameOutcome, RenderError> {
         if self.presenter.needs_recreate() {
             let fb = window.get_framebuffer_size();
 
             self.ctx.device.wait_idle();
-            self.frame_sync.reset_semaphores(&self.ctx)?;
+            if let Some(last) = self.frame_sync.last_submission() {
+                self.ctx.resources.free_ready(last);
+            }
 
             // SAFETY: `wait_idle` above guarantees the GPU is no longer using the old
             // swapchain.
@@ -155,9 +132,7 @@ impl Renderer {
                     ..Default::default()
                 })?;
             };
-
-            self.frame_sync = FrameSync::new(&self.ctx)
-                .map_err(RenderError::FrameSyncRecreate)?;
+            self.frame_sync.reset_semaphores(&self.ctx, self.presenter.desc.image_count)?;
 
             return Ok(FrameOutcome::Recreated { new_extent: fb });
         }
@@ -166,9 +141,13 @@ impl Renderer {
             return Ok(FrameOutcome::Skipped);
         }
 
+        let slot_count = self.frame_sync.slots.len();
+        let slot = &mut self.frame_sync.slots[self.frame_index % slot_count];
+        slot.in_flight.wait(u64::MAX)?;
+
         let acquired = match self.presenter.acquire_image(
             u64::MAX,
-            &AcquireSync::Binary(&self.frame_sync.image_available),
+            &AcquireSync::Binary(&slot.image_available),
         ) {
             Ok(img) => img,
             Err(PresentError::OutOfDate | PresentError::SurfaceLost) => {
@@ -177,16 +156,43 @@ impl Renderer {
             Err(e) => return Err(RenderError::Present(e)),
         };
 
-        record_and_submit(
-            &self.ctx,
-            &mut self.frame_sync,
-            frame_graph,
-            &acquired,
-        )?;
+        slot.cmd_pool.reset()?;
+        let mut cbs = slot.cmd_pool.buffers_mut();
+        let mut rec = cbs.get(0).begin(&self.ctx)?;
+        record(&mut rec, &acquired)?;
+        let cb_done = rec.end()?;
 
-        let _ = self.presenter.present(acquired, &self.frame_sync.render_finished);
+        let render_finished = &self.frame_sync.render_finished[acquired.index as usize];
 
+        slot.in_flight.reset()?;
+        slot.submission = Some(self.ctx.resources.begin_submission());
+        self.ctx.device.queues
+            .get_queue(QueueType::Graphics)
+            .submit(
+                &self.ctx.device,
+                &[SubmitInfo {
+                    wait_semaphores:   &[WaitSemaphore::Binary(
+                        &slot.image_available,
+                        PipelineStages::COLOR_ATTACHMENT_OUTPUT,
+                    )],
+                    command_buffers:   &[&cb_done],
+                    signal_semaphores: &[SignalSemaphore::Binary(
+                        render_finished,
+                        PipelineStages::COLOR_ATTACHMENT_OUTPUT,
+                    )],
+                }],
+                Some(&slot.in_flight),
+            )?;
+
+        let _ = self.presenter.present(acquired, render_finished);
         self.frame_index = self.frame_index.wrapping_add(1);
+
+        let next = &self.frame_sync.slots[self.frame_index % slot_count];
+        next.in_flight.wait(u64::MAX)?;
+        if let Some(completed) = next.submission {
+            self.ctx.resources.free_ready(completed);
+        }
+
         Ok(FrameOutcome::Presented)
     }
 }
@@ -195,83 +201,5 @@ impl Drop for Renderer {
     fn drop(&mut self) {
         let () = self.ctx.device.wait_idle();
     }
-}
-
-#[cfg(feature = "imgui")]
-fn record_and_submit_imgui(
-    ctx: &Context,
-    frame_sync: &mut FrameSync,
-    frame_graph: &mut FrameGraph,
-    acquired: &AcquiredImage,
-    imgui: &mut Imgui,
-) -> Result<(), RenderError> {
-    frame_sync.in_flight.wait(u64::MAX)?;
-    frame_sync.in_flight.reset()?;
-    frame_sync.cmd_pool.reset()?;
-
-    let mut cbs = frame_sync.cmd_pool.buffers_mut();
-    let mut rec = cbs.get(0).begin(ctx)?;
-
-    frame_graph.execute(&mut rec, acquired)?;
-    imgui.render(&mut rec, acquired.image, acquired.view, acquired.extent)
-        .map_err(|e| RenderError::Imgui(e.to_string()))?;
-
-    let cb_done = rec.end()?;
-
-    ctx.device.queues
-        .get_queue(QueueType::Graphics)
-        .submit(
-            &ctx.device,
-            &[SubmitInfo {
-                wait_semaphores:   &[WaitSemaphore::Binary(
-                    &frame_sync.image_available,
-                    PipelineStages::COLOR_ATTACHMENT_OUTPUT,
-                )],
-                command_buffers:   &[&cb_done],
-                signal_semaphores: &[SignalSemaphore::Binary(
-                    &frame_sync.render_finished,
-                    PipelineStages::COLOR_ATTACHMENT_OUTPUT,
-                )],
-            }],
-            Some(&frame_sync.in_flight),
-        )?;
-
-    Ok(())
-}
-
-fn record_and_submit(
-    ctx: &Context,
-    frame_sync: &mut FrameSync,
-    frame_graph: &mut FrameGraph,
-    acquired: &AcquiredImage,
-) -> Result<(), RenderError> {
-    frame_sync.in_flight.wait(u64::MAX)?;
-    frame_sync.in_flight.reset()?;
-    frame_sync.cmd_pool.reset()?;
-
-    let mut cbs = frame_sync.cmd_pool.buffers_mut();
-    let mut rec = cbs.get(0).begin(ctx)?;
-    frame_graph.execute(&mut rec, acquired)?;
-    let cb_done = rec.end()?;
-
-    ctx.device.queues
-        .get_queue(QueueType::Graphics)
-        .submit(
-            &ctx.device,
-            &[SubmitInfo {
-                wait_semaphores:   &[WaitSemaphore::Binary(
-                    &frame_sync.image_available,
-                    PipelineStages::COLOR_ATTACHMENT_OUTPUT,
-                )],
-                command_buffers:   &[&cb_done],
-                signal_semaphores: &[SignalSemaphore::Binary(
-                    &frame_sync.render_finished,
-                    PipelineStages::COLOR_ATTACHMENT_OUTPUT,
-                )],
-            }],
-            Some(&frame_sync.in_flight),
-        )?;
-
-    Ok(())
 }
 

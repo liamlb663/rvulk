@@ -1,5 +1,21 @@
 use std::sync::Arc;
-use crate::{prelude::*, core::{resources::{image::{Image, ImageCreateError}, image_view::{ImageView, ImageViewCreateInfo, ImageViewError}}, sync::semaphore::BinarySemaphore}};
+use crate::{
+    prelude::*,
+    core::{
+        resources::{
+            image::{
+                Image,
+                ImageCreateError
+            },
+            image_view::{
+                ImageView,
+                ImageViewCreateInfo,
+                ImageViewError
+            }
+        },
+        sync::semaphore::BinarySemaphore
+    }
+};
 
 use ash::vk;
 
@@ -173,7 +189,7 @@ impl SwapchainBundle {
         let resources = &context.resources;
 
         for view in self.image_views.clone() {
-            let _ = resources.image_views.destroy(view, 0);
+            let _ = resources.image_views.destroy(view);
         }
         self.image_views.clear();
 
@@ -186,7 +202,7 @@ impl SwapchainBundle {
         }
 
         for image in self.images.clone() {
-            let _ = resources.images.destroy(image, 0);
+            let _ = resources.images.destroy(image);
         }
         self.images.clear();
     }
@@ -275,7 +291,8 @@ impl ScreenPresenter {
             old_swapchain,
         ) {
             Ok((bundle, desc)) => {
-                self.bundle = bundle;
+                let mut old = std::mem::replace(&mut self.bundle, bundle);
+                old.destroy(&self.context, &self.swapchain_loader);
                 self.desc = desc;
                 self.needs_recreate = false;
                 self.suspended = false;

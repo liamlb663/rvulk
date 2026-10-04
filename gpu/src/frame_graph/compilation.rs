@@ -1,6 +1,37 @@
 use std::collections::VecDeque;
 
-use super::{VirtualImageDesc, ImageHandle, ImageViewHandle, DescriptorSetHandle, SamplerHandle, DescriptorPoolHandle, PipelineLayoutHandle, ResourceAllocError, DescriptorPoolSize, DescriptorType, DescriptorPoolInfo, sampled_image_binding, storage_image_binding, ImageUsage, DescriptorSetInfo, ResourceNode, VirtualResourceDesc, DescriptorWrite, ImageLayout, VirtualBufferDesc, BufferHandle, ResourceLifetime, ResourceId, PassId, FrameGraphLayout, ResourceAccess, ImageBarrier, PassNode, SyncPoint, CommandError};
+use super::{
+    VirtualImageDesc,
+    ImageHandle,
+    ImageViewHandle,
+    DescriptorSetHandle,
+    SamplerHandle,
+    DescriptorPoolHandle,
+    PipelineLayoutHandle,
+    ResourceAllocError,
+    DescriptorPoolSize,
+    DescriptorType,
+    DescriptorPoolInfo,
+    sampled_image_binding,
+    storage_image_binding,
+    ImageUsage,
+    DescriptorSetInfo,
+    ResourceNode,
+    VirtualResourceDesc,
+    DescriptorWrite,
+    ImageLayout,
+    VirtualBufferDesc,
+    BufferHandle,
+    ResourceLifetime,
+    ResourceId,
+    PassId,
+    FrameGraphLayout,
+    ResourceAccess,
+    ImageBarrier,
+    PassNode,
+    SyncPoint,
+    CommandError
+};
 
 use crate::context::Context;
 use crate::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
@@ -103,9 +134,9 @@ impl GraphDescriptors {
 
     pub(super) fn destroy(&self, ctx: &Context) {
         if let Some(pools) = &self.pools {
-            let _ = ctx.resources.pipeline_layouts.destroy(pools.sampled_layout, 0);
-            let _ = ctx.resources.pipeline_layouts.destroy(pools.storage_layout, 0);
-            let _ = ctx.resources.descriptor_pools.destroy(pools.pool, 0);
+            let _ = ctx.resources.pipeline_layouts.destroy(pools.sampled_layout);
+            let _ = ctx.resources.pipeline_layouts.destroy(pools.storage_layout);
+            let _ = ctx.resources.descriptor_pools.destroy(pools.pool);
         }
     }
 }
@@ -378,6 +409,14 @@ pub fn build_pass_barriers(
     order: &[PassId],
     compiled: &CompiledResources,
 ) -> Vec<Vec<ImageBarrier>> {
+    let mut previous_frame: Vec<Option<ResourceAccess>> = vec![None; compiled.nodes.len()];
+    for &pass_id in order {
+        let pass = &passes[pass_id.0];
+        for access in pass.reads.iter().chain(pass.writes.iter()) {
+            previous_frame[access.resource.0] = Some(*access);
+        }
+    }
+
     let mut current_state: Vec<Option<ResourceAccess>> = vec![None; compiled.nodes.len()];
     let mut all_barriers = Vec::with_capacity(order.len());
 
@@ -399,7 +438,7 @@ pub fn build_pass_barriers(
             if needs_barrier {
                 let src = current_state[idx].unwrap_or(ResourceAccess {
                     resource: access.resource,
-                    sync: SyncPoint::NONE,
+                    sync: previous_frame[idx].map_or(SyncPoint::NONE, |last| last.sync),
                     layout: ImageLayout::Undefined,
                 });
                 barriers.push(get_image_barrier(img.image, &img.desc, &src, access));

@@ -14,6 +14,13 @@ pub struct Imgui {
     ctx:          imgui::Context,
     renderer:     Renderer,
     color_format: ImageFormat,
+    gpu_ctx:      Arc<Context>,
+}
+
+impl Drop for Imgui {
+    fn drop(&mut self) {
+        self.gpu_ctx.device.wait_idle();
+    }
 }
 
 impl Imgui {
@@ -39,7 +46,7 @@ impl Imgui {
             Some(Options { in_flight_frames: 2, ..Default::default() }),
         )?;
 
-        Ok(Self { ctx: imgui_ctx, renderer, color_format })
+        Ok(Self { ctx: imgui_ctx, renderer, color_format, gpu_ctx: Arc::clone(ctx) })
     }
 
     pub fn start(&mut self, window: &Window, delta_time: f32) -> &mut imgui::Ui {
@@ -96,7 +103,7 @@ impl Imgui {
             src_stage:   PipelineStages::COLOR_ATTACHMENT_OUTPUT,
             src_access:  AccessFlags::NONE,
             dst_stage:   PipelineStages::COLOR_ATTACHMENT_OUTPUT,
-            dst_access:  AccessFlags::COLOR_ATTACHMENT_WRITE,
+            dst_access:  AccessFlags::COLOR_ATTACHMENT_READ | AccessFlags::COLOR_ATTACHMENT_WRITE,
             base_mip: 0, mip_count: 1, base_layer: 0, layer_count: 1,
         }]).map_err(&map_err)?;
 

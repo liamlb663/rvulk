@@ -152,9 +152,9 @@ impl FrameResources {
     }
 
     fn destroy(self, resources: &ResourceStore) {
-        let _ = resources.image_views.destroy(self.image_view, 0);
-        let _ = resources.images.destroy(self.image, 0);
-        let _ = resources.buffers.destroy(self.buffer, 0);
+        let _ = resources.image_views.destroy(self.image_view);
+        let _ = resources.images.destroy(self.image);
+        let _ = resources.buffers.destroy(self.buffer);
 
         drop(self.pool);
         drop(self.copy_finished);

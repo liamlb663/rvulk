@@ -1,6 +1,7 @@
 use std::marker::PhantomData;
+use std::sync::Arc;
 
-use gpu::prelude::*;
+use gpu::{context::Context, prelude::*};
 
 use crate::{DrawCall, ResourceError, ResourceManager};
 
@@ -17,6 +18,7 @@ pub enum MeshCreateError {
 }
 
 pub struct Mesh<V> {
+    ctx:           Arc<Context>,
     vertex_buffer: BufferHandle,
     index_buffer:  BufferHandle,
     index_count:   u32,
@@ -55,6 +57,7 @@ impl<V: Copy + 'static> Mesh<V> {
         )?;
 
         Ok(Self {
+            ctx: Arc::clone(rm.ctx()),
             vertex_buffer,
             index_buffer,
             index_count,
@@ -78,5 +81,12 @@ impl<V: Copy + 'static> Mesh<V> {
     pub fn index_buffer(&self)  -> BufferHandle { self.index_buffer }
     #[inline] #[must_use]
     pub fn index_count(&self)   -> u32          { self.index_count }
+}
+
+impl<V> Drop for Mesh<V> {
+    fn drop(&mut self) {
+        let _ = self.ctx.resources.buffers.destroy(self.vertex_buffer);
+        let _ = self.ctx.resources.buffers.destroy(self.index_buffer);
+    }
 }
 

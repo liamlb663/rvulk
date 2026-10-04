@@ -116,7 +116,7 @@ impl ResourceManager {
                 .copy(&self.ctx, staging, handle, size)?;
 
             // there is a fence in copy making this safe
-            self.ctx.resources.buffers.destroy_next(staging)?;
+            self.ctx.resources.buffers.destroy(staging)?;
         }
 
         Ok(handle)

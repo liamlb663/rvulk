@@ -1,4 +1,6 @@
 use std::marker::PhantomData;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::{MappedRwLockReadGuard, MappedRwLockWriteGuard, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use slotmap::{Key, SlotMap};
@@ -66,20 +68,16 @@ pub enum ArenaError {
 pub struct Arena<K: Key, V: Send + Sync + 'static> {
     map: RwLock<SlotMap<K, Entry<V>>>,
     pending_free: Mutex<DestroyQueue<K>>,
-}
-
-impl<K: Key, V: Send + Sync + 'static> Default for Arena<K, V> {
-    fn default() -> Self {
-        Self::new()
-    }
+    next_submission: Arc<AtomicU64>,
 }
 
 impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
     #[must_use]
-    pub fn new() -> Self {
+    pub fn new(next_submission: Arc<AtomicU64>) -> Self {
         Self {
             map: RwLock::new(SlotMap::with_key()),
             pending_free: Mutex::new(DestroyQueue::new()),
+            next_submission,
         }
     }
 
@@ -94,8 +92,6 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
             .contains_key(h.key)
     }
 
-    // The returned guard holds the map lock, so don't call `get_mut`/`with_mut`/`insert`/
-    // `collect_*` on this same arena while holding one.
     /// Read-only access
     pub fn get(&self, h: &Handle<K, V>) -> Result<MappedRwLockReadGuard<'_, V>, ArenaError> {
         RwLockReadGuard::try_map(self.map.read(), |m| m.get(h.key).map(|e| &e.value))
@@ -122,17 +118,11 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
         Ok(f(&mut *self.get_mut(h)?))
     }
 
-    /// Logical destroy now - physical destroy at next `collect_ready()`
-    pub fn destroy_next(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
-        self.pending_free.lock()
-            .push(0, h.key);
-        Ok(())
-    }
-
     /// Logical destroy now - physical destroy later
-    pub fn destroy(&self, h: Handle<K, V>, free_after: u64) -> Result<(), ArenaError> {
+    pub fn destroy(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
+        let submission = self.next_submission.load(Ordering::Acquire);
         self.pending_free.lock()
-            .push(free_after, h.key);
+            .push(submission, h.key);
         Ok(())
     }
 

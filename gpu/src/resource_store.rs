@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use crate::prelude::*;
 use crate::util::logging::gfx_warn;
 
@@ -30,6 +33,7 @@ pub struct ResourceStore {
     pub shader_objects: Arena<ShaderObjectKey, ShaderObject>,
     pub descriptor_pools: Arena<DescriptorPoolKey, DescriptorPool>,
     pub descriptor_sets: Arena<DescriptorSetKey, DescriptorSet>,
+    next_submission: Arc<AtomicU64>,
 }
 
 impl Default for ResourceStore {
@@ -41,18 +45,26 @@ impl Default for ResourceStore {
 impl ResourceStore {
     #[must_use]
     pub fn new() -> Self {
+        let next_submission = Arc::new(AtomicU64::new(0));
+        let clock = &next_submission;
+
         Self {
-            buffers: Arena::new(),
-            images: Arena::new(),
-            image_views: Arena::new(),
-            samplers: Arena::new(),
-            pipeline_layouts: Arena::new(),
-            graphics_pipelines: Arena::new(),
-            compute_pipelines: Arena::new(),
-            shader_objects: Arena::new(),
-            descriptor_pools: Arena::new(),
-            descriptor_sets: Arena::new(),
+            buffers: Arena::new(Arc::clone(clock)),
+            images: Arena::new(Arc::clone(clock)),
+            image_views: Arena::new(Arc::clone(clock)),
+            samplers: Arena::new(Arc::clone(clock)),
+            pipeline_layouts: Arena::new(Arc::clone(clock)),
+            graphics_pipelines: Arena::new(Arc::clone(clock)),
+            compute_pipelines: Arena::new(Arc::clone(clock)),
+            shader_objects: Arena::new(Arc::clone(clock)),
+            descriptor_pools: Arena::new(Arc::clone(clock)),
+            descriptor_sets: Arena::new(Arc::clone(clock)),
+            next_submission,
         }
+    }
+
+    pub fn begin_submission(&self) -> u64 {
+        self.next_submission.fetch_add(1, Ordering::AcqRel)
     }
 
     pub fn free_ready(&self, completed: u64) {
@@ -74,6 +86,9 @@ impl ResourceStore {
         // Shutdown hook for debug purposes. This will catch all resources not dropped correctly
         // (aka if a resource holder were to shutdown without dropping it's resources it'll end up
         // here)
+
+        // Destroyed but not yet collected; the GPU is idle by now.
+        self.free_ready(u64::MAX);
 
         let images_left = self.images.collect_all();
         for image in images_left {
