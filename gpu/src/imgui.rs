@@ -1,5 +1,7 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use gpu_allocator::{AllocationSizes, AllocatorDebugSettings};
+use gpu_allocator::vulkan::{Allocator as GpuAllocator, AllocatorCreateDesc};
 use imgui_rs_vulkan_renderer::{DynamicRendering, Options, Renderer, RendererError};
 use smallvec::smallvec;
 
@@ -9,6 +11,8 @@ use crate::core::commands::recording::Recording;
 use crate::core::device::QueueType;
 use crate::prelude::*;
 use crate::window::Window;
+
+const IMGUI_BLOCK_SIZE: u64 = 4 * 1024 * 1024;
 
 pub struct Imgui {
     ctx:          imgui::Context,
@@ -24,7 +28,7 @@ impl Drop for Imgui {
 }
 
 impl Imgui {
-    pub fn new(ctx: &Arc<Context>, color_format: ImageFormat) -> Result<Self, RendererError> {
+    pub fn new(ctx: &Arc<Context>, color_format: ImageFormat, frames_in_flight: u32) -> Result<Self, RendererError> {
         let mut imgui_ctx = imgui::Context::create();
         imgui_ctx.set_ini_filename(None);
         imgui_ctx.set_log_filename(None);
@@ -35,15 +39,24 @@ impl Imgui {
         let upload_pool = CommandPool::new(ctx, CommandPoolCreateInfo { queue, transient: true })
             .map_err(|e| RendererError::Init(format!("imgui upload pool: {e}")))?;
 
-        let renderer = Renderer::with_default_allocator(
-            &ctx.instance.vk,
-            ctx.device.physical,
+        let allocator = GpuAllocator::new(&AllocatorCreateDesc {
+            instance:              ctx.instance.vk.clone(),
+            device:                ctx.device.vk.clone(),
+            physical_device:       ctx.device.physical,
+            debug_settings:        AllocatorDebugSettings::default(),
+            buffer_device_address: false,
+            allocation_sizes:      AllocationSizes::new(IMGUI_BLOCK_SIZE, IMGUI_BLOCK_SIZE),
+        })
+        .map_err(|e| RendererError::Init(format!("imgui allocator: {e}")))?;
+
+        let renderer = Renderer::with_gpu_allocator(
+            Arc::new(Mutex::new(allocator)),
             ctx.device.vk.clone(),
             vk_queue,
             upload_pool.vk,
             DynamicRendering { color_attachment_format: color_format.into(), depth_attachment_format: None },
             &mut imgui_ctx,
-            Some(Options { in_flight_frames: 2, ..Default::default() }),
+            Some(Options { in_flight_frames: frames_in_flight as usize, ..Default::default() }),
         )?;
 
         Ok(Self { ctx: imgui_ctx, renderer, color_format, gpu_ctx: Arc::clone(ctx) })

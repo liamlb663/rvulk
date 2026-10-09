@@ -38,7 +38,8 @@ parking_lot = { workspace = true }
 gpu-macros = { path = "../gpu-macros" }
 
 imgui = { version = "0.12", optional = true }
-imgui-rs-vulkan-renderer = { version = "1.16", features = ["dynamic-rendering"], optional = true }
+imgui-rs-vulkan-renderer = { version = "1.16", features = ["dynamic-rendering", "gpu-allocator"], optional = true }
+gpu-allocator = { version = "0.27", default-features = false, features = ["vulkan"], optional = true }
 
 [features]
-imgui = ["dep:imgui", "dep:imgui-rs-vulkan-renderer"]
+imgui = ["dep:imgui", "dep:imgui-rs-vulkan-renderer", "dep:gpu-allocator"]
