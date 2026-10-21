@@ -28,14 +28,14 @@ impl RenderQueue {
         let mut bound_pipeline: Option<GraphicsPipelineHandle> = None;
 
         for obj in self.objects.drain(..) {
-            if bound_pipeline != Some(obj.material.pipeline) {
-                rp.bind_graphics_pipeline(&obj.material.pipeline)?;
-                bound_pipeline = Some(obj.material.pipeline);
+            if bound_pipeline != Some(obj.pipeline) {
+                rp.bind_graphics_pipeline(&obj.pipeline)?;
+                bound_pipeline = Some(obj.pipeline);
             }
 
             if !obj.descriptor_sets.is_empty() {
                 rp.bind_descriptor_sets(
-                    &obj.material.layout,
+                    &obj.layout,
                     obj.first_set,
                     &obj.descriptor_sets,
                     &obj.dynamic_offsets,
@@ -44,7 +44,7 @@ impl RenderQueue {
 
             if let Some(ref pc) = obj.push_constants {
                 rp.push_constants_bytes(
-                    &obj.material.layout,
+                    &obj.layout,
                     pc.stages,
                     pc.offset(),
                     pc.as_bytes(),
