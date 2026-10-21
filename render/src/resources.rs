@@ -22,7 +22,7 @@ use gpu::{
     prelude::*,
 };
 
-use crate::AssetStore;
+use crate::assets::AssetStore;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ResourceError {

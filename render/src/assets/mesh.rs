@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use gpu::{context::Context, prelude::*};
 
-use crate::{DrawCall, MeshHandle, ResourceError, ResourceManager};
+use super::MeshHandle;
+use crate::{ResourceError, ResourceManager, draw::DrawCall};
 
 #[derive(Debug, thiserror::Error)]
 pub enum MeshCreateError {

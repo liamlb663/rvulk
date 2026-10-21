@@ -1,6 +1,6 @@
 use smallvec::SmallVec;
 
-use assets::{DrawCall, Material};
+use super::DrawCall;
 use gpu::prelude::{DescriptorSetHandle, GraphicsPipelineHandle, PipelineLayoutHandle, ShaderStages};
 
 pub struct PushConstantData {
@@ -75,10 +75,10 @@ pub struct RenderObject {
 
 impl RenderObject {
     #[must_use]
-    pub fn new(material: &Material, draw: DrawCall) -> Self {
+    pub fn new(pipeline: GraphicsPipelineHandle, layout: PipelineLayoutHandle, draw: DrawCall) -> Self {
         Self {
-            pipeline:        material.pipeline,
-            layout:          material.layout,
+            pipeline,
+            layout,
             descriptor_sets: SmallVec::new(),
             first_set:       0,
             dynamic_offsets: SmallVec::new(),

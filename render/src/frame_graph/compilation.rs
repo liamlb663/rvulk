@@ -254,7 +254,7 @@ pub struct PassResources {
 
 impl PassResources {
     #[must_use]
-    pub fn new(compiled_resources: CompiledResources) -> Self {
+    pub(super) fn new(compiled_resources: CompiledResources) -> Self {
         Self {
             compiled: compiled_resources,
             output: None,
@@ -291,12 +291,12 @@ impl PassResources {
 }
 
 #[derive(Default, Clone)]
-struct PassDependancyInfo {
+struct PassDependencyInfo {
     dependants: Vec<PassId>,
     dependencies: Vec<PassId>,
 }
 
-fn build_dependancy_information(layout: &FrameGraphLayout) -> Vec<PassDependancyInfo> {
+fn build_dependency_information(layout: &FrameGraphLayout) -> Vec<PassDependencyInfo> {
     let mut resource_writers: Vec<Vec<PassId>> = vec![vec![]; layout.resources.len()];
     let mut resource_readers: Vec<Vec<PassId>> = vec![vec![]; layout.resources.len()];
 
@@ -310,7 +310,7 @@ fn build_dependancy_information(layout: &FrameGraphLayout) -> Vec<PassDependancy
     }
 
     let num_passes = layout.passes.len();
-    let mut dep_info: Vec<PassDependancyInfo> = vec![PassDependancyInfo::default(); num_passes];
+    let mut dep_info: Vec<PassDependencyInfo> = vec![PassDependencyInfo::default(); num_passes];
 
     for resource in 0..layout.resources.len() {
         for writer in &resource_writers[resource] {
@@ -325,7 +325,7 @@ fn build_dependancy_information(layout: &FrameGraphLayout) -> Vec<PassDependancy
     dep_info
 }
 
-fn gather_live_passes(layout: &FrameGraphLayout, dep_info: &[PassDependancyInfo]) -> Result<Vec<bool>, ResourceAllocError> {
+fn gather_live_passes(layout: &FrameGraphLayout, dep_info: &[PassDependencyInfo]) -> Result<Vec<bool>, ResourceAllocError> {
     let num_passes = layout.passes.len();
     let mut live = vec![false; num_passes];
 
@@ -349,7 +349,7 @@ fn gather_live_passes(layout: &FrameGraphLayout, dep_info: &[PassDependancyInfo]
     Ok(live)
 }
 
-fn topo_sort(dep_info: &[PassDependancyInfo]) -> Vec<PassId> {
+fn topo_sort(dep_info: &[PassDependencyInfo]) -> Vec<PassId> {
     let num_passes = dep_info.len();
     let mut remaining_deps: Vec<usize> = dep_info.iter().map(|d| d.dependencies.len()).collect();
 
@@ -373,8 +373,8 @@ fn topo_sort(dep_info: &[PassDependancyInfo]) -> Vec<PassId> {
     order
 }
 
-pub fn get_execution_order(layout: &FrameGraphLayout) -> Result<Vec<PassId>, ResourceAllocError> {
-    let dep_info = build_dependancy_information(layout);
+pub(super) fn get_execution_order(layout: &FrameGraphLayout) -> Result<Vec<PassId>, ResourceAllocError> {
+    let dep_info = build_dependency_information(layout);
     let live = gather_live_passes(layout, &dep_info)?;
     let order = topo_sort(&dep_info);
 
@@ -386,7 +386,7 @@ pub fn get_execution_order(layout: &FrameGraphLayout) -> Result<Vec<PassId>, Res
 }
 
 #[must_use]
-pub fn get_image_barrier(image: ImageHandle, desc: &VirtualImageDesc, src: &ResourceAccess, dst: &ResourceAccess) -> ImageBarrier {
+pub(super) fn get_image_barrier(image: ImageHandle, desc: &VirtualImageDesc, src: &ResourceAccess, dst: &ResourceAccess) -> ImageBarrier {
     ImageBarrier {
         image,
         aspect: desc.format.aspect(),
@@ -404,7 +404,7 @@ pub fn get_image_barrier(image: ImageHandle, desc: &VirtualImageDesc, src: &Reso
 }
 
 #[must_use]
-pub fn build_pass_barriers(
+pub(super) fn build_pass_barriers(
     passes: &[PassNode],
     order: &[PassId],
     compiled: &CompiledResources,
@@ -452,5 +452,4 @@ pub fn build_pass_barriers(
 
     all_barriers
 }
-
 

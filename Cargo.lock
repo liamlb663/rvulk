@@ -85,18 +85,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "assets"
-version = "0.1.0"
-dependencies = [
- "gpu",
- "parking_lot",
- "slotmap",
- "smallvec",
- "thiserror 2.0.18",
- "tracing",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1208,13 +1196,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "renderer"
+name = "render"
 version = "0.1.0"
 dependencies = [
- "assets",
  "gpu",
+ "parking_lot",
+ "slotmap",
  "smallvec",
  "thiserror 2.0.18",
+ "tracing",
 ]
 
 [[package]]
@@ -1239,9 +1229,8 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 name = "rvulk"
 version = "0.1.0"
 dependencies = [
- "assets",
  "gpu",
- "renderer",
+ "render",
 ]
 
 [[package]]

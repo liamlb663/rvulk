@@ -1,6 +1,6 @@
 use gpu::prelude::*;
 
-use crate::{MaterialKey, MeshKey, material::Material, mesh::Mesh};
+use super::{MaterialKey, MeshKey, material::Material, mesh::Mesh};
 
 #[derive(Default)]
 pub struct AssetStore {

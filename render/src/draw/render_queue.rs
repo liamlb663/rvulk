@@ -1,8 +1,8 @@
 use gpu::core::commands::{buffer::CommandError, render_pass::RenderPass};
 use gpu::prelude::GraphicsPipelineHandle;
 
-use assets::DrawCall;
-use super::render_object::RenderObject;
+use super::DrawCall;
+use super::RenderObject;
 
 pub struct RenderQueue {
     objects: Vec<RenderObject>,

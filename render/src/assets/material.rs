@@ -5,7 +5,8 @@ use gpu::{
     prelude::{GraphicsPipelineHandle, PipelineLayoutHandle},
 };
 
-use crate::{MaterialHandle, ResourceManager};
+use super::MaterialHandle;
+use crate::{ResourceManager, draw::{DrawCall, RenderObject}};
 
 pub struct Material {
     ctx: Arc<Context>,
@@ -27,6 +28,11 @@ impl Material {
             layout,
             name: name.map(String::from),
         })
+    }
+
+    #[must_use]
+    pub fn render_object(&self, draw: DrawCall) -> RenderObject {
+        RenderObject::new(self.pipeline, self.layout, draw)
     }
 }
 

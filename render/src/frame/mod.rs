@@ -1,17 +1,12 @@
-pub mod frame_graph;
-mod frame_sync;
 mod frame_data;
-mod render_object;
-mod render_queue;
+mod frame_sync;
 
 pub use frame_data::{FrameData, FrameDataCreateError, FrameDataWriteError};
 pub use frame_sync::{FrameSync, FrameSyncCreateError};
-pub use render_object::{PushConstantData, RenderObject};
-pub use render_queue::RenderQueue;
 
 use std::sync::Arc;
 
-use frame_graph::{FrameGraph, PassError};
+use crate::frame_graph::{FrameGraph, PassError};
 
 use gpu::{
     context::Context,
