@@ -1,7 +1,7 @@
 
 use std::sync::Arc;
 
-use super::{Filter, MipmapMode, AddressMode, BorderColor, SamplerInfo, ImageExtent, ImageFormat, ImageUsage, ImageType, SampleCount, ShaderStages, DescriptorBinding, DescriptorType, DescriptorBindingFlags, Context, ImageHandle, ImageCreateError, ImageDescription, ImageTiling, ImageLayout, MemoryUsage, MemoryFlags, Image, BufferUsage, BufferHandle, BufferCreateError, BufferDescription, Buffer, PassKind, ResourceAccess, SyncPoint, ResourceId, Recording, PassResources, CommandError, PassNode, ResourceNode, ResourceLifetime, FrameGraph, ResourceAllocError, get_execution_order, CompiledResourceNode, CompiledResources, count_image_descriptors, GraphDescriptors, CompiledResourceData, build_pass_barriers};
+use super::{LOD_CLAMP_NONE, Filter, MipmapMode, AddressMode, BorderColor, SamplerInfo, ImageExtent, ImageFormat, ImageUsage, ImageType, SampleCount, ShaderStages, DescriptorBinding, DescriptorType, DescriptorBindingFlags, Context, ImageHandle, ImageCreateError, ImageDescription, ImageTiling, ImageLayout, MemoryUsage, MemoryFlags, Image, BufferUsage, BufferHandle, BufferCreateError, BufferDescription, Buffer, PassKind, ResourceAccess, SyncPoint, ResourceId, Recording, PassResources, PassError, PassNode, ResourceNode, ResourceLifetime, FrameGraph, ResourceAllocError, get_execution_order, CompiledResourceNode, CompiledResources, count_image_descriptors, GraphDescriptors, CompiledResourceData, build_pass_barriers};
 
 #[derive(Clone, Copy)]
 pub struct VirtualSamplerInfo {
@@ -31,7 +31,7 @@ impl VirtualSamplerInfo {
             mip_lod_bias:   0.0,
             max_anisotropy: None,
             min_lod:        0.0,
-            max_lod:        ash::vk::LOD_CLAMP_NONE,
+            max_lod:        LOD_CLAMP_NONE,
             border_color:   BorderColor::OpaqueBlack,
         }
     }
@@ -174,7 +174,7 @@ impl PassBuilder {
     }
 
     fn build<E>(self, execute: E) -> PassNode
-    where E: Fn(&mut Recording, &PassResources) -> Result<(), CommandError> + Send + Sync + 'static
+    where E: Fn(&mut Recording, &PassResources) -> Result<(), PassError> + Send + Sync + 'static
     {
         PassNode {
             name: self.name,
@@ -227,7 +227,7 @@ impl FrameGraphLayout {
     )
     where
         S: Fn(&mut PassBuilder),
-        E: Fn(&mut Recording, &PassResources) -> Result<(), CommandError> + Send + Sync + 'static,
+        E: Fn(&mut Recording, &PassResources) -> Result<(), PassError> + Send + Sync + 'static,
     {
         let mut builder = PassBuilder::new(name, kind);
         setup(&mut builder);

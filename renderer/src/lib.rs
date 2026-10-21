@@ -1,3 +1,4 @@
+pub mod frame_graph;
 mod frame_sync;
 mod frame_data;
 mod render_object;
@@ -9,6 +10,8 @@ pub use render_object::{PushConstantData, RenderObject};
 pub use render_queue::RenderQueue;
 
 use std::sync::Arc;
+
+use frame_graph::{FrameGraph, PassError};
 
 use gpu::{
     context::Context,
@@ -24,7 +27,6 @@ use gpu::{
             semaphore::SemaphoreError,
         },
     },
-    frame_graph::FrameGraph,
     prelude::*,
     presenters::screen_presenter::{ScreenPresenter, ScreenPresenterCreateError, ScreenPresenterRecreateInfo},
     window::Window,
@@ -47,6 +49,8 @@ pub enum RenderError {
     CommandPool(#[from] CommandPoolError),
     #[error("Command error: {0}")]
     Command(#[from] CommandError),
+    #[error("Frame graph pass error: {0}")]
+    Pass(#[from] PassError),
     #[error("Submit error: {0}")]
     Submit(#[from] SubmitError),
     #[error("Present error: {0}")]

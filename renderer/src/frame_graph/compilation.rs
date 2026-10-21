@@ -30,12 +30,12 @@ use super::{
     ImageBarrier,
     PassNode,
     SyncPoint,
-    CommandError
+    PassError,
 };
 
-use crate::context::Context;
-use crate::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
-use crate::core::resources::{
+use gpu::context::Context;
+use gpu::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
+use gpu::core::resources::{
     descriptor::{pool::DescriptorPool, set::DescriptorSet},
     sampler::Sampler,
 };
@@ -261,28 +261,28 @@ impl PassResources {
         }
     }
 
-    fn node_data(&self, id: ResourceId) -> Result<&CompiledResourceData, CommandError> {
+    fn node_data(&self, id: ResourceId) -> Result<&CompiledResourceData, PassError> {
         self.compiled.nodes.get(id.0)
             .map(|node| &node.data)
-            .ok_or(CommandError::InvalidGraphResource { id: id.0 })
+            .ok_or(PassError::InvalidResource { id: id.0 })
     }
 
-    pub fn get_image(&self, id: ResourceId) -> Result<GraphImage, CommandError> {
+    pub fn get_image(&self, id: ResourceId) -> Result<GraphImage, PassError> {
         match *self.node_data(id)? {
             CompiledResourceData::Image(img) => Ok(img),
-            CompiledResourceData::Buffer { .. } => Err(CommandError::NotAnImage { id: id.0 }),
+            CompiledResourceData::Buffer { .. } => Err(PassError::NotAnImage { id: id.0 }),
         }
     }
 
-    pub fn get_buffer(&self, id: ResourceId) -> Result<BufferHandle, CommandError> {
+    pub fn get_buffer(&self, id: ResourceId) -> Result<BufferHandle, PassError> {
         match *self.node_data(id)? {
             CompiledResourceData::Buffer { handle, .. } => Ok(handle),
-            CompiledResourceData::Image(_) => Err(CommandError::NotABuffer { id: id.0 }),
+            CompiledResourceData::Image(_) => Err(PassError::NotABuffer { id: id.0 }),
         }
     }
 
-    pub fn output(&self) -> Result<OutputInfo, CommandError> {
-        self.output.ok_or(CommandError::NoFrameOutput)
+    pub fn output(&self) -> Result<OutputInfo, PassError> {
+        self.output.ok_or(PassError::NoFrameOutput)
     }
 
     pub(super) fn set_output(&mut self, image: ImageHandle, view: ImageViewHandle, extent: [u32; 2]) {

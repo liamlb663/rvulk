@@ -36,15 +36,6 @@ pub enum CommandError {
     InvalidLayout,
     #[error("Invalid descriptor set handle")]
     InvalidDescriptorSet,
-
-    #[error("Frame graph resource {id} does not exist")]
-    InvalidGraphResource { id: usize },
-    #[error("Frame graph resource {id} is not an image")]
-    NotAnImage { id: usize },
-    #[error("Frame graph resource {id} is not a buffer")]
-    NotABuffer { id: usize },
-    #[error("Frame graph output accessed outside of FrameGraph::execute")]
-    NoFrameOutput,
 }
 
 pub struct CommandBuffer<'a> {

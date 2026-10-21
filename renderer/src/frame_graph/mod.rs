@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{
+use gpu::{
     context::Context,
     core::{
         commands::{buffer::CommandError, recording::Recording},
@@ -22,6 +22,47 @@ pub use compilation::*;
 mod layout;
 pub use layout::*;
 
+#[derive(Clone, Copy)]
+pub struct ResourceId(pub(crate) usize);
+#[derive(Clone, Copy)]
+pub struct PassId(pub(crate) usize);
+
+#[derive(Clone, Copy)]
+pub enum ImageExtent {
+    Absolute([u32; 2]),
+    Relative([f32; 2]),
+}
+
+impl ImageExtent {
+    #[must_use]
+    pub fn resolve_extent(self, compile_extent: [u32; 2]) -> [u32; 3] {
+        match self {
+            ImageExtent::Absolute(x) => [x[0], x[1], 1],
+            ImageExtent::Relative(x) => {
+                let width = compile_extent[0] as f32 * x[0];
+                let height = compile_extent[1] as f32 * x[1];
+
+                [width.ceil() as u32, height.ceil() as u32, 1]
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum ResourceLifetime {
+    Transient,
+    Lifetime,
+}
+
+#[derive(Clone, Copy)]
+pub struct ResourceAccess {
+    pub resource: ResourceId,
+    pub sync: SyncPoint,
+    pub layout: ImageLayout,
+}
+
+pub enum PassKind { Raster, Compute, Transfer }
+
 #[derive(Debug, thiserror::Error)]
 pub enum ResourceAllocError {
     #[error("Image '{name}' failed to allocate: {error}")]
@@ -42,6 +83,20 @@ pub enum ResourceAllocError {
     NoOutputPass,
     #[error("Descriptor for '{name}' could not be written: {error}")]
     DescriptorWrite { name: String, error: ArenaError },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PassError {
+    #[error(transparent)]
+    Command(#[from] CommandError),
+    #[error("Frame graph resource {id} does not exist")]
+    InvalidResource { id: usize },
+    #[error("Frame graph resource {id} is not an image")]
+    NotAnImage { id: usize },
+    #[error("Frame graph resource {id} is not a buffer")]
+    NotABuffer { id: usize },
+    #[error("Frame graph output accessed outside of FrameGraph::execute")]
+    NoFrameOutput,
 }
 
 pub struct ResourceNode {
@@ -84,7 +139,7 @@ impl ResourceNode {
     }
 }
 
-pub type PassExecuteFn = Box<dyn Fn(&mut Recording, &PassResources) -> Result<(), CommandError> + Send + Sync>;
+pub type PassExecuteFn = Box<dyn Fn(&mut Recording, &PassResources) -> Result<(), PassError> + Send + Sync>;
 
 pub struct PassNode {
     pub name: String,
@@ -141,7 +196,7 @@ impl FrameGraph {
         Ok(())
     }
 
-    pub fn execute(&mut self, cmd: &mut Recording, acquired: &AcquiredImage) -> Result<(), CommandError> {
+    pub fn execute(&mut self, cmd: &mut Recording, acquired: &AcquiredImage) -> Result<(), PassError> {
         self.resources.set_output(acquired.image, acquired.view, acquired.extent);
 
         let mut output_state = (acquired.sync.acquire_syncpoint, ImageLayout::Undefined);

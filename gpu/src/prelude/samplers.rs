@@ -81,6 +81,8 @@ pub struct SamplerInfo {
     pub name:           Option<String>,
 }
 
+pub const LOD_CLAMP_NONE: f32 = vk::LOD_CLAMP_NONE;
+
 impl SamplerInfo {
     #[must_use]
     pub fn linear_repeat() -> Self {
@@ -94,7 +96,7 @@ impl SamplerInfo {
             mip_lod_bias:   0.0,
             max_anisotropy: None,
             min_lod:        0.0,
-            max_lod:        vk::LOD_CLAMP_NONE,
+            max_lod:        LOD_CLAMP_NONE,
             border_color:   BorderColor::OpaqueBlack,
             name:           None,
         }
@@ -112,7 +114,7 @@ impl SamplerInfo {
             mip_lod_bias:   0.0,
             max_anisotropy: None,
             min_lod:        0.0,
-            max_lod:        vk::LOD_CLAMP_NONE,
+            max_lod:        LOD_CLAMP_NONE,
             border_color:   BorderColor::OpaqueBlack,
             name:           None,
         }
