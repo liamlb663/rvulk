@@ -1,9 +1,8 @@
-use std::marker::PhantomData;
 use std::sync::Arc;
 
 use gpu::{context::Context, prelude::*};
 
-use crate::{DrawCall, ResourceError, ResourceManager};
+use crate::{DrawCall, MeshHandle, ResourceError, ResourceManager};
 
 #[derive(Debug, thiserror::Error)]
 pub enum MeshCreateError {
@@ -17,22 +16,22 @@ pub enum MeshCreateError {
     Resource(#[from] ResourceError),
 }
 
-pub struct Mesh<V> {
+pub struct Mesh {
     ctx:           Arc<Context>,
-    vertex_buffer: BufferHandle,
-    index_buffer:  BufferHandle,
-    index_count:   u32,
-    _marker:       PhantomData<V>,
+    pub vertex_buffer: BufferHandle,
+    pub index_buffer:  BufferHandle,
+    pub index_count:   u32,
+    pub name:          Option<String>,
 }
 
-impl<V: Copy + 'static> Mesh<V> {
-    pub fn new(
+impl Mesh {
+    pub fn new<V: Copy + 'static>(
         rm:           &ResourceManager,
         vertices:     &[V],
         indices:      &[u32],
         memory_usage: MemoryUsage,
         name:         Option<&str>,
-    ) -> Result<Self, MeshCreateError> {
+    ) -> Result<MeshHandle, MeshCreateError> {
         if vertices.is_empty() {
             return Err(MeshCreateError::EmptyVertices);
         }
@@ -49,20 +48,26 @@ impl<V: Copy + 'static> Mesh<V> {
             name.map(|n| format!("{n}_vertices")).as_deref(),
         )?;
 
-        let index_buffer = rm.create_buffer(
+        let index_buffer = match rm.create_buffer(
             indices,
             BufferUsage::INDEX_BUFFER,
             memory_usage,
             name.map(|n| format!("{n}_indices")).as_deref(),
-        )?;
+        ) {
+            Ok(buffer) => buffer,
+            Err(e) => {
+                let _ = rm.ctx.resources.buffers.destroy(vertex_buffer);
+                return Err(e.into());
+            }
+        };
 
-        Ok(Self {
-            ctx: Arc::clone(rm.ctx()),
+        Ok(rm.assets.meshes.insert(Self {
+            ctx: Arc::clone(&rm.ctx),
             vertex_buffer,
             index_buffer,
             index_count,
-            _marker: PhantomData,
-        })
+            name: name.map(String::from),
+        }))
     }
 
     #[must_use]
@@ -74,19 +79,11 @@ impl<V: Copy + 'static> Mesh<V> {
             self.index_count,
         )
     }
-
-    #[inline] #[must_use]
-    pub fn vertex_buffer(&self) -> BufferHandle { self.vertex_buffer }
-    #[inline] #[must_use]
-    pub fn index_buffer(&self)  -> BufferHandle { self.index_buffer }
-    #[inline] #[must_use]
-    pub fn index_count(&self)   -> u32          { self.index_count }
 }
 
-impl<V> Drop for Mesh<V> {
+impl Drop for Mesh {
     fn drop(&mut self) {
         let _ = self.ctx.resources.buffers.destroy(self.vertex_buffer);
         let _ = self.ctx.resources.buffers.destroy(self.index_buffer);
     }
 }
-

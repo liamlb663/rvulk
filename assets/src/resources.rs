@@ -1,3 +1,4 @@
+use std::mem::ManuallyDrop;
 use std::path::PathBuf;
 use std::sync::Arc;
 use parking_lot::Mutex;
@@ -21,6 +22,8 @@ use gpu::{
     prelude::*,
 };
 
+use crate::AssetStore;
+
 #[derive(Debug, thiserror::Error)]
 pub enum ResourceError {
     #[error("Failed to create buffer: {0}")]
@@ -42,10 +45,11 @@ pub enum ResourceError {
 }
 
 pub struct ResourceManager {
-    ctx:            Arc<Context>,
-    compiler:       ShaderCompiler,
+    pub ctx:            Arc<Context>,
+    pub assets:         ManuallyDrop<AssetStore>,
+    pub compiler:       ShaderCompiler,
+    pub pipeline_cache: PipelineCache,
     uploader:       Mutex<Uploader>,
-    pipeline_cache: PipelineCache,
     cache_path:     Option<PathBuf>,
 }
 
@@ -60,16 +64,13 @@ impl ResourceManager {
 
         Ok(Self {
             ctx:      Arc::clone(ctx),
+            assets:   ManuallyDrop::new(AssetStore::new()),
             compiler: ShaderCompiler::new(),
-            uploader: Mutex::new(uploader),
             pipeline_cache,
+            uploader: Mutex::new(uploader),
             cache_path,
         })
     }
-
-    #[inline] pub fn ctx(&self)            -> &Arc<Context>   { &self.ctx }
-    #[inline] pub fn compiler(&self)       -> &ShaderCompiler { &self.compiler }
-    #[inline] pub fn pipeline_cache(&self) -> &PipelineCache  { &self.pipeline_cache }
 
     pub fn save_pipeline_cache(&self) -> std::io::Result<()> {
         match &self.cache_path {
@@ -133,6 +134,11 @@ impl Drop for ResourceManager {
         if let Err(e) = self.save_pipeline_cache() {
             tracing::warn!(target: "gfx", "Failed to save pipeline cache: {e}");
         }
+
+        // SAFETY: this is the end of the manager's life, so `assets` is
+        // dropped exactly once and never touched again. Dropping it here, while `ctx` is
+        // still held, lets each asset destroy its GPU resources through the context.
+        unsafe { ManuallyDrop::drop(&mut self.assets); }
     }
 }
 

@@ -62,25 +62,26 @@ pub enum ArenaError {
 
 /*
 * Multi-threaded Arena:
-*   Map behind RwLock
-*   Destruction Queue behind mutex
+*   Destruction policy decides when a destroyed value is dropped:
+*     DeferredDestruction - Destruction queued and collected later
+*     InstantDestruction  - Destruction done instantly
 */
-pub struct Arena<K: Key, V: Send + Sync + 'static> {
+pub struct Arena<K: Key, V: Send + Sync + 'static, D> {
     map: RwLock<SlotMap<K, Entry<V>>>,
+    destruction: D,
+}
+
+pub struct DeferredDestruction<K> {
     pending_free: Mutex<DestroyQueue<K>>,
     next_submission: Arc<AtomicU64>,
 }
 
-impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
-    #[must_use]
-    pub fn new(next_submission: Arc<AtomicU64>) -> Self {
-        Self {
-            map: RwLock::new(SlotMap::with_key()),
-            pending_free: Mutex::new(DestroyQueue::new()),
-            next_submission,
-        }
-    }
+pub struct InstantDestruction;
 
+pub type DeferredArena<K, V> = Arena<K, V, DeferredDestruction<K>>;
+pub type InstantArena<K, V>  = Arena<K, V, InstantDestruction>;
+
+impl<K: Key, V: Send + Sync + 'static, D> Arena<K, V, D> {
     pub fn insert(&self, value: V) -> Handle<K, V> {
         let mut map = self.map.write();
         let key = map.insert(Entry { value });
@@ -118,10 +119,37 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
         Ok(f(&mut *self.get_mut(h)?))
     }
 
+    pub fn collect_all(&self) -> Vec<V> {
+        let mut lock = self.map.write();
+        let keys: Vec<K> = lock.keys().collect();
+
+        let mut out = Vec::with_capacity(keys.len());
+        for k in keys {
+            if let Some(entry) = lock.remove(k) {
+                out.push(entry.value);
+            }
+        }
+
+        out
+    }
+}
+
+impl<K: Key, V: Send + Sync + 'static> DeferredArena<K, V> {
+    #[must_use]
+    pub fn new(next_submission: Arc<AtomicU64>) -> Self {
+        Self {
+            map: RwLock::new(SlotMap::with_key()),
+            destruction: DeferredDestruction {
+                pending_free: Mutex::new(DestroyQueue::new()),
+                next_submission,
+            },
+        }
+    }
+
     /// Logical destroy now - physical destroy later
     pub fn destroy(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
-        let submission = self.next_submission.load(Ordering::Acquire);
-        self.pending_free.lock()
+        let submission = self.destruction.next_submission.load(Ordering::Acquire);
+        self.destruction.pending_free.lock()
             .push(submission, h.key);
         Ok(())
     }
@@ -130,7 +158,7 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
     pub fn collect_ready(&self, free_before: u64) -> Vec<V> {
         // take ready keys
         let keys: Vec<K> = {
-            let mut q = self.pending_free.lock();
+            let mut q = self.destruction.pending_free.lock();
             let split = q.items.partition_point(|it| it.timeline_value <= free_before);
             q.items.drain(..split).map(|it| it.key).collect()
         };
@@ -147,19 +175,31 @@ impl<K: Key, V: Send + Sync + 'static> Arena<K, V> {
 
         out
     }
+}
 
-    pub fn collect_all(&self) -> Vec<V> {
-        let mut lock = self.map.write();
-        let keys: Vec<K> = lock.keys().collect();
-
-        let mut out = Vec::with_capacity(keys.len());
-        for k in keys {
-            if let Some(entry) = lock.remove(k) {
-                out.push(entry.value);
-            }
-        }
-
-        out
+impl<K: Key, V: Send + Sync + 'static> Default for InstantArena<K, V> {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
+impl<K: Key, V: Send + Sync + 'static> InstantArena<K, V> {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            map: RwLock::new(SlotMap::with_key()),
+            destruction: InstantDestruction,
+        }
+    }
+
+    /// Both logical and physical destroy now
+    pub fn destroy(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
+        let entry = self.map.write()
+            .remove(h.key)
+            .ok_or(ArenaError::InvalidHandle)?;
+
+        // Dropped after the lock is released, so the value's Drop may use other arenas
+        drop(entry);
+        Ok(())
+    }
+}

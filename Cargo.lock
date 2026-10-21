@@ -90,6 +90,7 @@ version = "0.1.0"
 dependencies = [
  "gpu",
  "parking_lot",
+ "slotmap",
  "smallvec",
  "thiserror 2.0.18",
  "tracing",

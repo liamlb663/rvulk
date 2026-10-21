@@ -23,16 +23,16 @@ use crate::core::pipelines::{
 
 // Key Types
 pub struct ResourceStore {
-    pub buffers: Arena<BufferKey, Buffer>,
-    pub images: Arena<ImageKey, Image>,
-    pub image_views: Arena<ImageViewKey, ImageView>,
-    pub samplers: Arena<SamplerKey, Sampler>,
-    pub pipeline_layouts: Arena<PipelineLayoutKey, PipelineLayout>,
-    pub graphics_pipelines: Arena<GraphicsPipelineKey, GraphicsPipeline>,
-    pub compute_pipelines: Arena<ComputePipelineKey, ComputePipeline>,
-    pub shader_objects: Arena<ShaderObjectKey, ShaderObject>,
-    pub descriptor_pools: Arena<DescriptorPoolKey, DescriptorPool>,
-    pub descriptor_sets: Arena<DescriptorSetKey, DescriptorSet>,
+    pub buffers: DeferredArena<BufferKey, Buffer>,
+    pub images: DeferredArena<ImageKey, Image>,
+    pub image_views: DeferredArena<ImageViewKey, ImageView>,
+    pub samplers: DeferredArena<SamplerKey, Sampler>,
+    pub pipeline_layouts: DeferredArena<PipelineLayoutKey, PipelineLayout>,
+    pub graphics_pipelines: DeferredArena<GraphicsPipelineKey, GraphicsPipeline>,
+    pub compute_pipelines: DeferredArena<ComputePipelineKey, ComputePipeline>,
+    pub shader_objects: DeferredArena<ShaderObjectKey, ShaderObject>,
+    pub descriptor_pools: DeferredArena<DescriptorPoolKey, DescriptorPool>,
+    pub descriptor_sets: DeferredArena<DescriptorSetKey, DescriptorSet>,
     next_submission: Arc<AtomicU64>,
 }
 
@@ -49,16 +49,16 @@ impl ResourceStore {
         let clock = &next_submission;
 
         Self {
-            buffers: Arena::new(Arc::clone(clock)),
-            images: Arena::new(Arc::clone(clock)),
-            image_views: Arena::new(Arc::clone(clock)),
-            samplers: Arena::new(Arc::clone(clock)),
-            pipeline_layouts: Arena::new(Arc::clone(clock)),
-            graphics_pipelines: Arena::new(Arc::clone(clock)),
-            compute_pipelines: Arena::new(Arc::clone(clock)),
-            shader_objects: Arena::new(Arc::clone(clock)),
-            descriptor_pools: Arena::new(Arc::clone(clock)),
-            descriptor_sets: Arena::new(Arc::clone(clock)),
+            buffers: DeferredArena::new(Arc::clone(clock)),
+            images: DeferredArena::new(Arc::clone(clock)),
+            image_views: DeferredArena::new(Arc::clone(clock)),
+            samplers: DeferredArena::new(Arc::clone(clock)),
+            pipeline_layouts: DeferredArena::new(Arc::clone(clock)),
+            graphics_pipelines: DeferredArena::new(Arc::clone(clock)),
+            compute_pipelines: DeferredArena::new(Arc::clone(clock)),
+            shader_objects: DeferredArena::new(Arc::clone(clock)),
+            descriptor_pools: DeferredArena::new(Arc::clone(clock)),
+            descriptor_sets: DeferredArena::new(Arc::clone(clock)),
             next_submission,
         }
     }
