@@ -68,8 +68,12 @@ impl ResourceStore {
     }
 
     pub fn free_ready(&self, completed: u64) {
+        // Views before images
+        for view in self.image_views.collect_ready(completed) {
+            let _ = self.images.destroy(view.image);
+            drop(view);
+        }
         drop(self.images.collect_ready(completed));
-        drop(self.image_views.collect_ready(completed));
         drop(self.samplers.collect_ready(completed));
         drop(self.buffers.collect_ready(completed));
         drop(self.pipeline_layouts.collect_ready(completed));
@@ -90,20 +94,24 @@ impl ResourceStore {
         // Destroyed but not yet collected; the GPU is idle by now.
         self.free_ready(u64::MAX);
 
+        let image_views_left = self.image_views.collect_all();
+        for view in image_views_left {
+            gfx_warn!("Image View: {:?} not properly destroyed!",
+                view.name.clone().unwrap_or("[unnamed]".into()));
+
+            let _ = self.images.destroy(view.image);
+            drop(view);
+        }
+
+        // Release the image references from the leaked views
+        drop(self.images.collect_ready(u64::MAX));
+
         let images_left = self.images.collect_all();
         for image in images_left {
             gfx_warn!("Image: {:?} not properly destroyed!",
                 image.image_description.name.clone().unwrap_or("[unnamed]".into()));
 
             drop(image);
-        }
-
-        let image_views_left = self.image_views.collect_all();
-        for view in image_views_left {
-            gfx_warn!("Image View: {:?} not properly destroyed!",
-                view.name.clone().unwrap_or("[unnamed]".into()));
-
-            drop(view);
         }
 
         let samplers_left = self.samplers.collect_all();

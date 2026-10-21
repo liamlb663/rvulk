@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use parking_lot::{MappedRwLockReadGuard, MappedRwLockWriteGuard, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use slotmap::{Key, SlotMap};
@@ -30,6 +30,23 @@ impl<K: Key, T> Copy for Handle<K, T> {}
 #[derive(Debug)]
 struct Entry<V> {
     value: V,
+    refs: AtomicU32,
+}
+
+impl<V> Entry<V> {
+    fn retain(&self) -> Result<(), ArenaError> {
+        self.refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            (n != 0).then(|| n.checked_add(1)).flatten()
+        })
+        .map(|_| ())
+        .map_err(|_| ArenaError::AlreadyDestroyed)
+    }
+
+    fn release(&self) -> Result<bool, ArenaError> {
+        self.refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
+            .map(|prev| prev == 1)
+            .map_err(|_| ArenaError::AlreadyDestroyed)
+    }
 }
 
 #[derive(Debug)]
@@ -58,6 +75,8 @@ impl<K> DestroyQueue<K> {
 pub enum ArenaError {
     #[error("Invalid or stale handle")]
     InvalidHandle,
+    #[error("Handle was already destroyed (more destroys than references)")]
+    AlreadyDestroyed,
 }
 
 /*
@@ -84,8 +103,25 @@ pub type InstantArena<K, V>  = Arena<K, V, InstantDestruction>;
 impl<K: Key, V: Send + Sync + 'static, D> Arena<K, V, D> {
     pub fn insert(&self, value: V) -> Handle<K, V> {
         let mut map = self.map.write();
-        let key = map.insert(Entry { value });
+        let key = map.insert(Entry { value, refs: AtomicU32::new(1) });
         Handle { key, _marker: PhantomData }
+    }
+
+    /// Retain access to value after original owner called `destroy()`
+    pub fn retain(&self, h: &Handle<K, V>) -> Result<Handle<K, V>, ArenaError> {
+        self.map.read()
+            .get(h.key)
+            .ok_or(ArenaError::InvalidHandle)?
+            .retain()?;
+        Ok(*h)
+    }
+
+    /// Drop one reference, returns true if it was the last
+    fn release(&self, h: &Handle<K, V>) -> Result<bool, ArenaError> {
+        self.map.read()
+            .get(h.key)
+            .ok_or(ArenaError::InvalidHandle)?
+            .release()
     }
 
     pub fn contains(&self, h: &Handle<K, V>) -> bool {
@@ -148,6 +184,10 @@ impl<K: Key, V: Send + Sync + 'static> DeferredArena<K, V> {
 
     /// Logical destroy now - physical destroy later
     pub fn destroy(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
+        if !self.release(&h)? {
+            return Ok(());
+        }
+
         let submission = self.destruction.next_submission.load(Ordering::Acquire);
         self.destruction.pending_free.lock()
             .push(submission, h.key);
@@ -194,6 +234,10 @@ impl<K: Key, V: Send + Sync + 'static> InstantArena<K, V> {
 
     /// Both logical and physical destroy now
     pub fn destroy(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
+        if !self.release(&h)? {
+            return Ok(());
+        }
+
         let entry = self.map.write()
             .remove(h.key)
             .ok_or(ArenaError::InvalidHandle)?;
@@ -203,3 +247,47 @@ impl<K: Key, V: Send + Sync + 'static> InstantArena<K, V> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    slotmap::new_key_type! { struct TestKey; }
+
+    #[test]
+    fn instant_drops_on_last_reference() -> Result<(), ArenaError> {
+        let arena: InstantArena<TestKey, u32> = InstantArena::new();
+        let a = arena.insert(7);
+        let b = arena.retain(&a)?;
+
+        arena.destroy(a)?;
+        assert!(arena.contains(&b));
+
+        arena.destroy(b)?;
+        assert!(!arena.contains(&b));
+        assert!(matches!(arena.retain(&b), Err(ArenaError::InvalidHandle)));
+        Ok(())
+    }
+
+    #[test]
+    fn deferred_queues_on_last_reference() -> Result<(), ArenaError> {
+        let clock = Arc::new(AtomicU64::new(5));
+        let arena: DeferredArena<TestKey, u32> = DeferredArena::new(Arc::clone(&clock));
+        let a = arena.insert(7);
+        let b = arena.retain(&a)?;
+
+        arena.destroy(a)?;
+        assert!(arena.collect_ready(u64::MAX).is_empty());
+
+        arena.destroy(b)?;
+        // Queued, but can't be revived or released again
+        assert!(matches!(arena.retain(&b), Err(ArenaError::AlreadyDestroyed)));
+        assert!(matches!(arena.destroy(b), Err(ArenaError::AlreadyDestroyed)));
+
+        assert!(arena.collect_ready(4).is_empty());
+        assert_eq!(arena.collect_ready(5), vec![7]);
+        assert!(!arena.contains(&b));
+        Ok(())
+    }
+}
+

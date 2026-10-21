@@ -25,7 +25,7 @@ pub struct ImageViewCreateInfo {
 pub struct ImageView {
     pub vk: vk::ImageView,
     device: Arc<Device>,
-    _image_handle: ImageHandle,
+    pub(crate) image: ImageHandle,
     pub(crate) name: Option<String>,
 }
 
@@ -72,10 +72,16 @@ impl ImageView {
             (image_view, image.image_description.name.clone())
         };
 
+        if let Err(e) = context.resources.images.retain(&image_handle) {
+            // SAFETY: the view was just created and nothing else has seen it.
+            unsafe { context.device.vk.destroy_image_view(image_view, None) };
+            return Err(ImageViewError::InvalidHandle(e));
+        }
+
         let mut image_view = Self {
             vk: image_view,
             device: Arc::clone(&context.device),
-            _image_handle: image_handle,
+            image: image_handle,
             name: None,
         };
 
