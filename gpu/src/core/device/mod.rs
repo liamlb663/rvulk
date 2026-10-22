@@ -2,7 +2,7 @@ use std::{ffi::CString, sync::Arc};
 use ash::vk;
 use bitflags::bitflags;
 
-use crate::util::logging::gfx_info;
+use crate::{prelude::DeviceProperties, util::logging::gfx_info};
 
 use self::surface::Surface;
 use self::features::Features;
@@ -16,6 +16,7 @@ pub mod debug_utils;
 
 mod selection;
 mod logical;
+mod properties;
 
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -134,7 +135,8 @@ pub struct Device {
     pub queues: Queues,
     pub resource_queue_indices: Vec<u32>,
     pub(crate) ext: DeviceExtensions,
-    pub(crate) properties: vk::PhysicalDeviceProperties,
+    pub properties: DeviceProperties,
+    pub(crate) vk_properties: vk::PhysicalDeviceProperties,
     _instance: Arc<Instance>,
 }
 
@@ -168,8 +170,9 @@ impl Device {
                 .then(|| ash::ext::vertex_input_dynamic_state::Device::new(&instance.vk, &logical_device)),
         };
 
-        // SAFETY: `physical_device.device` was enumerated from `instance`, which is alive.
-        let properties = unsafe { instance.vk.get_physical_device_properties(physical_device.device) };
+        let (properties, vk_properties) = properties::query(
+            &instance, physical_device.device, surface, cfg.features.with_mandatory(),
+        );
 
         Ok(Self {
             physical: physical_device.device,
@@ -178,6 +181,7 @@ impl Device {
             resource_queue_indices,
             ext,
             properties,
+            vk_properties,
             _instance: instance
         })
     }
@@ -197,3 +201,4 @@ impl Drop for Device {
         }
     }
 }
+

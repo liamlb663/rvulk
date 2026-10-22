@@ -119,7 +119,7 @@ struct DeviceFingerprint {
 
 impl DeviceFingerprint {
     fn of(context: &Context) -> Self {
-        let props = context.device.properties;
+        let props = context.device.vk_properties;
 
         Self {
             pipeline_cache_uuid: props.pipeline_cache_uuid,

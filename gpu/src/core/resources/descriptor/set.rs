@@ -64,7 +64,7 @@ impl DescriptorSet {
         struct Entry {
             binding: u32,
             array_element: u32,
-            ty: vk::DescriptorType,
+            descriptor_type: vk::DescriptorType,
             buffer_range: Option<std::ops::Range<usize>>,
             image_range: Option<std::ops::Range<usize>>,
         }
@@ -73,7 +73,14 @@ impl DescriptorSet {
         let mut image_infos: Vec<vk::DescriptorImageInfo> = Vec::new();
 
         let entries: Vec<Entry> = writes.iter().filter_map(|w| match w {
-            DescriptorWrite::UniformBuffer { binding, array_element, buffer, offset, range } => {
+            DescriptorWrite::UniformBuffer { binding, array_element, buffer, offset, range }
+            | DescriptorWrite::StorageBuffer { binding, array_element, buffer, offset, range }
+            | DescriptorWrite::UniformBufferDynamic { binding, array_element, buffer, offset, range } => {
+                let descriptor_type = match w {
+                    DescriptorWrite::UniformBuffer { .. } => vk::DescriptorType::UNIFORM_BUFFER,
+                    DescriptorWrite::StorageBuffer { .. } => vk::DescriptorType::STORAGE_BUFFER,
+                    _                                     => vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC,
+                };
                 let vk_buf = context.resources.buffers.with(buffer, |b| b.vk).ok()?;
                 let start = buffer_infos.len();
                 buffer_infos.push(vk::DescriptorBufferInfo::default()
@@ -81,20 +88,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::UNIFORM_BUFFER,
-                    buffer_range: Some(start..buffer_infos.len()),
-                    image_range: None,
-                })
-            },
-            DescriptorWrite::StorageBuffer { binding, array_element, buffer, offset, range } => {
-                let vk_buf = context.resources.buffers.with(buffer, |b| b.vk).ok()?;
-                let start = buffer_infos.len();
-                buffer_infos.push(vk::DescriptorBufferInfo::default()
-                    .buffer(vk_buf).offset(*offset).range(*range));
-                Some(Entry {
-                    binding: *binding,
-                    array_element: *array_element,
-                    ty: vk::DescriptorType::STORAGE_BUFFER,
+                    descriptor_type,
                     buffer_range: Some(start..buffer_infos.len()),
                     image_range: None,
                 })
@@ -107,7 +101,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::SAMPLED_IMAGE,
+                    descriptor_type: vk::DescriptorType::SAMPLED_IMAGE,
                     buffer_range: None,
                     image_range: Some(start..image_infos.len()),
                 })
@@ -120,7 +114,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::STORAGE_IMAGE,
+                    descriptor_type: vk::DescriptorType::STORAGE_IMAGE,
                     buffer_range: None,
                     image_range: Some(start..image_infos.len()),
                 })
@@ -132,7 +126,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::SAMPLER,
+                    descriptor_type: vk::DescriptorType::SAMPLER,
                     buffer_range: None,
                     image_range: Some(start..image_infos.len()),
                 })
@@ -146,7 +140,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                    descriptor_type: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
                     buffer_range: None,
                     image_range: Some(start..image_infos.len()),
                 })
@@ -158,7 +152,7 @@ impl DescriptorSet {
                 .dst_set(self.vk)
                 .dst_binding(e.binding)
                 .dst_array_element(e.array_element)
-                .descriptor_type(e.ty);
+                .descriptor_type(e.descriptor_type);
             if let Some(r) = &e.buffer_range { w = w.buffer_info(&buffer_infos[r.clone()]); }
             if let Some(r) = &e.image_range  { w = w.image_info(&image_infos[r.clone()]); }
             w

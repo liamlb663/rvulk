@@ -120,6 +120,7 @@ pub struct DescriptorSetInfo {
 pub enum DescriptorWrite {
     UniformBuffer        { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
     StorageBuffer        { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
+    UniformBufferDynamic { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
     SampledImage         { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
     StorageImage         { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
     Sampler              { binding: u32, array_element: u32, sampler: SamplerHandle },
