@@ -137,7 +137,7 @@ impl SwapchainBundle {
         swapchain_loader: &ash::khr::swapchain::Device,
         old_swapchain: Option<vk::SwapchainKHR>,
     ) -> Result<(Self, ScreenPresenterDescription), ScreenPresenterCreateError> {
-        let swapchain_desc = create::pick_swapchain_description(cfg, context)?;
+        let mut swapchain_desc = create::pick_swapchain_description(cfg, context)?;
 
         let swapchain =
             create::create_swapchain(&swapchain_desc, context, swapchain_loader, old_swapchain)?;
@@ -148,6 +148,8 @@ impl SwapchainBundle {
                 .get_swapchain_images(swapchain)
                 .map_err(ScreenPresenterCreateError::SurfaceImages)?
         };
+
+        swapchain_desc.image_count = vk_images.len() as u32;
 
         let mut image_desc: ImageDescription = swapchain_desc.clone().into();
         let images: Vec<ImageHandle> = vk_images.iter()
