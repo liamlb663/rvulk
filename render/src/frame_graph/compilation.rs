@@ -128,11 +128,11 @@ impl GraphDescriptors {
         pools.allocate_image(ctx, name, img)
     }
 
-    pub(super) fn destroy(&self, ctx: &Context) {
+    pub(super) fn release(&self, ctx: &Context) {
         if let Some(pools) = &self.pools {
-            let _ = ctx.resources.descriptor_set_layouts.destroy(pools.sampled_layout);
-            let _ = ctx.resources.descriptor_set_layouts.destroy(pools.storage_layout);
-            let _ = ctx.resources.descriptor_pools.destroy(pools.pool);
+            let _ = ctx.resources.descriptor_set_layouts.release(pools.sampled_layout);
+            let _ = ctx.resources.descriptor_set_layouts.release(pools.storage_layout);
+            let _ = ctx.resources.descriptor_pools.release(pools.pool);
         }
     }
 }

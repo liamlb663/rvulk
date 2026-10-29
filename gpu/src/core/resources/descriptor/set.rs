@@ -35,7 +35,7 @@ impl DescriptorSet {
             .map_err(|_| DescriptorSetError::InvalidPool)?;
 
         let set_layouts = &context.resources.descriptor_set_layouts;
-        let layout = set_layouts.retain(&layout).map_err(|_| DescriptorSetError::InvalidSetLayout)?;
+        let layout = set_layouts.share(&layout).map_err(|_| DescriptorSetError::InvalidSetLayout)?;
 
         let allocated = set_layouts.with(&layout, |l| {
             let alloc_info = vk::DescriptorSetAllocateInfo::default()
@@ -49,11 +49,11 @@ impl DescriptorSet {
         let sets = match allocated {
             Ok(Ok(sets)) => sets,
             Ok(Err(e)) => {
-                let _ = set_layouts.destroy(layout);
+                let _ = set_layouts.release(layout);
                 return Err(DescriptorSetError::Allocate(e));
             }
             Err(_) => {
-                let _ = set_layouts.destroy(layout);
+                let _ = set_layouts.release(layout);
                 return Err(DescriptorSetError::InvalidSetLayout);
             }
         };

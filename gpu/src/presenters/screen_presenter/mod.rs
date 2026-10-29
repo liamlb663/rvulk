@@ -191,7 +191,7 @@ impl SwapchainBundle {
         let resources = &context.resources;
 
         for view in self.image_views.clone() {
-            let _ = resources.image_views.destroy(view);
+            let _ = resources.image_views.release(view);
         }
         self.image_views.clear();
 
@@ -204,7 +204,7 @@ impl SwapchainBundle {
         }
 
         for image in self.images.clone() {
-            let _ = resources.images.destroy(image);
+            let _ = resources.images.release(image);
         }
         self.images.clear();
     }

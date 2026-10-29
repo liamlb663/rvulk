@@ -18,14 +18,14 @@ impl AssetStore {
 impl Drop for AssetStore {
     fn drop(&mut self) {
         for mesh in self.meshes.collect_all() {
-            tracing::warn!(target: "gfx", "Mesh: {:?} not properly destroyed!",
+            tracing::warn!(target: "gfx", "Mesh: {:?} not properly released!",
                 mesh.name.as_deref().unwrap_or("[unnamed]"));
 
             drop(mesh);
         }
 
         for material in self.materials.collect_all() {
-            tracing::warn!(target: "gfx", "Material: {:?} not properly destroyed!",
+            tracing::warn!(target: "gfx", "Material: {:?} not properly released!",
                 material.name.as_deref().unwrap_or("[unnamed]"));
 
             drop(material);

@@ -41,18 +41,18 @@ struct Entry<V> {
 }
 
 impl<V> Entry<V> {
-    fn retain(&self) -> Result<(), ArenaError> {
+    fn add_ref(&self) -> Result<(), ArenaError> {
         self.refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
             (n != 0).then(|| n.checked_add(1)).flatten()
         })
         .map(|_| ())
-        .map_err(|_| ArenaError::AlreadyDestroyed)
+        .map_err(|_| ArenaError::AlreadyReleased)
     }
 
-    fn release(&self) -> Result<bool, ArenaError> {
+    fn drop_ref(&self) -> Result<bool, ArenaError> {
         self.refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
             .map(|prev| prev == 1)
-            .map_err(|_| ArenaError::AlreadyDestroyed)
+            .map_err(|_| ArenaError::AlreadyReleased)
     }
 }
 
@@ -82,13 +82,13 @@ impl<K> DestroyQueue<K> {
 pub enum ArenaError {
     #[error("Invalid or stale handle")]
     InvalidHandle,
-    #[error("Handle was already destroyed (more destroys than references)")]
-    AlreadyDestroyed,
+    #[error("Handle was already released (more releases than references)")]
+    AlreadyReleased,
 }
 
 /*
 * Multi-threaded Arena:
-*   Destruction policy decides when a destroyed value is dropped:
+*   Destruction policy decides when a released value is dropped:
 *     DeferredDestruction - Destruction queued and collected later
 *     InstantDestruction  - Destruction done instantly
 */
@@ -114,21 +114,21 @@ impl<K: Key, V: Send + Sync + 'static, D> Arena<K, V, D> {
         Handle { key, _marker: PhantomData }
     }
 
-    /// Retain access to value after original owner called `destroy()`
-    pub fn retain(&self, h: &Handle<K, V>) -> Result<Handle<K, V>, ArenaError> {
+    /// Another reference to the value: it lives until every handle is `release()`d
+    pub fn share(&self, h: &Handle<K, V>) -> Result<Handle<K, V>, ArenaError> {
         self.map.read()
             .get(h.key)
             .ok_or(ArenaError::InvalidHandle)?
-            .retain()?;
+            .add_ref()?;
         Ok(*h)
     }
 
     /// Drop one reference, returns true if it was the last
-    fn release(&self, h: &Handle<K, V>) -> Result<bool, ArenaError> {
+    fn drop_ref(&self, h: &Handle<K, V>) -> Result<bool, ArenaError> {
         self.map.read()
             .get(h.key)
             .ok_or(ArenaError::InvalidHandle)?
-            .release()
+            .drop_ref()
     }
 
     pub fn contains(&self, h: &Handle<K, V>) -> bool {
@@ -189,9 +189,9 @@ impl<K: Key, V: Send + Sync + 'static> DeferredArena<K, V> {
         }
     }
 
-    /// Logical destroy now - physical destroy later
-    pub fn destroy(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
-        if !self.release(&h)? {
+    /// Release a reference; the last one queues the value to be dropped later
+    pub fn release(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
+        if !self.drop_ref(&h)? {
             return Ok(());
         }
 
@@ -239,9 +239,9 @@ impl<K: Key, V: Send + Sync + 'static> InstantArena<K, V> {
         }
     }
 
-    /// Both logical and physical destroy now
-    pub fn destroy(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
-        if !self.release(&h)? {
+    /// Release a reference; the last one drops the value now
+    pub fn release(&self, h: Handle<K, V>) -> Result<(), ArenaError> {
+        if !self.drop_ref(&h)? {
             return Ok(());
         }
 
@@ -265,14 +265,14 @@ mod tests {
     fn instant_drops_on_last_reference() -> Result<(), ArenaError> {
         let arena: InstantArena<TestKey, u32> = InstantArena::new();
         let a = arena.insert(7);
-        let b = arena.retain(&a)?;
+        let b = arena.share(&a)?;
 
-        arena.destroy(a)?;
+        arena.release(a)?;
         assert!(arena.contains(&b));
 
-        arena.destroy(b)?;
+        arena.release(b)?;
         assert!(!arena.contains(&b));
-        assert!(matches!(arena.retain(&b), Err(ArenaError::InvalidHandle)));
+        assert!(matches!(arena.share(&b), Err(ArenaError::InvalidHandle)));
         Ok(())
     }
 
@@ -281,15 +281,15 @@ mod tests {
         let clock = Arc::new(AtomicU64::new(5));
         let arena: DeferredArena<TestKey, u32> = DeferredArena::new(Arc::clone(&clock));
         let a = arena.insert(7);
-        let b = arena.retain(&a)?;
+        let b = arena.share(&a)?;
 
-        arena.destroy(a)?;
+        arena.release(a)?;
         assert!(arena.collect_ready(u64::MAX).is_empty());
 
-        arena.destroy(b)?;
+        arena.release(b)?;
         // Queued, but can't be revived or released again
-        assert!(matches!(arena.retain(&b), Err(ArenaError::AlreadyDestroyed)));
-        assert!(matches!(arena.destroy(b), Err(ArenaError::AlreadyDestroyed)));
+        assert!(matches!(arena.share(&b), Err(ArenaError::AlreadyReleased)));
+        assert!(matches!(arena.release(b), Err(ArenaError::AlreadyReleased)));
 
         assert!(arena.collect_ready(4).is_empty());
         assert_eq!(arena.collect_ready(5), vec![7]);

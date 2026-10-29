@@ -34,12 +34,12 @@ impl PipelineLayout {
 
         let release = |handles: &[DescriptorSetLayoutHandle]| {
             for &h in handles {
-                let _ = context.resources.descriptor_set_layouts.destroy(h);
+                let _ = context.resources.descriptor_set_layouts.release(h);
             }
         };
 
         for set_layout in &info.set_layouts {
-            match context.resources.descriptor_set_layouts.retain(set_layout) {
+            match context.resources.descriptor_set_layouts.share(set_layout) {
                 Ok(h) => handles.push(h),
                 Err(e) => {
                     release(&handles);
@@ -96,7 +96,7 @@ impl PipelineLayout {
         Ok(context.resources.pipeline_layouts.insert(pipeline_layout))
     }
 
-    /// The set layout at `index`. Not retained: call `retain` on it to keep it past this layout.
+    /// The set layout at `index`. Not shared: call `share` on it to keep it past this layout.
     #[must_use]
     pub fn set_layout(&self, index: u32) -> Option<DescriptorSetLayoutHandle> {
         self.set_layout_handles.get(index as usize).copied()

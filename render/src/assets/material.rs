@@ -38,8 +38,8 @@ impl Material {
 
 impl Drop for Material {
     fn drop(&mut self) {
-        let _ = self.ctx.resources.graphics_pipelines.destroy(self.pipeline);
-        let _ = self.ctx.resources.pipeline_layouts.destroy(self.layout);
+        let _ = self.ctx.resources.graphics_pipelines.release(self.pipeline);
+        let _ = self.ctx.resources.pipeline_layouts.release(self.layout);
     }
 }
 

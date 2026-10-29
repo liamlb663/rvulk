@@ -57,7 +57,7 @@ impl Mesh {
         ) {
             Ok(buffer) => buffer,
             Err(e) => {
-                let _ = rm.ctx.resources.buffers.destroy(vertex_buffer);
+                let _ = rm.ctx.resources.buffers.release(vertex_buffer);
                 return Err(e.into());
             }
         };
@@ -84,7 +84,7 @@ impl Mesh {
 
 impl Drop for Mesh {
     fn drop(&mut self) {
-        let _ = self.ctx.resources.buffers.destroy(self.vertex_buffer);
-        let _ = self.ctx.resources.buffers.destroy(self.index_buffer);
+        let _ = self.ctx.resources.buffers.release(self.vertex_buffer);
+        let _ = self.ctx.resources.buffers.release(self.index_buffer);
     }
 }
