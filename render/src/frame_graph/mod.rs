@@ -4,10 +4,9 @@ use gpu::{
     context::Context,
     core::{
         commands::{buffer::CommandError, recording::Recording},
-        pipelines::layout::PipelineLayoutError,
         resources::{
             buffer::{Buffer, BufferCreateError},
-            descriptor::{pool::DescriptorPoolError, set::DescriptorSetError},
+            descriptor::{layout::DescriptorSetLayoutError, pool::DescriptorPoolError, set::DescriptorSetError},
             image::{Image, ImageCreateError},
             image_view::{ImageView, ImageViewCreateInfo, ImageViewError},
             sampler::SamplerError,
@@ -76,7 +75,7 @@ pub enum ResourceAllocError {
     #[error("Graph descriptor pool failed to create: {error}")]
     DescriptorPool { error: DescriptorPoolError },
     #[error("Graph descriptor layout failed to create: {error}")]
-    DescriptorLayout { error: PipelineLayoutError },
+    DescriptorLayout { error: DescriptorSetLayoutError },
     #[error("Descriptor set for '{name}' failed to create: {error}")]
     DescriptorSet { name: String, error: DescriptorSetError },
     #[error("Frame graph has no output pass")]

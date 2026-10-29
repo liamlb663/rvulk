@@ -12,7 +12,7 @@ use crate::core::{
         image::Image,
         image_view::ImageView,
         sampler::Sampler,
-        descriptor::{pool::DescriptorPool, set::DescriptorSet},
+        descriptor::{layout::DescriptorSetLayout, pool::DescriptorPool, set::DescriptorSet},
     },
     sync::{fence::Fence, semaphore::{BinarySemaphore, TimelineSemaphore}},
     pipelines::layout::PipelineLayout,
@@ -106,4 +106,9 @@ impl DebugUtils {
     pub(crate) fn name_descriptor_set(&self, set: &DescriptorSet, name: &str) {
         self.name(vk::ObjectType::DESCRIPTOR_SET, set.vk, name);
     }
+
+    pub(crate) fn name_descriptor_set_layout(&self, layout: &DescriptorSetLayout, name: &str) {
+        self.name(vk::ObjectType::DESCRIPTOR_SET_LAYOUT, layout.vk, name);
+    }
 }
+

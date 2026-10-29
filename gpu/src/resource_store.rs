@@ -10,6 +10,7 @@ use crate::core::resources::{
     image_view::ImageView,
     sampler::Sampler,
     descriptor::{
+        layout::DescriptorSetLayout,
         pool::DescriptorPool,
         set::DescriptorSet,
     },
@@ -33,6 +34,7 @@ pub struct ResourceStore {
     pub shader_objects: DeferredArena<ShaderObjectKey, ShaderObject>,
     pub descriptor_pools: DeferredArena<DescriptorPoolKey, DescriptorPool>,
     pub descriptor_sets: DeferredArena<DescriptorSetKey, DescriptorSet>,
+    pub descriptor_set_layouts: DeferredArena<DescriptorSetLayoutKey, DescriptorSetLayout>,
     next_submission: Arc<AtomicU64>,
 }
 
@@ -59,6 +61,7 @@ impl ResourceStore {
             shader_objects: DeferredArena::new(Arc::clone(clock)),
             descriptor_pools: DeferredArena::new(Arc::clone(clock)),
             descriptor_sets: DeferredArena::new(Arc::clone(clock)),
+            descriptor_set_layouts: DeferredArena::new(Arc::clone(clock)),
             next_submission,
         }
     }
@@ -76,12 +79,26 @@ impl ResourceStore {
         drop(self.images.collect_ready(completed));
         drop(self.samplers.collect_ready(completed));
         drop(self.buffers.collect_ready(completed));
-        drop(self.pipeline_layouts.collect_ready(completed));
+        // Pipeline layouts and sets before the set layouts
+        for layout in self.pipeline_layouts.collect_ready(completed) {
+            self.release_set_layouts(&layout);
+            drop(layout);
+        }
         drop(self.graphics_pipelines.collect_ready(completed));
         drop(self.compute_pipelines.collect_ready(completed));
         drop(self.shader_objects.collect_ready(completed));
-        drop(self.descriptor_sets.collect_ready(completed));
+        for set in self.descriptor_sets.collect_ready(completed) {
+            let _ = self.descriptor_set_layouts.destroy(set.layout);
+            drop(set);
+        }
         drop(self.descriptor_pools.collect_ready(completed));
+        drop(self.descriptor_set_layouts.collect_ready(completed));
+    }
+
+    fn release_set_layouts(&self, layout: &PipelineLayout) {
+        for &set_layout in &layout.set_layout_handles {
+            let _ = self.descriptor_set_layouts.destroy(set_layout);
+        }
     }
 
     /// # Safety
@@ -135,6 +152,7 @@ impl ResourceStore {
             gfx_warn!("PipelineLayout: {:?} not properly destroyed!",
                 layout.name.clone().unwrap_or("[unnamed]".into()));
 
+            self.release_set_layouts(&layout);
             drop(layout);
         }
 
@@ -168,6 +186,7 @@ impl ResourceStore {
             gfx_warn!("Descriptor Set: {:?} not properly destroyed!",
                 set.name.clone().unwrap_or("[unnamed]".into()));
 
+            let _ = self.descriptor_set_layouts.destroy(set.layout);
             drop(set);
         }
 
@@ -177,6 +196,17 @@ impl ResourceStore {
                 pool.name.clone().unwrap_or("[unnamed]".into()));
 
             drop(pool);
+        }
+
+        // Release the set layout references from leaked layouts and sets
+        drop(self.descriptor_set_layouts.collect_ready(u64::MAX));
+
+        let set_layouts_left = self.descriptor_set_layouts.collect_all();
+        for layout in set_layouts_left {
+            gfx_warn!("Descriptor Set Layout: {:?} not properly destroyed!",
+                layout.name.clone().unwrap_or("[unnamed]".into()));
+
+            drop(layout);
         }
     }
 }

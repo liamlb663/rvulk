@@ -8,16 +8,15 @@ use crate::{context::Context, core::device::Device, prelude::*};
 pub enum DescriptorSetError {
     #[error("Descriptor pool handle is invalid")]
     InvalidPool,
-    #[error("Pipeline layout handle is invalid")]
-    InvalidLayout,
-    #[error("Set index {0} is out of range for the provided layout")]
-    SetIndexOutOfRange(u32),
+    #[error("Descriptor set layout handle is invalid")]
+    InvalidSetLayout,
     #[error("Descriptor set allocation failed: {0}")]
     Allocate(vk::Result),
 }
 
 pub struct DescriptorSet {
     pub(crate) vk: vk::DescriptorSet,
+    pub(crate) layout: DescriptorSetLayoutHandle,
     pool: vk::DescriptorPool,
     free_on_drop: bool,
     device: Arc<Device>,
@@ -25,39 +24,59 @@ pub struct DescriptorSet {
 }
 
 impl DescriptorSet {
-    pub fn new(context: &Context, info: &DescriptorSetInfo) -> Result<DescriptorSetHandle, DescriptorSetError> {
+    pub fn new(
+        context: &Context,
+        pool:    DescriptorPoolHandle,
+        layout:  DescriptorSetLayoutHandle,
+        name:    Option<String>,
+    ) -> Result<DescriptorSetHandle, DescriptorSetError> {
         let (pool_vk, free_on_drop) = context.resources.descriptor_pools
-            .with(&info.pool, |p| (p.vk, p.allow_individual_free))
+            .with(&pool, |p| (p.vk, p.allow_individual_free))
             .map_err(|_| DescriptorSetError::InvalidPool)?;
 
-        let set_layout = context.resources.pipeline_layouts
-            .with(&info.layout, |l| l.set_layouts.get(info.set_index as usize).copied())
-            .map_err(|_| DescriptorSetError::InvalidLayout)?
-            .ok_or(DescriptorSetError::SetIndexOutOfRange(info.set_index))?;
+        let set_layouts = &context.resources.descriptor_set_layouts;
+        let layout = set_layouts.retain(&layout).map_err(|_| DescriptorSetError::InvalidSetLayout)?;
 
-        let alloc_info = vk::DescriptorSetAllocateInfo::default()
-            .descriptor_pool(pool_vk)
-            .set_layouts(std::slice::from_ref(&set_layout));
+        let allocated = set_layouts.with(&layout, |l| {
+            let alloc_info = vk::DescriptorSetAllocateInfo::default()
+                .descriptor_pool(pool_vk)
+                .set_layouts(std::slice::from_ref(&l.vk));
 
-        // SAFETY: `alloc_info` and everything it points to outlive the call.
-        let sets = unsafe {
-            context.device.vk.allocate_descriptor_sets(&alloc_info)
-                .map_err(DescriptorSetError::Allocate)?
+            // SAFETY: `alloc_info` and everything it points to outlive the call.
+            unsafe { context.device.vk.allocate_descriptor_sets(&alloc_info) }
+        });
+
+        let sets = match allocated {
+            Ok(Ok(sets)) => sets,
+            Ok(Err(e)) => {
+                let _ = set_layouts.destroy(layout);
+                return Err(DescriptorSetError::Allocate(e));
+            }
+            Err(_) => {
+                let _ = set_layouts.destroy(layout);
+                return Err(DescriptorSetError::InvalidSetLayout);
+            }
         };
 
         let descriptor_set = Self {
             vk: sets[0],
+            layout,
             pool: pool_vk,
             free_on_drop,
             device: Arc::clone(&context.device),
-            name: info.name.clone(),
+            name,
         };
 
-        if let Some(name) = &info.name {
+        if let Some(name) = &descriptor_set.name {
             context.debug_utils.name_descriptor_set(&descriptor_set, name);
         }
 
         Ok(context.resources.descriptor_sets.insert(descriptor_set))
+    }
+
+    #[inline] #[must_use]
+    pub fn layout(&self) -> DescriptorSetLayoutHandle {
+        self.layout
     }
 
     pub fn update(&self, context: &Context, writes: &[DescriptorWrite]) {
@@ -75,11 +94,13 @@ impl DescriptorSet {
         let entries: Vec<Entry> = writes.iter().filter_map(|w| match w {
             DescriptorWrite::UniformBuffer { binding, array_element, buffer, offset, range }
             | DescriptorWrite::StorageBuffer { binding, array_element, buffer, offset, range }
-            | DescriptorWrite::UniformBufferDynamic { binding, array_element, buffer, offset, range } => {
+            | DescriptorWrite::UniformBufferDynamic { binding, array_element, buffer, offset, range }
+            | DescriptorWrite::StorageBufferDynamic { binding, array_element, buffer, offset, range } => {
                 let descriptor_type = match w {
-                    DescriptorWrite::UniformBuffer { .. } => vk::DescriptorType::UNIFORM_BUFFER,
-                    DescriptorWrite::StorageBuffer { .. } => vk::DescriptorType::STORAGE_BUFFER,
-                    _                                     => vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC,
+                    DescriptorWrite::UniformBuffer { .. }        => vk::DescriptorType::UNIFORM_BUFFER,
+                    DescriptorWrite::StorageBuffer { .. }        => vk::DescriptorType::STORAGE_BUFFER,
+                    DescriptorWrite::UniformBufferDynamic { .. } => vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC,
+                    _                                            => vk::DescriptorType::STORAGE_BUFFER_DYNAMIC,
                 };
                 let vk_buf = context.resources.buffers.with(buffer, |b| b.vk).ok()?;
                 let start = buffer_infos.len();
@@ -158,8 +179,7 @@ impl DescriptorSet {
             w
         }).collect();
 
-        // SAFETY: `vk_writes` points into `buffer_infos`/`image_infos`, which outlive the call,
-        // and every handle was looked up live from the store.
+        // SAFETY: `vk_writes` points into `buffer_infos`/`image_infos`, which outlive the call.
         unsafe { context.device.vk.update_descriptor_sets(&vk_writes, &[]); }
     }
 }

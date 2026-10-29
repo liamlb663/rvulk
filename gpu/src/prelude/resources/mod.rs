@@ -8,7 +8,7 @@ use slotmap::{Key, SlotMap};
 pub mod keys;
 pub use keys::*;
 
-#[derive(Hash, Debug)]
+#[derive(Debug)]
 pub struct Handle<K: Key, V> {
     key: K,
     _marker: PhantomData<fn() -> V>,
@@ -24,6 +24,13 @@ impl<K: Key, T> PartialEq for Handle<K, T> {
     }
 }
 impl<K: Key, T> Eq for Handle<K, T> {}
+
+// By key only, like `PartialEq`; a derive would require `V: Hash`.
+impl<K: Key, T> std::hash::Hash for Handle<K, T> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key.hash(state);
+    }
+}
 
 impl<K: Key, T> Copy for Handle<K, T> {}
 

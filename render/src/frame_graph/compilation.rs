@@ -7,7 +7,7 @@ use super::{
     DescriptorSetHandle,
     SamplerHandle,
     DescriptorPoolHandle,
-    PipelineLayoutHandle,
+    DescriptorSetLayoutHandle,
     ResourceAllocError,
     DescriptorPoolSize,
     DescriptorType,
@@ -15,7 +15,6 @@ use super::{
     sampled_image_binding,
     storage_image_binding,
     ImageUsage,
-    DescriptorSetInfo,
     ResourceNode,
     VirtualResourceDesc,
     DescriptorWrite,
@@ -34,9 +33,8 @@ use super::{
 };
 
 use gpu::context::Context;
-use gpu::core::pipelines::layout::{PipelineLayout, PipelineLayoutBuilder};
 use gpu::core::resources::{
-    descriptor::{pool::DescriptorPool, set::DescriptorSet},
+    descriptor::{layout::DescriptorSetLayout, pool::DescriptorPool, set::DescriptorSet},
     sampler::Sampler,
 };
 
@@ -69,8 +67,8 @@ pub(super) struct GraphDescriptors {
 
 struct GraphDescriptorPools {
     pool:           DescriptorPoolHandle,
-    sampled_layout: PipelineLayoutHandle,
-    storage_layout: PipelineLayoutHandle,
+    sampled_layout: DescriptorSetLayoutHandle,
+    storage_layout: DescriptorSetLayoutHandle,
 }
 
 impl GraphDescriptors {
@@ -105,18 +103,16 @@ impl GraphDescriptors {
             name:                  Some("frame_graph_descriptor_pool".into()),
         }).map_err(|error| ResourceAllocError::DescriptorPool { error })?;
 
-        let sampled_layout = PipelineLayout::new(
+        let sampled_layout = DescriptorSetLayout::new(
             ctx,
-            &PipelineLayoutBuilder::new()
-                .set([sampled_image_binding(0)])
-                .build_with_name("frame_graph_sampled_layout"),
+            [sampled_image_binding(0)],
+            Some("frame_graph_sampled_layout".into()),
         ).map_err(|error| ResourceAllocError::DescriptorLayout { error })?;
 
-        let storage_layout = PipelineLayout::new(
+        let storage_layout = DescriptorSetLayout::new(
             ctx,
-            &PipelineLayoutBuilder::new()
-                .set([storage_image_binding(0)])
-                .build_with_name("frame_graph_storage_layout"),
+            [storage_image_binding(0)],
+            Some("frame_graph_storage_layout".into()),
         ).map_err(|error| ResourceAllocError::DescriptorLayout { error })?;
 
         Ok(Self { pools: Some(GraphDescriptorPools { pool, sampled_layout, storage_layout }) })
@@ -134,8 +130,8 @@ impl GraphDescriptors {
 
     pub(super) fn destroy(&self, ctx: &Context) {
         if let Some(pools) = &self.pools {
-            let _ = ctx.resources.pipeline_layouts.destroy(pools.sampled_layout);
-            let _ = ctx.resources.pipeline_layouts.destroy(pools.storage_layout);
+            let _ = ctx.resources.descriptor_set_layouts.destroy(pools.sampled_layout);
+            let _ = ctx.resources.descriptor_set_layouts.destroy(pools.storage_layout);
             let _ = ctx.resources.descriptor_pools.destroy(pools.pool);
         }
     }
@@ -154,22 +150,14 @@ impl GraphDescriptorPools {
             && let Some(vsi) = img.desc.sampler {
                 let sampler = Sampler::new(ctx, &vsi.to_sampler_info(format!("{name}_sampler")))
                     .map_err(|error| ResourceAllocError::Sampler { name: name.to_string(), error })?;
-                let set = DescriptorSet::new(ctx, &DescriptorSetInfo {
-                    pool:      self.pool,
-                    layout:    self.sampled_layout,
-                    set_index: 0,
-                    name:      Some(format!("{name}_sampled_set")),
-                }).map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
+                let set = DescriptorSet::new(ctx, self.pool, self.sampled_layout, Some(format!("{name}_sampled_set")))
+                    .map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
                 img.sampled = Some(SampledImageDescriptor { set, sampler });
             }
 
         if usage.contains(ImageUsage::STORAGE) {
-            let set = DescriptorSet::new(ctx, &DescriptorSetInfo {
-                pool:      self.pool,
-                layout:    self.storage_layout,
-                set_index: 0,
-                name:      Some(format!("{name}_storage_set")),
-            }).map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
+            let set = DescriptorSet::new(ctx, self.pool, self.storage_layout, Some(format!("{name}_storage_set")))
+                .map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
             img.storage_set = Some(set);
         }
 
