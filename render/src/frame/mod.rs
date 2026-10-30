@@ -131,13 +131,14 @@ impl Renderer {
                     ..Default::default()
                 })?;
             };
+
+            if self.presenter.is_suspended() {
+                return Ok(FrameOutcome::Skipped);
+            }
+
             self.frame_sync.reset_semaphores(&self.ctx, self.presenter.desc.image_count)?;
 
             return Ok(FrameOutcome::Recreated { new_extent: fb });
-        }
-
-        if self.presenter.is_suspended() {
-            return Ok(FrameOutcome::Skipped);
         }
 
         let slot_count = self.frame_sync.slots.len();

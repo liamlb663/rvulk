@@ -217,9 +217,6 @@ pub struct ScreenPresenter {
     swapchain_loader: ash::khr::swapchain::Device,
     context: Arc<Context>,
     needs_recreate: bool,
-    /// True while the surface has a zero-area extent (window minimized).
-    /// The swapchain is torn down in this state; `acquire_image`/`present`
-    /// return `PresentError::Suspended` rather than touching Vulkan.
     suspended: bool,
 }
 
@@ -249,11 +246,6 @@ impl ScreenPresenter {
         self.needs_recreate
     }
 
-    /// True while the surface has a zero-area extent (minimized window, compositor
-    /// transition, etc.). The swapchain does not exist in this state — `acquire_image`
-    /// and `present` return `PresentError::Suspended` and do nothing. `needs_recreate`
-    /// is also true, so the normal recreation branch will keep retrying until the
-    /// window becomes visible again.
     #[must_use]
     pub fn is_suspended(&self) -> bool {
         self.suspended
