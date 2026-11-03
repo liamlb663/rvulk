@@ -114,6 +114,15 @@ impl ResourceManager {
     #[inline] #[must_use]
     pub fn push_constant_stages(&self) -> ShaderStages { self.push_constant_stages }
 
+    #[inline] #[must_use]
+    pub fn push_constant_ranges(&self) -> [PushConstantRange; 1] {
+        [ PushConstantRange {
+            stages: self.push_constant_stages,
+            offset: 0,
+            size: self.push_constant_size
+        } ]
+    }
+
     pub fn save_pipeline_cache(&self) -> std::io::Result<()> {
         match &self.cache_path {
             Some(path) => self.pipeline_cache.save(path),
