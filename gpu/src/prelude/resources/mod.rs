@@ -42,7 +42,7 @@ struct Entry<V> {
 
 impl<V> Entry<V> {
     fn add_ref(&self) -> Result<(), ArenaError> {
-        self.refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+        self.refs.try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
             (n != 0).then(|| n.checked_add(1)).flatten()
         })
         .map(|_| ())
@@ -50,7 +50,7 @@ impl<V> Entry<V> {
     }
 
     fn drop_ref(&self) -> Result<bool, ArenaError> {
-        self.refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
+        self.refs.try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
             .map(|prev| prev == 1)
             .map_err(|_| ArenaError::AlreadyReleased)
     }

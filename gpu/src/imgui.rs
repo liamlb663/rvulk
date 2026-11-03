@@ -118,7 +118,7 @@ impl Imgui {
             dst_stage:   PipelineStages::COLOR_ATTACHMENT_OUTPUT,
             dst_access:  AccessFlags::COLOR_ATTACHMENT_READ | AccessFlags::COLOR_ATTACHMENT_WRITE,
             base_mip: 0, mip_count: 1, base_layer: 0, layer_count: 1,
-        }]).map_err(&map_err)?;
+        }]).map_err(map_err)?;
 
         {
             let render_area    = RenderArea::from_extent(extent);
@@ -130,7 +130,7 @@ impl Imgui {
             );
 
             let raw_cmd = rec.vk;
-            let _rp = rec.begin_rendering(&render_targets).map_err(&map_err)?;
+            let _rp = rec.begin_rendering(&render_targets).map_err(map_err)?;
             self.renderer.cmd_draw(raw_cmd, draw_data)?;
         }
 
@@ -144,7 +144,7 @@ impl Imgui {
             dst_stage:   PipelineStages::COLOR_ATTACHMENT_OUTPUT,
             dst_access:  AccessFlags::NONE,
             base_mip: 0, mip_count: 1, base_layer: 0, layer_count: 1,
-        }]).map_err(&map_err)?;
+        }]).map_err(map_err)?;
 
         Ok(())
     }
