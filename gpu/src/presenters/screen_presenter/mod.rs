@@ -137,7 +137,7 @@ impl SwapchainBundle {
         swapchain_loader: &ash::khr::swapchain::Device,
         old_swapchain: Option<vk::SwapchainKHR>,
     ) -> Result<(Self, ScreenPresenterDescription), ScreenPresenterCreateError> {
-        let swapchain_desc = create::pick_swapchain_description(cfg, context)?;
+        let mut swapchain_desc = create::pick_swapchain_description(cfg, context)?;
 
         let swapchain =
             create::create_swapchain(&swapchain_desc, context, swapchain_loader, old_swapchain)?;
@@ -148,6 +148,8 @@ impl SwapchainBundle {
                 .get_swapchain_images(swapchain)
                 .map_err(ScreenPresenterCreateError::SurfaceImages)?
         };
+
+        swapchain_desc.image_count = vk_images.len() as u32;
 
         let mut image_desc: ImageDescription = swapchain_desc.clone().into();
         let images: Vec<ImageHandle> = vk_images.iter()
@@ -189,7 +191,7 @@ impl SwapchainBundle {
         let resources = &context.resources;
 
         for view in self.image_views.clone() {
-            let _ = resources.image_views.destroy(view);
+            let _ = resources.image_views.release(view);
         }
         self.image_views.clear();
 
@@ -202,7 +204,7 @@ impl SwapchainBundle {
         }
 
         for image in self.images.clone() {
-            let _ = resources.images.destroy(image);
+            let _ = resources.images.release(image);
         }
         self.images.clear();
     }
@@ -215,9 +217,6 @@ pub struct ScreenPresenter {
     swapchain_loader: ash::khr::swapchain::Device,
     context: Arc<Context>,
     needs_recreate: bool,
-    /// True while the surface has a zero-area extent (window minimized).
-    /// The swapchain is torn down in this state; `acquire_image`/`present`
-    /// return `PresentError::Suspended` rather than touching Vulkan.
     suspended: bool,
 }
 
@@ -247,11 +246,6 @@ impl ScreenPresenter {
         self.needs_recreate
     }
 
-    /// True while the surface has a zero-area extent (minimized window, compositor
-    /// transition, etc.). The swapchain does not exist in this state — `acquire_image`
-    /// and `present` return `PresentError::Suspended` and do nothing. `needs_recreate`
-    /// is also true, so the normal recreation branch will keep retrying until the
-    /// window becomes visible again.
     #[must_use]
     pub fn is_suspended(&self) -> bool {
         self.suspended

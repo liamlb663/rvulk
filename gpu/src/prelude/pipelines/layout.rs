@@ -1,6 +1,8 @@
 use ash::vk;
 use bitflags::bitflags;
-use crate::prelude::{BufferHandle, ImageViewHandle, ImageLayout, DescriptorPoolHandle, PipelineLayoutHandle, SamplerHandle};
+use crate::prelude::{
+    BufferHandle, DescriptorSetLayoutHandle, ImageLayout, ImageViewHandle, SamplerHandle,
+};
 
 bitflags! {
     #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -67,7 +69,7 @@ impl From<DescriptorType> for vk::DescriptorType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DescriptorBinding {
     pub binding: u32,
     pub descriptor_type: DescriptorType,
@@ -76,21 +78,23 @@ pub struct DescriptorBinding {
     pub flags: DescriptorBindingFlags,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DescriptorSetLayoutInfo {
-    pub bindings: Vec<DescriptorBinding>,
+impl DescriptorBinding {
+    #[must_use]
+    pub fn new(binding: u32, descriptor_type: DescriptorType, stages: ShaderStages) -> Self {
+        Self { binding, descriptor_type, count: 1, stages, flags: DescriptorBindingFlags::empty() }
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PushConstantRange {
     pub stages: ShaderStages,
     pub offset: u32,
     pub size: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct PipelineLayoutInfo {
-    pub set_layouts: Vec<DescriptorSetLayoutInfo>,
+    pub set_layouts: Vec<DescriptorSetLayoutHandle>,
     pub push_constants: Vec<PushConstantRange>,
     pub name: Option<String>,
 }
@@ -110,16 +114,11 @@ pub struct DescriptorPoolInfo {
     pub name: Option<String>,
 }
 
-pub struct DescriptorSetInfo {
-    pub pool: DescriptorPoolHandle,
-    pub layout: PipelineLayoutHandle,
-    pub set_index: u32,
-    pub name: Option<String>,
-}
-
 pub enum DescriptorWrite {
     UniformBuffer        { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
     StorageBuffer        { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
+    UniformBufferDynamic { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
+    StorageBufferDynamic { binding: u32, array_element: u32, buffer: BufferHandle, offset: u64, range: u64 },
     SampledImage         { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
     StorageImage         { binding: u32, array_element: u32, view: ImageViewHandle, layout: ImageLayout },
     Sampler              { binding: u32, array_element: u32, sampler: SamplerHandle },

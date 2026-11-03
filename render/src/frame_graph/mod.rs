@@ -4,10 +4,9 @@ use gpu::{
     context::Context,
     core::{
         commands::{buffer::CommandError, recording::Recording},
-        pipelines::layout::PipelineLayoutError,
         resources::{
             buffer::{Buffer, BufferCreateError},
-            descriptor::{pool::DescriptorPoolError, set::DescriptorSetError},
+            descriptor::layout::DescriptorSetLayoutError,
             image::{Image, ImageCreateError},
             image_view::{ImageView, ImageViewCreateInfo, ImageViewError},
             sampler::SamplerError,
@@ -15,6 +14,8 @@ use gpu::{
     },
     prelude::*,
 };
+
+use crate::descriptors::DescriptorAllocError;
 
 mod compilation;
 pub use compilation::*;
@@ -73,12 +74,10 @@ pub enum ResourceAllocError {
     ImageView { name: String, error: ImageViewError },
     #[error("Sampler for '{name}' failed to create: {error}")]
     Sampler { name: String, error: SamplerError },
-    #[error("Graph descriptor pool failed to create: {error}")]
-    DescriptorPool { error: DescriptorPoolError },
     #[error("Graph descriptor layout failed to create: {error}")]
-    DescriptorLayout { error: PipelineLayoutError },
+    DescriptorLayout { error: DescriptorSetLayoutError },
     #[error("Descriptor set for '{name}' failed to create: {error}")]
-    DescriptorSet { name: String, error: DescriptorSetError },
+    DescriptorSet { name: String, error: DescriptorAllocError },
     #[error("Frame graph has no output pass")]
     NoOutputPass,
     #[error("Descriptor for '{name}' could not be written: {error}")]
@@ -163,8 +162,8 @@ impl FrameGraph {
     pub fn recreate(&mut self, new_extent: [u32; 2]) -> Result<(), ResourceAllocError> {
         for node in &mut self.resources.compiled.nodes {
             if let CompiledResourceData::Image(img) = node.data {
-                let _ = self.context.resources.image_views.destroy(img.view);
-                let _ = self.context.resources.images.destroy(img.image);
+                let _ = self.context.resources.image_views.release(img.view);
+                let _ = self.context.resources.images.release(img.image);
 
                 let new_image = img.desc.allocate(&self.context, &node.name, new_extent)
                     .map_err(|error| ResourceAllocError::Image { name: node.name.clone(), error })?;
@@ -255,23 +254,23 @@ impl Drop for FrameGraph {
         for node in &self.resources.compiled.nodes {
             match node.data {
                 CompiledResourceData::Image(img) => {
-                    let _ = self.context.resources.image_views.destroy(img.view);
-                    let _ = self.context.resources.images.destroy(img.image);
+                    let _ = self.context.resources.image_views.release(img.view);
+                    let _ = self.context.resources.images.release(img.image);
                     if let Some(sampled) = img.sampled {
-                        let _ = self.context.resources.descriptor_sets.destroy(sampled.set);
-                        let _ = self.context.resources.samplers.destroy(sampled.sampler);
+                        let _ = self.context.resources.descriptor_sets.release(sampled.set);
+                        let _ = self.context.resources.samplers.release(sampled.sampler);
                     }
                     if let Some(set) = img.storage_set {
-                        let _ = self.context.resources.descriptor_sets.destroy(set);
+                        let _ = self.context.resources.descriptor_sets.release(set);
                     }
                 }
                 CompiledResourceData::Buffer { handle, .. } => {
-                    let _ = self.context.resources.buffers.destroy(handle);
+                    let _ = self.context.resources.buffers.release(handle);
                 }
             }
         }
 
-        self.descriptors.destroy(&self.context);
+        self.descriptors.release(&self.context);
     }
 }
 

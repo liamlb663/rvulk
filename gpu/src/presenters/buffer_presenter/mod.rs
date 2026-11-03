@@ -151,10 +151,10 @@ impl FrameResources {
         Ok(Self { image, image_view, buffer, pool, copy_finished, image_available })
     }
 
-    fn destroy(self, resources: &ResourceStore) {
-        let _ = resources.image_views.destroy(self.image_view);
-        let _ = resources.images.destroy(self.image);
-        let _ = resources.buffers.destroy(self.buffer);
+    fn release(self, resources: &ResourceStore) {
+        let _ = resources.image_views.release(self.image_view);
+        let _ = resources.images.release(self.image);
+        let _ = resources.buffers.release(self.buffer);
 
         drop(self.pool);
         drop(self.copy_finished);
@@ -350,7 +350,7 @@ impl Presenter for BufferPresenter {
 impl Drop for BufferPresenter {
     fn drop(&mut self) {
         for frame in self.frame_resources.drain(..) {
-            frame.destroy(&self.context.resources);
+            frame.release(&self.context.resources);
         }
     }
 }

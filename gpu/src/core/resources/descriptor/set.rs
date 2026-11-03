@@ -8,16 +8,18 @@ use crate::{context::Context, core::device::Device, prelude::*};
 pub enum DescriptorSetError {
     #[error("Descriptor pool handle is invalid")]
     InvalidPool,
-    #[error("Pipeline layout handle is invalid")]
-    InvalidLayout,
-    #[error("Set index {0} is out of range for the provided layout")]
-    SetIndexOutOfRange(u32),
+    #[error("Descriptor set layout handle is invalid")]
+    InvalidSetLayout,
+    #[error("Descriptor pool is out of space")]
+    PoolExhausted,
     #[error("Descriptor set allocation failed: {0}")]
     Allocate(vk::Result),
 }
 
 pub struct DescriptorSet {
     pub(crate) vk: vk::DescriptorSet,
+    pub(crate) layout: DescriptorSetLayoutHandle,
+    pub(crate) pool_handle: DescriptorPoolHandle,
     pool: vk::DescriptorPool,
     free_on_drop: bool,
     device: Arc<Device>,
@@ -25,46 +27,80 @@ pub struct DescriptorSet {
 }
 
 impl DescriptorSet {
-    pub fn new(context: &Context, info: &DescriptorSetInfo) -> Result<DescriptorSetHandle, DescriptorSetError> {
+    pub fn new(
+        context: &Context,
+        pool:    DescriptorPoolHandle,
+        layout:  DescriptorSetLayoutHandle,
+        name:    Option<String>,
+    ) -> Result<DescriptorSetHandle, DescriptorSetError> {
         let (pool_vk, free_on_drop) = context.resources.descriptor_pools
-            .with(&info.pool, |p| (p.vk, p.allow_individual_free))
+            .with(&pool, |p| (p.vk, p.allow_individual_free))
             .map_err(|_| DescriptorSetError::InvalidPool)?;
 
-        let set_layout = context.resources.pipeline_layouts
-            .with(&info.layout, |l| l.set_layouts.get(info.set_index as usize).copied())
-            .map_err(|_| DescriptorSetError::InvalidLayout)?
-            .ok_or(DescriptorSetError::SetIndexOutOfRange(info.set_index))?;
+        let pools = &context.resources.descriptor_pools;
+        let pool = pools.share(&pool).map_err(|_| DescriptorSetError::InvalidPool)?;
 
-        let alloc_info = vk::DescriptorSetAllocateInfo::default()
-            .descriptor_pool(pool_vk)
-            .set_layouts(std::slice::from_ref(&set_layout));
+        let set_layouts = &context.resources.descriptor_set_layouts;
+        let Ok(layout) = set_layouts.share(&layout) else {
+            let _ = pools.release(pool);
+            return Err(DescriptorSetError::InvalidSetLayout);
+        };
 
-        // SAFETY: `alloc_info` and everything it points to outlive the call.
-        let sets = unsafe {
-            context.device.vk.allocate_descriptor_sets(&alloc_info)
-                .map_err(DescriptorSetError::Allocate)?
+        let allocated = set_layouts.with(&layout, |l| {
+            let alloc_info = vk::DescriptorSetAllocateInfo::default()
+                .descriptor_pool(pool_vk)
+                .set_layouts(std::slice::from_ref(&l.vk));
+
+            // SAFETY: `alloc_info` and everything it points to outlive the call.
+            unsafe { context.device.vk.allocate_descriptor_sets(&alloc_info) }
+        });
+
+        let sets = match allocated {
+            Ok(Ok(sets)) => sets,
+            Ok(Err(e)) => {
+                let _ = set_layouts.release(layout);
+                let _ = pools.release(pool);
+                return Err(match e {
+                    vk::Result::ERROR_OUT_OF_POOL_MEMORY | vk::Result::ERROR_FRAGMENTED_POOL => {
+                        DescriptorSetError::PoolExhausted
+                    }
+                    e => DescriptorSetError::Allocate(e),
+                });
+            }
+            Err(_) => {
+                let _ = set_layouts.release(layout);
+                let _ = pools.release(pool);
+                return Err(DescriptorSetError::InvalidSetLayout);
+            }
         };
 
         let descriptor_set = Self {
             vk: sets[0],
+            layout,
+            pool_handle: pool,
             pool: pool_vk,
             free_on_drop,
             device: Arc::clone(&context.device),
-            name: info.name.clone(),
+            name,
         };
 
-        if let Some(name) = &info.name {
+        if let Some(name) = &descriptor_set.name {
             context.debug_utils.name_descriptor_set(&descriptor_set, name);
         }
 
         Ok(context.resources.descriptor_sets.insert(descriptor_set))
     }
 
+    #[inline] #[must_use]
+    pub fn layout(&self) -> DescriptorSetLayoutHandle {
+        self.layout
+    }
+
     pub fn update(&self, context: &Context, writes: &[DescriptorWrite]) {
         struct Entry {
             binding: u32,
             array_element: u32,
-            ty: vk::DescriptorType,
+            descriptor_type: vk::DescriptorType,
             buffer_range: Option<std::ops::Range<usize>>,
             image_range: Option<std::ops::Range<usize>>,
         }
@@ -73,7 +109,16 @@ impl DescriptorSet {
         let mut image_infos: Vec<vk::DescriptorImageInfo> = Vec::new();
 
         let entries: Vec<Entry> = writes.iter().filter_map(|w| match w {
-            DescriptorWrite::UniformBuffer { binding, array_element, buffer, offset, range } => {
+            DescriptorWrite::UniformBuffer { binding, array_element, buffer, offset, range }
+            | DescriptorWrite::StorageBuffer { binding, array_element, buffer, offset, range }
+            | DescriptorWrite::UniformBufferDynamic { binding, array_element, buffer, offset, range }
+            | DescriptorWrite::StorageBufferDynamic { binding, array_element, buffer, offset, range } => {
+                let descriptor_type = match w {
+                    DescriptorWrite::UniformBuffer { .. }        => vk::DescriptorType::UNIFORM_BUFFER,
+                    DescriptorWrite::StorageBuffer { .. }        => vk::DescriptorType::STORAGE_BUFFER,
+                    DescriptorWrite::UniformBufferDynamic { .. } => vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC,
+                    _                                            => vk::DescriptorType::STORAGE_BUFFER_DYNAMIC,
+                };
                 let vk_buf = context.resources.buffers.with(buffer, |b| b.vk).ok()?;
                 let start = buffer_infos.len();
                 buffer_infos.push(vk::DescriptorBufferInfo::default()
@@ -81,20 +126,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::UNIFORM_BUFFER,
-                    buffer_range: Some(start..buffer_infos.len()),
-                    image_range: None,
-                })
-            },
-            DescriptorWrite::StorageBuffer { binding, array_element, buffer, offset, range } => {
-                let vk_buf = context.resources.buffers.with(buffer, |b| b.vk).ok()?;
-                let start = buffer_infos.len();
-                buffer_infos.push(vk::DescriptorBufferInfo::default()
-                    .buffer(vk_buf).offset(*offset).range(*range));
-                Some(Entry {
-                    binding: *binding,
-                    array_element: *array_element,
-                    ty: vk::DescriptorType::STORAGE_BUFFER,
+                    descriptor_type,
                     buffer_range: Some(start..buffer_infos.len()),
                     image_range: None,
                 })
@@ -107,7 +139,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::SAMPLED_IMAGE,
+                    descriptor_type: vk::DescriptorType::SAMPLED_IMAGE,
                     buffer_range: None,
                     image_range: Some(start..image_infos.len()),
                 })
@@ -120,7 +152,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::STORAGE_IMAGE,
+                    descriptor_type: vk::DescriptorType::STORAGE_IMAGE,
                     buffer_range: None,
                     image_range: Some(start..image_infos.len()),
                 })
@@ -132,7 +164,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::SAMPLER,
+                    descriptor_type: vk::DescriptorType::SAMPLER,
                     buffer_range: None,
                     image_range: Some(start..image_infos.len()),
                 })
@@ -146,7 +178,7 @@ impl DescriptorSet {
                 Some(Entry {
                     binding: *binding,
                     array_element: *array_element,
-                    ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                    descriptor_type: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
                     buffer_range: None,
                     image_range: Some(start..image_infos.len()),
                 })
@@ -158,14 +190,13 @@ impl DescriptorSet {
                 .dst_set(self.vk)
                 .dst_binding(e.binding)
                 .dst_array_element(e.array_element)
-                .descriptor_type(e.ty);
+                .descriptor_type(e.descriptor_type);
             if let Some(r) = &e.buffer_range { w = w.buffer_info(&buffer_infos[r.clone()]); }
             if let Some(r) = &e.image_range  { w = w.image_info(&image_infos[r.clone()]); }
             w
         }).collect();
 
-        // SAFETY: `vk_writes` points into `buffer_infos`/`image_infos`, which outlive the call,
-        // and every handle was looked up live from the store.
+        // SAFETY: `vk_writes` points into `buffer_infos`/`image_infos`, which outlive the call.
         unsafe { context.device.vk.update_descriptor_sets(&vk_writes, &[]); }
     }
 }

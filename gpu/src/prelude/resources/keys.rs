@@ -36,6 +36,11 @@ use crate::core::pipelines::shader_object::ShaderObject;
 new_key_type! { pub struct ShaderObjectKey; }
 pub type ShaderObjectHandle = Handle<ShaderObjectKey, ShaderObject>;
 
+// Descriptor Set Layout Handle
+use crate::core::resources::descriptor::layout::DescriptorSetLayout;
+new_key_type! { pub struct DescriptorSetLayoutKey; }
+pub type DescriptorSetLayoutHandle = Handle<DescriptorSetLayoutKey, DescriptorSetLayout>;
+
 // Descriptor Pool Handle
 use crate::core::resources::descriptor::pool::DescriptorPool;
 new_key_type! { pub struct DescriptorPoolKey; }

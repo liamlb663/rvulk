@@ -25,7 +25,7 @@ pub fn get_physical_devices(instance: &Instance) -> Result<Vec<vk::PhysicalDevic
     Ok(physical_devices)
 }
 
-fn get_queue_capabilities(
+pub(super) fn get_queue_capabilities(
     phys: vk::PhysicalDevice,
     surface: Option<&Surface>,
     family_index: u32,

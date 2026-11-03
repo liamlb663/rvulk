@@ -72,7 +72,7 @@ impl ImageView {
             (image_view, image.image_description.name.clone())
         };
 
-        if let Err(e) = context.resources.images.retain(&image_handle) {
+        if let Err(e) = context.resources.images.share(&image_handle) {
             // SAFETY: the view was just created and nothing else has seen it.
             unsafe { context.device.vk.destroy_image_view(image_view, None) };
             return Err(ImageViewError::InvalidHandle(e));
