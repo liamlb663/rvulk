@@ -6,14 +6,12 @@ use super::{
     ImageViewHandle,
     DescriptorSetHandle,
     SamplerHandle,
-    DescriptorPoolHandle,
     DescriptorSetLayoutHandle,
     ResourceAllocError,
     DescriptorPoolSize,
     DescriptorType,
-    DescriptorPoolInfo,
-    sampled_image_binding,
-    storage_image_binding,
+    DescriptorBinding,
+    ShaderStages,
     ImageUsage,
     ResourceNode,
     VirtualResourceDesc,
@@ -32,11 +30,27 @@ use super::{
     PassError,
 };
 
+use std::sync::Arc;
+
 use gpu::context::Context;
-use gpu::core::resources::{
-    descriptor::{layout::DescriptorSetLayout, pool::DescriptorPool, set::DescriptorSet},
-    sampler::Sampler,
-};
+use gpu::core::resources::{descriptor::layout::DescriptorSetLayout, sampler::Sampler};
+
+use crate::descriptors::{BlockSizing, BumpAllocator, DescriptorAllocator};
+
+#[must_use]
+pub fn graph_image_stages() -> ShaderStages {
+    ShaderStages::VERTEX | ShaderStages::FRAGMENT | ShaderStages::COMPUTE
+}
+
+#[must_use]
+pub fn graph_sampled_binding(binding: u32) -> DescriptorBinding {
+    DescriptorBinding::new(binding, DescriptorType::CombinedImageSampler, graph_image_stages())
+}
+
+#[must_use]
+pub fn graph_storage_binding(binding: u32) -> DescriptorBinding {
+    DescriptorBinding::new(binding, DescriptorType::StorageImage, graph_image_stages())
+}
 
 #[derive(Clone, Copy)]
 pub struct GraphImage {
@@ -66,14 +80,14 @@ pub(super) struct GraphDescriptors {
 }
 
 struct GraphDescriptorPools {
-    pool:           DescriptorPoolHandle,
+    sets:           BumpAllocator,
     sampled_layout: DescriptorSetLayoutHandle,
     storage_layout: DescriptorSetLayoutHandle,
 }
 
 impl GraphDescriptors {
     pub(super) fn new(
-        ctx:       &Context,
+        ctx:       &Arc<Context>,
         n_sampled: u32,
         n_storage: u32,
     ) -> Result<Self, ResourceAllocError> {
@@ -95,27 +109,24 @@ impl GraphDescriptors {
             });
         }
 
-        let pool = DescriptorPool::new(ctx, &DescriptorPoolInfo {
-            max_sets:              n_sampled + n_storage,
+        let sets = BumpAllocator::new(ctx, "frame_graph_descriptors", BlockSizing::Fixed {
+            max_sets: n_sampled + n_storage,
             pool_sizes,
-            allow_individual_free: false,
-            update_after_bind:     false,
-            name:                  Some("frame_graph_descriptor_pool".into()),
-        }).map_err(|error| ResourceAllocError::DescriptorPool { error })?;
+        });
 
         let sampled_layout = DescriptorSetLayout::new(
             ctx,
-            [sampled_image_binding(0)],
+            [graph_sampled_binding(0)],
             Some("frame_graph_sampled_layout".into()),
         ).map_err(|error| ResourceAllocError::DescriptorLayout { error })?;
 
         let storage_layout = DescriptorSetLayout::new(
             ctx,
-            [storage_image_binding(0)],
+            [graph_storage_binding(0)],
             Some("frame_graph_storage_layout".into()),
         ).map_err(|error| ResourceAllocError::DescriptorLayout { error })?;
 
-        Ok(Self { pools: Some(GraphDescriptorPools { pool, sampled_layout, storage_layout }) })
+        Ok(Self { pools: Some(GraphDescriptorPools { sets, sampled_layout, storage_layout }) })
     }
 
     pub(super) fn allocate_image(
@@ -132,7 +143,6 @@ impl GraphDescriptors {
         if let Some(pools) = &self.pools {
             let _ = ctx.resources.descriptor_set_layouts.release(pools.sampled_layout);
             let _ = ctx.resources.descriptor_set_layouts.release(pools.storage_layout);
-            let _ = ctx.resources.descriptor_pools.release(pools.pool);
         }
     }
 }
@@ -150,13 +160,13 @@ impl GraphDescriptorPools {
             && let Some(vsi) = img.desc.sampler {
                 let sampler = Sampler::new(ctx, &vsi.to_sampler_info(format!("{name}_sampler")))
                     .map_err(|error| ResourceAllocError::Sampler { name: name.to_string(), error })?;
-                let set = DescriptorSet::new(ctx, self.pool, self.sampled_layout, Some(format!("{name}_sampled_set")))
+                let set = self.sets.allocate(self.sampled_layout, Some(format!("{name}_sampled_set")))
                     .map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
                 img.sampled = Some(SampledImageDescriptor { set, sampler });
             }
 
         if usage.contains(ImageUsage::STORAGE) {
-            let set = DescriptorSet::new(ctx, self.pool, self.storage_layout, Some(format!("{name}_storage_set")))
+            let set = self.sets.allocate(self.storage_layout, Some(format!("{name}_storage_set")))
                 .map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
             img.storage_set = Some(set);
         }

@@ -94,7 +94,6 @@ impl DescriptorSetLayout {
     }
     */
 
-    /*
     #[must_use]
     pub fn pool_sizes(&self, set_count: u32) -> Vec<DescriptorPoolSize> {
         let mut sizes: Vec<DescriptorPoolSize> = Vec::new();
@@ -107,7 +106,6 @@ impl DescriptorSetLayout {
         }
         sizes
     }
-    */
 }
 
 impl Drop for DescriptorSetLayout {

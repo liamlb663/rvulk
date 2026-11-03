@@ -89,6 +89,7 @@ impl ResourceStore {
         drop(self.shader_objects.collect_ready(completed));
         for set in self.descriptor_sets.collect_ready(completed) {
             let _ = self.descriptor_set_layouts.release(set.layout);
+            let _ = self.descriptor_pools.release(set.pool_handle);
             drop(set);
         }
         drop(self.descriptor_pools.collect_ready(completed));
@@ -187,6 +188,7 @@ impl ResourceStore {
                 set.name.clone().unwrap_or("[unnamed]".into()));
 
             let _ = self.descriptor_set_layouts.release(set.layout);
+            let _ = self.descriptor_pools.release(set.pool_handle);
             drop(set);
         }
 

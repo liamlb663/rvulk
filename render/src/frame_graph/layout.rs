@@ -1,7 +1,7 @@
 
 use std::sync::Arc;
 
-use super::{LOD_CLAMP_NONE, Filter, MipmapMode, AddressMode, BorderColor, SamplerInfo, ImageExtent, ImageFormat, ImageUsage, ImageType, SampleCount, ShaderStages, DescriptorBinding, DescriptorType, DescriptorBindingFlags, Context, ImageHandle, ImageCreateError, ImageDescription, ImageTiling, ImageLayout, MemoryUsage, MemoryFlags, Image, BufferUsage, BufferHandle, BufferCreateError, BufferDescription, Buffer, PassKind, ResourceAccess, SyncPoint, ResourceId, Recording, PassResources, PassError, PassNode, ResourceNode, ResourceLifetime, FrameGraph, ResourceAllocError, get_execution_order, CompiledResourceNode, CompiledResources, count_image_descriptors, GraphDescriptors, CompiledResourceData, build_pass_barriers};
+use super::{LOD_CLAMP_NONE, Filter, MipmapMode, AddressMode, BorderColor, SamplerInfo, ImageExtent, ImageFormat, ImageUsage, ImageType, SampleCount, Context, ImageHandle, ImageCreateError, ImageDescription, ImageTiling, ImageLayout, MemoryUsage, MemoryFlags, Image, BufferUsage, BufferHandle, BufferCreateError, BufferDescription, Buffer, PassKind, ResourceAccess, SyncPoint, ResourceId, Recording, PassResources, PassError, PassNode, ResourceNode, ResourceLifetime, FrameGraph, ResourceAllocError, get_execution_order, CompiledResourceNode, CompiledResources, count_image_descriptors, GraphDescriptors, CompiledResourceData, build_pass_barriers};
 
 #[derive(Clone, Copy)]
 pub struct VirtualSamplerInfo {
@@ -73,33 +73,6 @@ pub struct VirtualImageDesc {
     pub mip_levels: u32,
     pub samples: SampleCount,
     pub sampler: Option<VirtualSamplerInfo>,
-}
-
-#[must_use]
-pub fn graph_image_stages() -> ShaderStages {
-    ShaderStages::VERTEX | ShaderStages::FRAGMENT | ShaderStages::COMPUTE
-}
-
-#[must_use]
-pub fn sampled_image_binding(binding: u32) -> DescriptorBinding {
-    DescriptorBinding {
-        binding,
-        descriptor_type: DescriptorType::CombinedImageSampler,
-        count:           1,
-        stages:          graph_image_stages(),
-        flags:           DescriptorBindingFlags::empty(),
-    }
-}
-
-#[must_use]
-pub fn storage_image_binding(binding: u32) -> DescriptorBinding {
-    DescriptorBinding {
-        binding,
-        descriptor_type: DescriptorType::StorageImage,
-        count:           1,
-        stages:          graph_image_stages(),
-        flags:           DescriptorBindingFlags::empty(),
-    }
 }
 
 impl VirtualImageDesc {

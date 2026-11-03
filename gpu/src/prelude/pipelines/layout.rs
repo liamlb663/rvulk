@@ -78,6 +78,13 @@ pub struct DescriptorBinding {
     pub flags: DescriptorBindingFlags,
 }
 
+impl DescriptorBinding {
+    #[must_use]
+    pub fn new(binding: u32, descriptor_type: DescriptorType, stages: ShaderStages) -> Self {
+        Self { binding, descriptor_type, count: 1, stages, flags: DescriptorBindingFlags::empty() }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PushConstantRange {
     pub stages: ShaderStages,

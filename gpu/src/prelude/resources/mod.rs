@@ -131,6 +131,17 @@ impl<K: Key, V: Send + Sync + 'static, D> Arena<K, V, D> {
             .drop_ref()
     }
 
+    pub fn ref_count(&self, h: &Handle<K, V>) -> Result<u32, ArenaError> {
+        Ok(self.map.read()
+            .get(h.key)
+            .ok_or(ArenaError::InvalidHandle)?
+            .refs.load(Ordering::Acquire))
+    }
+
+    pub fn is_unique(&self, h: &Handle<K, V>) -> Result<bool, ArenaError> {
+        Ok(self.ref_count(h)? == 1)
+    }
+
     pub fn contains(&self, h: &Handle<K, V>) -> bool {
         self.map.read()
             .contains_key(h.key)
@@ -273,6 +284,21 @@ mod tests {
         arena.release(b)?;
         assert!(!arena.contains(&b));
         assert!(matches!(arena.share(&b), Err(ArenaError::InvalidHandle)));
+        Ok(())
+    }
+
+    #[test]
+    fn unique_tracks_shares() -> Result<(), ArenaError> {
+        let arena: InstantArena<TestKey, u32> = InstantArena::new();
+        let a = arena.insert(7);
+        assert!(arena.is_unique(&a)?);
+
+        let b = arena.share(&a)?;
+        assert!(!arena.is_unique(&a)?);
+        assert_eq!(arena.ref_count(&a)?, 2);
+
+        arena.release(b)?;
+        assert!(arena.is_unique(&a)?);
         Ok(())
     }
 

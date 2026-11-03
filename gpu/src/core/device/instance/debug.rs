@@ -159,6 +159,8 @@ pub(crate) unsafe extern "system" fn debug_callback(
                   warning fires on pipeline library pieces even when it's present"),
     (0x3883_f938, "Best-practices false positive: VkPipelineRenderingCreateInfoKHR \
                   warning fires on pipeline library pieces even when it's present"),
+    (0x690e_fa69, "Best-practices expected: VK_SUBOPTIMAL_KHR from vkQueuePresentKHR during \
+                  resize; the presenter already recreates the swapchain on the next frame"),
     ];
 
     // Validation layers report the message ID as an `i32`; the hex IDs above are its bits.

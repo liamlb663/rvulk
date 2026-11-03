@@ -22,7 +22,7 @@ use gpu::{
     prelude::*,
 };
 
-use crate::assets::AssetStore;
+use crate::{assets::AssetStore, descriptors::{BlockSizing, HeapAllocator}};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ResourceError {
@@ -49,12 +49,19 @@ pub struct ResourceManager {
     pub assets:         ManuallyDrop<AssetStore>,
     pub compiler:       ShaderCompiler,
     pub pipeline_cache: PipelineCache,
+    /// Default allocator for long-lived sets; any `DescriptorAllocator` works with `BindGroup`.
+    pub descriptors:    HeapAllocator,
+    frames_in_flight: u32,
     uploader:       Mutex<Uploader>,
     cache_path:     Option<PathBuf>,
 }
 
 impl ResourceManager {
-    pub fn new(ctx: &Arc<Context>, cache_path: Option<PathBuf>) -> Result<Self, ResourceError> {
+    pub fn new(
+        ctx:              &Arc<Context>,
+        frames_in_flight: u32,
+        cache_path:       Option<PathBuf>,
+    ) -> Result<Self, ResourceError> {
         let uploader = Uploader::new(ctx)?;
 
         let pipeline_cache = match &cache_path {
@@ -67,10 +74,15 @@ impl ResourceManager {
             assets:   ManuallyDrop::new(AssetStore::new()),
             compiler: ShaderCompiler::new(),
             pipeline_cache,
+            descriptors: HeapAllocator::new(ctx, BlockSizing::default()),
+            frames_in_flight: frames_in_flight.max(1),
             uploader: Mutex::new(uploader),
             cache_path,
         })
     }
+
+    #[inline] #[must_use]
+    pub fn frames_in_flight(&self) -> u32 { self.frames_in_flight }
 
     pub fn save_pipeline_cache(&self) -> std::io::Result<()> {
         match &self.cache_path {

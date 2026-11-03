@@ -10,6 +10,8 @@ pub enum DescriptorSetError {
     InvalidPool,
     #[error("Descriptor set layout handle is invalid")]
     InvalidSetLayout,
+    #[error("Descriptor pool is out of space")]
+    PoolExhausted,
     #[error("Descriptor set allocation failed: {0}")]
     Allocate(vk::Result),
 }
@@ -17,6 +19,7 @@ pub enum DescriptorSetError {
 pub struct DescriptorSet {
     pub(crate) vk: vk::DescriptorSet,
     pub(crate) layout: DescriptorSetLayoutHandle,
+    pub(crate) pool_handle: DescriptorPoolHandle,
     pool: vk::DescriptorPool,
     free_on_drop: bool,
     device: Arc<Device>,
@@ -34,8 +37,14 @@ impl DescriptorSet {
             .with(&pool, |p| (p.vk, p.allow_individual_free))
             .map_err(|_| DescriptorSetError::InvalidPool)?;
 
+        let pools = &context.resources.descriptor_pools;
+        let pool = pools.share(&pool).map_err(|_| DescriptorSetError::InvalidPool)?;
+
         let set_layouts = &context.resources.descriptor_set_layouts;
-        let layout = set_layouts.share(&layout).map_err(|_| DescriptorSetError::InvalidSetLayout)?;
+        let Ok(layout) = set_layouts.share(&layout) else {
+            let _ = pools.release(pool);
+            return Err(DescriptorSetError::InvalidSetLayout);
+        };
 
         let allocated = set_layouts.with(&layout, |l| {
             let alloc_info = vk::DescriptorSetAllocateInfo::default()
@@ -50,10 +59,17 @@ impl DescriptorSet {
             Ok(Ok(sets)) => sets,
             Ok(Err(e)) => {
                 let _ = set_layouts.release(layout);
-                return Err(DescriptorSetError::Allocate(e));
+                let _ = pools.release(pool);
+                return Err(match e {
+                    vk::Result::ERROR_OUT_OF_POOL_MEMORY | vk::Result::ERROR_FRAGMENTED_POOL => {
+                        DescriptorSetError::PoolExhausted
+                    }
+                    e => DescriptorSetError::Allocate(e),
+                });
             }
             Err(_) => {
                 let _ = set_layouts.release(layout);
+                let _ = pools.release(pool);
                 return Err(DescriptorSetError::InvalidSetLayout);
             }
         };
@@ -61,6 +77,7 @@ impl DescriptorSet {
         let descriptor_set = Self {
             vk: sets[0],
             layout,
+            pool_handle: pool,
             pool: pool_vk,
             free_on_drop,
             device: Arc::clone(&context.device),
