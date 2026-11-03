@@ -161,6 +161,8 @@ pub(crate) unsafe extern "system" fn debug_callback(
                   warning fires on pipeline library pieces even when it's present"),
     (0x690e_fa69, "Best-practices expected: VK_SUBOPTIMAL_KHR from vkQueuePresentKHR during \
                   resize; the presenter already recreates the swapchain on the next frame"),
+    (0x1248_c6a4, "Best-practices noise: the shared layout's push-constant range is larger \
+                  than what each draw pushes; shaders only read the bytes that were set"),
     ];
 
     // Validation layers report the message ID as an `i32`; the hex IDs above are its bits.
