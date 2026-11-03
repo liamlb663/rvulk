@@ -1,57 +1,33 @@
-use smallvec::SmallVec;
+use smallvec::{SmallVec, smallvec};
 
 use super::DrawCall;
+use crate::ResourceManager;
 use gpu::prelude::{DescriptorSetHandle, GraphicsPipelineHandle, PipelineLayoutHandle, ShaderStages};
 
 pub struct PushConstantData {
-    bytes:  [u8; 128],
-    size:   usize,
+    bytes:  SmallVec<[u8; 128]>,
     offset: u32,
     pub stages: ShaderStages,
 }
 
 impl PushConstantData {
-    /// Packs `value` into the push-constant staging buffer at `offset`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `offset + size_of::<T>()` exceeds the 128-byte push-constant
-    /// range guaranteed by the Vulkan spec.
     pub fn from_value<T: Sized>(value: &T, offset: u32, stages: ShaderStages) -> Self {
         let size = std::mem::size_of::<T>();
-        assert!(
-            offset as usize + size <= 128,
-            "push constants exceed 128 bytes (offset={offset}, size={size})"
-        );
-        let mut bytes = [0u8; 128];
-        // SAFETY: `value` is a live reference to `size` bytes, and the assert above
-        // keeps `offset..offset + size` inside `bytes`.
+        let mut bytes = smallvec![0u8; size];
+        // SAFETY: `value` is a live reference to `size` bytes, and `bytes` holds `size` bytes.
         unsafe {
             std::ptr::copy_nonoverlapping(
                 std::ptr::from_ref::<T>(value).cast::<u8>(),
-                bytes[offset as usize..].as_mut_ptr(),
+                bytes.as_mut_ptr(),
                 size,
             );
         }
-        Self { bytes, size, offset, stages }
+        Self { bytes, offset, stages }
     }
 
-    /// Copies `data` into the push-constant staging buffer at `offset`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `offset + data.len()` exceeds the 128-byte push-constant
-    /// range guaranteed by the Vulkan spec.
     #[must_use]
     pub fn from_bytes(data: &[u8], offset: u32, stages: ShaderStages) -> Self {
-        let size = data.len();
-        assert!(
-            offset as usize + size <= 128,
-            "push constants exceed 128 bytes (offset={offset}, size={size})"
-        );
-        let mut bytes = [0u8; 128];
-        bytes[offset as usize..][..size].copy_from_slice(data);
-        Self { bytes, size, offset, stages }
+        Self { bytes: SmallVec::from_slice(data), offset, stages }
     }
 
     #[inline] #[must_use]
@@ -59,7 +35,7 @@ impl PushConstantData {
 
     #[inline] #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[self.offset as usize..][..self.size]
+        &self.bytes
     }
 }
 
@@ -107,6 +83,11 @@ impl RenderObject {
     ) -> Self {
         self.push_constants = Some(PushConstantData::from_value(data, offset, stages));
         self
+    }
+
+    #[must_use]
+    pub fn with_push<T: Sized>(self, rm: &ResourceManager, data: &T) -> Self {
+        self.with_push_constants(data, 0, rm.push_constant_stages())
     }
 
     #[must_use]

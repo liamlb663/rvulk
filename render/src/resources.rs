@@ -42,6 +42,10 @@ pub enum ResourceError {
     Fence(#[from] FenceError),
     #[error("Pipeline cache error: {0}")]
     PipelineCache(#[from] PipelineCacheError),
+    #[error("Push constant size {requested} must be a multiple of 4 and at most the device's {max}")]
+    PushConstantSize { requested: u32, max: u32 },
+    #[error("Push constant stages must not be empty")]
+    PushConstantStages,
 }
 
 pub struct ResourceManager {
@@ -49,9 +53,10 @@ pub struct ResourceManager {
     pub assets:         ManuallyDrop<AssetStore>,
     pub compiler:       ShaderCompiler,
     pub pipeline_cache: PipelineCache,
-    /// Default allocator for long-lived sets; any `DescriptorAllocator` works with `BindGroup`.
     pub descriptors:    HeapAllocator,
     frames_in_flight: u32,
+    push_constant_size: u32,
+    push_constant_stages: ShaderStages,
     uploader:       Mutex<Uploader>,
     cache_path:     Option<PathBuf>,
 }
@@ -76,6 +81,8 @@ impl ResourceManager {
             pipeline_cache,
             descriptors: HeapAllocator::new(ctx, BlockSizing::default()),
             frames_in_flight: frames_in_flight.max(1),
+            push_constant_size: 128,
+            push_constant_stages: ShaderStages::VERTEX | ShaderStages::FRAGMENT,
             uploader: Mutex::new(uploader),
             cache_path,
         })
@@ -83,6 +90,29 @@ impl ResourceManager {
 
     #[inline] #[must_use]
     pub fn frames_in_flight(&self) -> u32 { self.frames_in_flight }
+
+    pub fn with_push_constant_size(mut self, size: u32) -> Result<Self, ResourceError> {
+        let max = self.ctx.device.properties.limits.max_push_constants_size;
+        if !size.is_multiple_of(4) || size > max {
+            return Err(ResourceError::PushConstantSize { requested: size, max });
+        }
+        self.push_constant_size = size;
+        Ok(self)
+    }
+
+    pub fn with_push_constant_stages(mut self, stages: ShaderStages) -> Result<Self, ResourceError> {
+        if stages.is_empty() {
+            return Err(ResourceError::PushConstantStages);
+        }
+        self.push_constant_stages = stages;
+        Ok(self)
+    }
+
+    #[inline] #[must_use]
+    pub fn push_constant_size(&self) -> u32 { self.push_constant_size }
+
+    #[inline] #[must_use]
+    pub fn push_constant_stages(&self) -> ShaderStages { self.push_constant_stages }
 
     pub fn save_pipeline_cache(&self) -> std::io::Result<()> {
         match &self.cache_path {
