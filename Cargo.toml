@@ -13,6 +13,7 @@ authors = ["Liam Ahearn <liam663lb@gmail.com>"]
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
 parking_lot = "0.12"
+thiserror = "2.0.17"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
