@@ -226,7 +226,8 @@ pub fn pick_swapchain_description(cfg: &ScreenPresenterCreateInfo, context: &Con
 }
 
 pub fn create_swapchain(
-    desc: &ScreenPresenterDescription,
+    desc: &mut ScreenPresenterDescription,
+    cfg: &ScreenPresenterCreateInfo,
     context: &Context,
     swapchain_loader: &ash::khr::swapchain::Device,
     old_swapchain: Option<vk::SwapchainKHR>,
@@ -237,6 +238,10 @@ pub fn create_swapchain(
         .ok_or(ScreenPresenterCreateError::NoSurface)?;
 
     let caps = get_surface_capabilities(context, surface)?;
+    desc.extent = pick_swapchain_extent(&caps, cfg.extent);
+    if desc.extent[0] == 0 || desc.extent[1] == 0 {
+        return Err(ScreenPresenterCreateError::SurfaceSuspended);
+    }
 
     let mut swapchain_info = vk::SwapchainCreateInfoKHR::default()
         .flags(vk::SwapchainCreateFlagsKHR::empty())

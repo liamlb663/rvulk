@@ -140,7 +140,7 @@ impl SwapchainBundle {
         let mut swapchain_desc = create::pick_swapchain_description(cfg, context)?;
 
         let swapchain =
-            create::create_swapchain(&swapchain_desc, context, swapchain_loader, old_swapchain)?;
+            create::create_swapchain(&mut swapchain_desc, cfg, context, swapchain_loader, old_swapchain)?;
 
         // SAFETY: `swapchain` was just created by `swapchain_loader`.
         let vk_images = unsafe {
