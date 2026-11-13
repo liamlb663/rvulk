@@ -8,7 +8,7 @@ use gpu::{
     prelude::*,
 };
 
-use super::{DescriptorAllocError, DescriptorAllocator, block::{BlockSizer, BlockSizing, set_needs}};
+use super::{DescriptorAllocError, DescriptorAllocator, block::{BlockSizer, BlockSizing, set_fits_in_pool, set_needs}};
 
 pub struct HeapAllocator {
     ctx:   Arc<Context>,
@@ -23,6 +23,7 @@ struct State {
 
 struct Block {
     pool:    DescriptorPoolHandle,
+    sizes:   Vec<DescriptorPoolSize>,
     full_at: Option<u32>,
 }
 
@@ -70,6 +71,10 @@ impl DescriptorAllocator for HeapAllocator {
         self.trim_locked(state);
 
         for block in state.blocks.iter_mut().rev() {
+            if !set_fits_in_pool(&block.sizes, &needs) {
+                continue;
+            }
+
             if let Some(full_at) = block.full_at
                 && pools.ref_count(&block.pool)? >= full_at {
                     continue;
@@ -87,9 +92,9 @@ impl DescriptorAllocator for HeapAllocator {
             }
         }
 
-        let pool = state.sizer.create_block(ctx, &needs, true, format!("heap_pool[{}]", state.created))?;
+        let (pool, sizes) = state.sizer.create_block(ctx, &needs, true, format!("heap_pool[{}]", state.created))?;
         state.created += 1;
-        state.blocks.push(Block { pool, full_at: None });
+        state.blocks.push(Block { pool, sizes, full_at: None });
         let set = DescriptorSet::new(ctx, pool, layout, name)?;
         state.sizer.record(&needs);
         Ok(set)

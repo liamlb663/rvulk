@@ -16,7 +16,11 @@ use gpu::{
             cache::{PipelineCache, PipelineCacheError},
             shaders::compile::ShaderCompiler,
         },
-        resources::buffer::{Buffer, BufferCreateError},
+        resources::{
+            buffer::{Buffer, BufferCreateError},
+            image::ImageCreateError,
+            image_view::ImageViewError,
+        },
         sync::fence::{Fence, FenceError},
     },
     prelude::*,
@@ -46,6 +50,10 @@ pub enum ResourceError {
     PushConstantSize { requested: u32, max: u32 },
     #[error("Push constant stages must not be empty")]
     PushConstantStages,
+    #[error("Failed to create image: {0}")]
+    Image(#[from] ImageCreateError),
+    #[error("Failed to create image view: {0}")]
+    ImageView(#[from] ImageViewError),
 }
 
 pub struct ResourceManager {
@@ -165,13 +173,52 @@ impl ResourceManager {
 
             self.uploader
                 .lock()
-                .copy(&self.ctx, staging, handle, size)?;
+                .copy_buffer(&self.ctx, staging, handle, size)?;
 
             // there is a fence in copy making this safe
             self.ctx.resources.buffers.release(staging)?;
         }
 
         Ok(handle)
+    }
+
+    pub fn upload_image(
+        &self,
+        image:      ImageHandle,
+        data:       &[u8],
+        regions:    &[BufferImageCopy],
+        old_layout: ImageLayout,
+        new_layout: ImageLayout,
+    ) -> Result<(), ResourceError> {
+        let (name, aspect, mips, layers) = self.ctx.resources.images.with(&image, |img| {
+            let desc = &img.image_description;
+            (desc.name.clone(), desc.format.aspect(), desc.mip_levels, desc.image_type.num_layers())
+        })?;
+
+        let staging = Buffer::new(&self.ctx, &BufferDescription {
+            name:              Some(format!("{}_staging", name.as_deref().unwrap_or("image"))),
+            size:              data.len() as u64,
+            minimum_alignment: None,
+            buffer_usage:      BufferUsage::COPY_SRC,
+            memory_usage:      MemoryUsage::CpuToGpu,
+            memory_flags:      MemoryFlags::NONE,
+        })?;
+
+        let uploaded = self.write_host(staging, data).and_then(|()| {
+            let barrier = || ImageBarrier::new(image, aspect).with_subresource(0, mips, 0, layers);
+            self.uploader.lock().copy_image(&self.ctx, staging, image, regions, [
+                barrier().with_layouts(old_layout, ImageLayout::CopyDst)
+                    .with_src(SyncPoint::NONE)
+                    .with_dst(SyncPoint::TRANSFER_WRITE),
+                barrier().with_layouts(ImageLayout::CopyDst, new_layout)
+                    .with_src(SyncPoint::TRANSFER_WRITE)
+                    .with_dst(SyncPoint::NONE),
+            ])
+        });
+
+        // copy_image waits on its fence, so the staging buffer is no longer in use
+        let _ = self.ctx.resources.buffers.release(staging);
+        uploaded
     }
 
     fn write_host<T: Copy>(&self, handle: BufferHandle, data: &[T]) -> Result<(), ResourceError> {
@@ -211,7 +258,7 @@ impl Uploader {
         Ok(Self { pool, fence })
     }
 
-    fn copy(
+    fn copy_buffer(
         &mut self,
         ctx:  &Context,
         src:  BufferHandle,
@@ -224,6 +271,43 @@ impl Uploader {
         let mut bufs = self.pool.buffers_mut();
         let mut rec  = bufs.get(0).begin(ctx)?;
         rec.copy_buffer(&src, &dst, &[BufferCopy { src_offset: 0, dst_offset: 0, size }])?;
+        let cb_done = rec.end()?;
+
+        ctx.device.queues
+            .get_queue(QueueType::Transfer)
+            .submit(
+                &ctx.device,
+                &[SubmitInfo {
+                    wait_semaphores:   &[],
+                    command_buffers:   &[&cb_done],
+                    signal_semaphores: &[],
+                }],
+                Some(&self.fence),
+            )?;
+
+        self.fence.wait(u64::MAX)?;
+        Ok(())
+    }
+
+    fn copy_image(
+        &mut self,
+        ctx:      &Context,
+        src:      BufferHandle,
+        dst:      ImageHandle,
+        regions:  &[BufferImageCopy],
+        barriers: [ImageBarrier; 2],
+    ) -> Result<(), ResourceError> {
+        self.pool.reset()?;
+        self.fence.reset()?;
+
+        let [before, after] = barriers;
+        let mut bufs = self.pool.buffers_mut();
+        let mut rec  = bufs.get(0).begin(ctx)?;
+
+        rec.pipeline_barrier(&[before])?;
+        rec.copy_buffer_to_image(&src, &dst, ImageLayout::CopyDst, regions)?;
+        rec.pipeline_barrier(&[after])?;
+
         let cb_done = rec.end()?;
 
         ctx.device.queues

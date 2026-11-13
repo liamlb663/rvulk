@@ -88,7 +88,7 @@ impl DescriptorAllocator for BumpAllocator {
         }
 
         let block_name = format!("{}[{}]", self.name, blocks.created);
-        let pool = blocks.sizer.create_block(ctx, &needs, false, block_name)?;
+        let (pool, _) = blocks.sizer.create_block(ctx, &needs, false, block_name)?;
         blocks.created += 1;
         blocks.current = Some(pool);
         let set = DescriptorSet::new(ctx, pool, layout, name)?;

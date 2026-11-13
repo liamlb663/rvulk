@@ -66,27 +66,28 @@ impl BlockSizer {
         needs:                 &SetNeeds,
         allow_individual_free: bool,
         name:                  String,
-    ) -> Result<DescriptorPoolHandle, DescriptorAllocError> {
+    ) -> Result<(DescriptorPoolHandle, Vec<DescriptorPoolSize>), DescriptorAllocError> {
         let (sets, pool_sizes) = match &self.sizing {
             BlockSizing::Adaptive { .. } => {
                 let sets = self.take_block_sets();
                 (sets, self.pool_sizes(sets, needs))
             }
             BlockSizing::Fixed { max_sets, pool_sizes } => {
-                if *max_sets == 0 || !fits(pool_sizes, needs) {
+                if *max_sets == 0 || !set_fits_in_pool(pool_sizes, needs) {
                     return Err(DescriptorAllocError::ExceedsBlock);
                 }
                 (*max_sets, pool_sizes.clone())
             }
         };
 
-        Ok(DescriptorPool::new(ctx, &DescriptorPoolInfo {
+        let pool = DescriptorPool::new(ctx, &DescriptorPoolInfo {
             max_sets:              sets,
-            pool_sizes,
+            pool_sizes:            pool_sizes.clone(),
             allow_individual_free,
             update_after_bind:     false,
             name:                  Some(name),
-        })?)
+        })?;
+        Ok((pool, pool_sizes))
     }
 
     fn take_block_sets(&mut self) -> u32 {
@@ -109,7 +110,7 @@ impl BlockSizer {
     }
 }
 
-fn fits(pool_sizes: &[DescriptorPoolSize], needs: &SetNeeds) -> bool {
+pub(super) fn set_fits_in_pool(pool_sizes: &[DescriptorPoolSize], needs: &SetNeeds) -> bool {
     DESCRIPTOR_TYPES.iter().zip(needs).all(|(&descriptor_type, &need)| {
         let have: u32 = pool_sizes.iter()
             .filter(|s| s.descriptor_type == descriptor_type)
@@ -144,42 +145,43 @@ mod tests {
 
     #[test]
     fn first_block_is_shaped_by_the_asking_set() {
-        let sizer = BlockSizer::new(BlockSizing::default());
-        let sizes = sizer.pool_sizes(32, &needs(&[(DescriptorType::UniformBuffer, 1)]));
-        assert_eq!(sizes.len(), 1);
-        assert_eq!(count(&sizes, DescriptorType::UniformBuffer), 32);
+        let block_sizer = BlockSizer::new(BlockSizing::default());
+        let pool_sizes = block_sizer.pool_sizes(32, &needs(&[(DescriptorType::UniformBuffer, 1)]));
+        assert_eq!(pool_sizes.len(), 1);
+        assert_eq!(count(&pool_sizes, DescriptorType::UniformBuffer), 32);
     }
 
     #[test]
     fn mix_follows_the_average_and_always_fits_the_asking_set() {
-        let mut sizer = BlockSizer::new(BlockSizing::default());
+        let mut block_sizer = BlockSizer::new(BlockSizing::default());
         let ubo = needs(&[(DescriptorType::UniformBuffer, 1)]);
         for _ in 0..3 {
-            sizer.record(&ubo);
+            block_sizer.record(&ubo);
         }
         let big = needs(&[(DescriptorType::CombinedImageSampler, 40)]);
-        let sizes = sizer.pool_sizes(32, &big);
-        assert_eq!(count(&sizes, DescriptorType::UniformBuffer), 24);
-        assert_eq!(count(&sizes, DescriptorType::CombinedImageSampler), 320);
-        assert_eq!(count(&sizes, DescriptorType::StorageImage), 0);
+        let pool_sizes = block_sizer.pool_sizes(32, &big);
+        assert_eq!(count(&pool_sizes, DescriptorType::UniformBuffer), 24);
+        assert_eq!(count(&pool_sizes, DescriptorType::CombinedImageSampler), 320);
+        assert_eq!(count(&pool_sizes, DescriptorType::StorageImage), 0);
     }
 
     #[test]
     fn set_count_doubles_up_to_the_cap() {
-        let mut sizer = BlockSizer::new(BlockSizing::Adaptive { min_sets: 8, max_sets: 50 });
-        assert_eq!(sizer.take_block_sets(), 8);
-        assert_eq!(sizer.take_block_sets(), 16);
-        assert_eq!(sizer.take_block_sets(), 32);
-        assert_eq!(sizer.take_block_sets(), 50);
-        assert_eq!(sizer.take_block_sets(), 50);
+        let mut pool_sizer = BlockSizer::new(BlockSizing::Adaptive { min_sets: 8, max_sets: 50 });
+
+        assert_eq!(pool_sizer.take_block_sets(), 8);
+        assert_eq!(pool_sizer.take_block_sets(), 16);
+        assert_eq!(pool_sizer.take_block_sets(), 32);
+        assert_eq!(pool_sizer.take_block_sets(), 50);
+        assert_eq!(pool_sizer.take_block_sets(), 50);
     }
 
     #[test]
     fn fixed_blocks_must_fit_the_asking_set() {
         let pool_sizes = [DescriptorPoolSize { descriptor_type: DescriptorType::UniformBuffer, count: 4 }];
-        assert!(fits(&pool_sizes, &needs(&[(DescriptorType::UniformBuffer, 4)])));
-        assert!(!fits(&pool_sizes, &needs(&[(DescriptorType::UniformBuffer, 5)])));
-        assert!(!fits(&pool_sizes, &needs(&[(DescriptorType::CombinedImageSampler, 1)])));
+        assert!(set_fits_in_pool(&pool_sizes, &needs(&[(DescriptorType::UniformBuffer, 4)])));
+        assert!(!set_fits_in_pool(&pool_sizes, &needs(&[(DescriptorType::UniformBuffer, 5)])));
+        assert!(!set_fits_in_pool(&pool_sizes, &needs(&[(DescriptorType::CombinedImageSampler, 1)])));
     }
 }
 
