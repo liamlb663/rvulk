@@ -31,44 +31,18 @@ impl Mesh {
         vertices:     &[V],
         indices:      &[u32],
         memory_usage: MemoryUsage,
-        name:         Option<&str>,
+        name:         &str,
     ) -> Result<MeshHandle, MeshCreateError> {
-        if vertices.is_empty() {
-            return Err(MeshCreateError::EmptyVertices);
-        }
-        if indices.is_empty() {
-            return Err(MeshCreateError::EmptyIndices);
-        }
-        let index_count = u32::try_from(indices.len())
-            .map_err(|_| MeshCreateError::TooManyIndices(indices.len()))?;
+        create(rm, vertices, indices, memory_usage, Some(name))
+    }
 
-        let vertex_buffer = rm.create_buffer(
-            vertices,
-            BufferUsage::VERTEX_BUFFER,
-            memory_usage,
-            name.map(|n| format!("{n}_vertices")).as_deref(),
-        )?;
-
-        let index_buffer = match rm.create_buffer(
-            indices,
-            BufferUsage::INDEX_BUFFER,
-            memory_usage,
-            name.map(|n| format!("{n}_indices")).as_deref(),
-        ) {
-            Ok(buffer) => buffer,
-            Err(e) => {
-                let _ = rm.ctx.resources.buffers.release(vertex_buffer);
-                return Err(e.into());
-            }
-        };
-
-        Ok(rm.assets.meshes.insert(Self {
-            ctx: Arc::clone(&rm.ctx),
-            vertex_buffer,
-            index_buffer,
-            index_count,
-            name: name.map(String::from),
-        }))
+    pub fn unnamed<V: Copy + 'static>(
+        rm:           &ResourceManager,
+        vertices:     &[V],
+        indices:      &[u32],
+        memory_usage: MemoryUsage,
+    ) -> Result<MeshHandle, MeshCreateError> {
+        create(rm, vertices, indices, memory_usage, None)
     }
 
     #[must_use]
@@ -87,4 +61,49 @@ impl Drop for Mesh {
         let _ = self.ctx.resources.buffers.release(self.vertex_buffer);
         let _ = self.ctx.resources.buffers.release(self.index_buffer);
     }
+}
+
+fn create<V: Copy + 'static>(
+    rm:           &ResourceManager,
+    vertices:     &[V],
+    indices:      &[u32],
+    memory_usage: MemoryUsage,
+    name:         Option<&str>,
+) -> Result<MeshHandle, MeshCreateError> {
+    if vertices.is_empty() {
+        return Err(MeshCreateError::EmptyVertices);
+    }
+    if indices.is_empty() {
+        return Err(MeshCreateError::EmptyIndices);
+    }
+    let index_count = u32::try_from(indices.len())
+        .map_err(|_| MeshCreateError::TooManyIndices(indices.len()))?;
+
+    let vertex_buffer = rm.create_buffer(
+        vertices,
+        BufferUsage::VERTEX_BUFFER,
+        memory_usage,
+        name.map(|n| format!("{n}_vertices")).as_deref(),
+    )?;
+
+    let index_buffer = match rm.create_buffer(
+        indices,
+        BufferUsage::INDEX_BUFFER,
+        memory_usage,
+        name.map(|n| format!("{n}_indices")).as_deref(),
+    ) {
+        Ok(buffer) => buffer,
+        Err(e) => {
+            let _ = rm.ctx.resources.buffers.release(vertex_buffer);
+            return Err(e.into());
+        }
+    };
+
+    Ok(rm.assets.meshes.insert(Mesh {
+        ctx: Arc::clone(&rm.ctx),
+        vertex_buffer,
+        index_buffer,
+        index_count,
+        name: name.map(String::from),
+    }))
 }

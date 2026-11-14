@@ -20,10 +20,17 @@ impl BindGroupLayout {
         rm:       &ResourceManager,
         slot:     Slot,
         bindings: impl IntoIterator<Item = DescriptorBinding>,
-        name:     Option<&str>,
+        name:     &str,
     ) -> Result<Self, BindingError> {
-        let handle = DescriptorSetLayout::new(&rm.ctx, bindings, name.map(String::from))?;
-        Ok(Self { ctx: Arc::clone(&rm.ctx), handle, slot })
+        create(rm, slot, bindings, Some(name))
+    }
+
+    pub fn unnamed(
+        rm:       &ResourceManager,
+        slot:     Slot,
+        bindings: impl IntoIterator<Item = DescriptorBinding>,
+    ) -> Result<Self, BindingError> {
+        create(rm, slot, bindings, None)
     }
 
     pub fn share(&self) -> Result<Self, ArenaError> {
@@ -46,5 +53,16 @@ impl Drop for BindGroupLayout {
     fn drop(&mut self) {
         let _ = self.ctx.resources.descriptor_set_layouts.release(self.handle);
     }
+}
+
+
+fn create(
+    rm:       &ResourceManager,
+    slot:     Slot,
+    bindings: impl IntoIterator<Item = DescriptorBinding>,
+    name:     Option<&str>,
+) -> Result<BindGroupLayout, BindingError> {
+    let handle = DescriptorSetLayout::new(&rm.ctx, bindings, name.map(String::from))?;
+    Ok(BindGroupLayout { ctx: Arc::clone(&rm.ctx), handle, slot })
 }
 

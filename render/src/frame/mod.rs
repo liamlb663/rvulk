@@ -1,7 +1,5 @@
-mod frame_data;
 mod frame_sync;
 
-pub use frame_data::{FrameData, FrameDataCreateError, FrameDataWriteError};
 pub use frame_sync::{FrameSync, FrameSyncCreateError};
 
 use std::sync::Arc;

@@ -159,62 +159,24 @@ impl GraphicsPipeline {
         Ok(context.resources.graphics_pipelines.insert(gfx_pipeline))
     }
 
-    fn build_linked(
-        context: &Context,
-        layout: PipelineLayoutHandle,
-        libraries: &[GraphicsPipelineHandle],
-        cache: Option<&PipelineCache>,
-    ) -> Result<Self, GraphicsPipelineError> {
-        let vk_layout = context.resources.pipeline_layouts
-            .with(&layout, |l| l.vk)
-            .map_err(|_| GraphicsPipelineError::InvalidLayout)?;
-
-        let vk_libraries: Vec<vk::Pipeline> = libraries.iter()
-            .map(|h| context.resources.graphics_pipelines.with(h, |p| p.vk))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| GraphicsPipelineError::InvalidLibrary)?;
-
-        let mut library_link_info = vk::PipelineLibraryCreateInfoKHR::default()
-            .libraries(&vk_libraries);
-
-        let create_info = vk::GraphicsPipelineCreateInfo::default()
-            .layout(vk_layout)
-            .push_next(&mut library_link_info);
-
-        let pipeline = create_pipeline(context, cache, &create_info)?;
-
-        Ok(Self {
-            vk: pipeline,
-            device: Arc::clone(&context.device),
-            name: None,
-        })
-    }
-
     /// Links previously compiled pipeline library pieces into a full pipeline.
     pub fn link(
         context: &Context,
         layout: PipelineLayoutHandle,
         libraries: &[GraphicsPipelineHandle],
         cache: Option<&PipelineCache>,
+        name: &str,
     ) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
-        let gfx_pipeline = Self::build_linked(context, layout, libraries, cache)?;
-        Ok(context.resources.graphics_pipelines.insert(gfx_pipeline))
+        create_linked(context, layout, libraries, cache, Some(name))
     }
 
-    pub fn link_with_name(
+    pub fn unnamed_link(
         context: &Context,
         layout: PipelineLayoutHandle,
         libraries: &[GraphicsPipelineHandle],
         cache: Option<&PipelineCache>,
-        name: impl Into<String>,
     ) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
-        let mut gfx_pipeline = Self::build_linked(context, layout, libraries, cache)?;
-
-        let name = name.into();
-        context.debug_utils.name_graphics_pipeline(&gfx_pipeline, &name);
-        gfx_pipeline.name = Some(name);
-
-        Ok(context.resources.graphics_pipelines.insert(gfx_pipeline))
+        create_linked(context, layout, libraries, cache, None)
     }
 }
 
@@ -224,6 +186,44 @@ impl Drop for GraphicsPipeline {
         // drops us once the GPU timeline has passed the last frame that used it.
         unsafe { self.device.vk.destroy_pipeline(self.vk, None); }
     }
+}
+
+fn create_linked(
+    context: &Context,
+    layout: PipelineLayoutHandle,
+    libraries: &[GraphicsPipelineHandle],
+    cache: Option<&PipelineCache>,
+    name: Option<&str>,
+) -> Result<GraphicsPipelineHandle, GraphicsPipelineError> {
+    let vk_layout = context.resources.pipeline_layouts
+        .with(&layout, |l| l.vk)
+        .map_err(|_| GraphicsPipelineError::InvalidLayout)?;
+
+    let vk_libraries: Vec<vk::Pipeline> = libraries.iter()
+        .map(|h| context.resources.graphics_pipelines.with(h, |p| p.vk))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| GraphicsPipelineError::InvalidLibrary)?;
+
+    let mut library_link_info = vk::PipelineLibraryCreateInfoKHR::default()
+        .libraries(&vk_libraries);
+
+    let create_info = vk::GraphicsPipelineCreateInfo::default()
+        .layout(vk_layout)
+        .push_next(&mut library_link_info);
+
+    let pipeline = create_pipeline(context, cache, &create_info)?;
+
+    let gfx_pipeline = GraphicsPipeline {
+        vk: pipeline,
+        device: Arc::clone(&context.device),
+        name: name.map(String::from),
+    };
+
+    if let Some(name) = name {
+        context.debug_utils.name_graphics_pipeline(&gfx_pipeline, name);
+    }
+
+    Ok(context.resources.graphics_pipelines.insert(gfx_pipeline))
 }
 
 fn create_pipeline(
@@ -313,7 +313,6 @@ pub struct GraphicsPipelineBuilder {
     rendering: PipelineRenderingInfo,
     library_stages: GraphicsPipelineLibraryStageInfo,
     vertex_input: Option<VertexLayout>,
-    name: Option<String>,
 }
 
 impl GraphicsPipelineBuilder {
@@ -330,7 +329,6 @@ impl GraphicsPipelineBuilder {
             rendering: PipelineRenderingInfo::default(),
             library_stages: GraphicsPipelineLibraryStageInfo::Monolithic,
             vertex_input: None,
-            name: None,
         }
     }
 
@@ -401,42 +399,42 @@ impl GraphicsPipelineBuilder {
     }
 
     #[must_use]
-    pub fn name(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
-        self
+    pub fn build(self, name: &str) -> GraphicsPipelineInfo {
+        finish(self, Some(name))
     }
 
     #[must_use]
-    pub fn build(self) -> GraphicsPipelineInfo {
-        GraphicsPipelineInfo {
-            layout: self.layout,
-            topology: self.topology,
-            rasterization: self.rasterization,
-            multisample: self.multisample,
-            depth_stencil: self.depth_stencil,
-            color_blend: self.color_blend,
-            dynamic_state: self.dynamic_state,
-            rendering: self.rendering,
-            library_stages: self.library_stages,
-            vertex_input: self.vertex_input,
-            name: self.name,
-        }
+    pub fn unnamed(self) -> GraphicsPipelineInfo {
+        finish(self, None)
     }
+}
 
-    pub fn build_with_name(self, name: impl Into<String>) -> GraphicsPipelineInfo {
-        GraphicsPipelineInfo {
-            layout: self.layout,
-            topology: self.topology,
-            rasterization: self.rasterization,
-            multisample: self.multisample,
-            depth_stencil: self.depth_stencil,
-            color_blend: self.color_blend,
-            dynamic_state: self.dynamic_state,
-            rendering: self.rendering,
-            library_stages: self.library_stages,
-            vertex_input: self.vertex_input,
-            name: Some(name.into()),
-        }
+fn finish(builder: GraphicsPipelineBuilder, name: Option<&str>) -> GraphicsPipelineInfo {
+    let GraphicsPipelineBuilder {
+        layout,
+        topology,
+        rasterization,
+        multisample,
+        depth_stencil,
+        color_blend,
+        dynamic_state,
+        rendering,
+        library_stages,
+        vertex_input,
+    } = builder;
+
+    GraphicsPipelineInfo {
+        layout,
+        topology,
+        rasterization,
+        multisample,
+        depth_stencil,
+        color_blend,
+        dynamic_state,
+        rendering,
+        library_stages,
+        vertex_input,
+        name: name.map(String::from),
     }
 }
 

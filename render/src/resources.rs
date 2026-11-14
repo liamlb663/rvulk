@@ -253,7 +253,7 @@ impl Uploader {
         })?;
         pool.allocate_primary_buffers(1)?;
 
-        let fence = Fence::new(ctx)?.with_name("resource_upload_fence");
+        let fence = Fence::new(ctx, "resource_upload_fence")?;
 
         Ok(Self { pool, fence })
     }

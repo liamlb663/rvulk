@@ -109,10 +109,10 @@ impl GraphDescriptors {
             });
         }
 
-        let sets = BumpAllocator::new(ctx, "frame_graph_descriptors", BlockSizing::Fixed {
+        let sets = BumpAllocator::new(ctx, BlockSizing::Fixed {
             max_sets: n_sampled + n_storage,
             pool_sizes,
-        });
+        }, "frame_graph_descriptors");
 
         let sampled_layout = DescriptorSetLayout::new(
             ctx,
@@ -160,13 +160,13 @@ impl GraphDescriptorPools {
             && let Some(vsi) = img.desc.sampler {
                 let sampler = Sampler::new(ctx, &vsi.to_sampler_info(format!("{name}_sampler")))
                     .map_err(|error| ResourceAllocError::Sampler { name: name.to_string(), error })?;
-                let set = self.sets.allocate(self.sampled_layout, Some(format!("{name}_sampled_set")))
+                let set = self.sets.allocate(self.sampled_layout, &format!("{name}_sampled_set"))
                     .map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
                 img.sampled = Some(SampledImageDescriptor { set, sampler });
             }
 
         if usage.contains(ImageUsage::STORAGE) {
-            let set = self.sets.allocate(self.storage_layout, Some(format!("{name}_storage_set")))
+            let set = self.sets.allocate(self.storage_layout, &format!("{name}_storage_set"))
                 .map_err(|error| ResourceAllocError::DescriptorSet { name: name.to_string(), error })?;
             img.storage_set = Some(set);
         }

@@ -7,7 +7,6 @@ pub struct ShaderIr {
     pub entry: String,
 
     pub spirv: Arc<[u32]>,
-    pub debug_name: Option<String>,
 }
 
 impl ShaderIr {
@@ -16,14 +15,7 @@ impl ShaderIr {
             stage,
             entry: entry.into(),
             spirv,
-            debug_name: None,
         }
-    }
-
-    #[must_use]
-    pub fn with_name(mut self, name: impl Into<String>) -> Self {
-        self.debug_name = Some(name.into());
-        self
     }
 }
 

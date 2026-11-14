@@ -22,42 +22,20 @@ pub struct UniformBuffer<T: Copy> {
 impl<T: Copy> UniformBuffer<T> {
     const SIZE: u64 = std::mem::size_of::<T>() as u64;
 
-    pub fn new(rm: &ResourceManager, name: Option<&str>) -> Result<Self, BindingError> {
-        let mut uniform = Self {
-            ctx:       Arc::clone(&rm.ctx),
-            buffers:   SmallVec::new(),
-            is_static: false,
-            _marker:   PhantomData,
-        };
-
-        for i in 0..rm.frames_in_flight() {
-            uniform.buffers.push(Buffer::new(&rm.ctx, &BufferDescription {
-                name:              name.map(|n| format!("{n}[{i}]")),
-                size:              Self::SIZE,
-                minimum_alignment: None,
-                buffer_usage:      BufferUsage::UNIFORM_BUFFER,
-                memory_usage:      MemoryUsage::CpuToGpu,
-                memory_flags:      MemoryFlags::NONE,
-            })?);
-        }
-
-        Ok(uniform)
+    pub fn new(rm: &ResourceManager, name: &str) -> Result<Self, BindingError> {
+        create_per_frame(rm, Some(name))
     }
 
-    pub fn new_static(rm: &ResourceManager, data: &T, name: Option<&str>) -> Result<Self, BindingError> {
-        let buffer = rm.create_buffer(
-            std::slice::from_ref(data),
-            BufferUsage::UNIFORM_BUFFER,
-            MemoryUsage::GpuOnly,
-            name,
-        )?;
+    pub fn unnamed(rm: &ResourceManager) -> Result<Self, BindingError> {
+        create_per_frame(rm, None)
+    }
 
-        Ok(Self {
-            ctx:       Arc::clone(&rm.ctx),
-            buffers:   SmallVec::from_slice(&[buffer]),
-            is_static: true,
-            _marker:   PhantomData,
-        })
+    pub fn new_static(rm: &ResourceManager, data: &T, name: &str) -> Result<Self, BindingError> {
+        create_static(rm, data, Some(name))
+    }
+
+    pub fn unnamed_static(rm: &ResourceManager, data: &T) -> Result<Self, BindingError> {
+        create_static(rm, data, None)
     }
 
     pub fn write(&self, frame_index: usize, data: &T) -> Result<(), BindingError> {
@@ -90,5 +68,44 @@ impl<T: Copy> Drop for UniformBuffer<T> {
             let _ = self.ctx.resources.buffers.release(buffer);
         }
     }
+}
+
+fn create_per_frame<T: Copy>(rm: &ResourceManager, name: Option<&str>) -> Result<UniformBuffer<T>, BindingError> {
+    // Built up in place so `Drop` releases any buffers already created if a later one fails.
+    let mut uniform = UniformBuffer {
+        ctx:       Arc::clone(&rm.ctx),
+        buffers:   SmallVec::new(),
+        is_static: false,
+        _marker:   PhantomData,
+    };
+
+    for i in 0..rm.frames_in_flight() {
+        uniform.buffers.push(Buffer::new(&rm.ctx, &BufferDescription {
+            name:              name.map(|n| format!("{n}[{i}]")),
+            size:              UniformBuffer::<T>::SIZE,
+            minimum_alignment: None,
+            buffer_usage:      BufferUsage::UNIFORM_BUFFER,
+            memory_usage:      MemoryUsage::CpuToGpu,
+            memory_flags:      MemoryFlags::NONE,
+        })?);
+    }
+
+    Ok(uniform)
+}
+
+fn create_static<T: Copy>(rm: &ResourceManager, data: &T, name: Option<&str>) -> Result<UniformBuffer<T>, BindingError> {
+    let buffer = rm.create_buffer(
+        std::slice::from_ref(data),
+        BufferUsage::UNIFORM_BUFFER,
+        MemoryUsage::GpuOnly,
+        name,
+    )?;
+
+    Ok(UniformBuffer {
+        ctx:       Arc::clone(&rm.ctx),
+        buffers:   SmallVec::from_slice(&[buffer]),
+        is_static: true,
+        _marker:   PhantomData,
+    })
 }
 

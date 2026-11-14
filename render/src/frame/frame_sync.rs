@@ -62,8 +62,8 @@ impl FrameSync {
 
                 Ok(FrameSlot {
                     cmd_pool,
-                    image_available: BinarySemaphore::new(ctx, Some(&format!("image_available[{i}]")))?,
-                    in_flight:       Fence::new(ctx)?.with_name(format!("in_flight[{i}]")),
+                    image_available: BinarySemaphore::new(ctx, &format!("image_available[{i}]"))?,
+                    in_flight:       Fence::new(ctx, &format!("in_flight[{i}]"))?,
                     submission:      None,
                 })
             })
@@ -75,7 +75,7 @@ impl FrameSync {
     /// Replaces the semaphores after a swapchain recreate. The GPU must be idle.
     pub fn reset_semaphores(&mut self, ctx: &Arc<Context>, swapchain_images: u32) -> Result<(), SemaphoreError> {
         for (i, slot) in self.slots.iter_mut().enumerate() {
-            slot.image_available = BinarySemaphore::new(ctx, Some(&format!("image_available[{i}]")))?;
+            slot.image_available = BinarySemaphore::new(ctx, &format!("image_available[{i}]"))?;
         }
         self.render_finished = render_finished(ctx, swapchain_images)?;
         Ok(())
@@ -89,6 +89,6 @@ impl FrameSync {
 
 fn render_finished(ctx: &Arc<Context>, swapchain_images: u32) -> Result<Vec<BinarySemaphore>, SemaphoreError> {
     (0..swapchain_images)
-        .map(|i| BinarySemaphore::new(ctx, Some(&format!("render_finished[{i}]"))))
+        .map(|i| BinarySemaphore::new(ctx, &format!("render_finished[{i}]")))
         .collect()
 }

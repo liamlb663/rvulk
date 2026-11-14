@@ -8,34 +8,29 @@ pub struct ComputePipelineInfo {
 
 pub struct ComputePipelineBuilder {
     layout: PipelineLayoutHandle,
-    name: Option<String>,
 }
 
 impl ComputePipelineBuilder {
     #[must_use]
     pub fn new(layout: PipelineLayoutHandle) -> Self {
-        Self { layout, name: None }
+        Self { layout }
     }
 
     #[must_use]
-    pub fn name(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
-        self
+    pub fn build(self, name: &str) -> ComputePipelineInfo {
+        finish(self, Some(name))
     }
 
     #[must_use]
-    pub fn build(self) -> ComputePipelineInfo {
-        ComputePipelineInfo {
-            layout: self.layout,
-            name: self.name,
-        }
+    pub fn unnamed(self) -> ComputePipelineInfo {
+        finish(self, None)
     }
+}
 
-    pub fn build_with_name(self, name: impl Into<String>) -> ComputePipelineInfo {
-        ComputePipelineInfo {
-            layout: self.layout,
-            name: Some(name.into()),
-        }
+fn finish(ComputePipelineBuilder { layout }: ComputePipelineBuilder, name: Option<&str>) -> ComputePipelineInfo {
+    ComputePipelineInfo {
+        layout,
+        name:   name.map(String::from),
     }
 }
 

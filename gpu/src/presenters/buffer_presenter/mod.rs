@@ -105,9 +105,8 @@ impl FrameResources {
             .map_err(BufferPresenterCreateError::BufferCreate)?;
 
         let copy_name = format!("Buffer Presenter Copy Fence: {index}");
-        let copy_finished = Fence::new(context)
-            .map_err(BufferPresenterCreateError::FenceCreateError)?
-            .with_name(copy_name);
+        let copy_finished = Fence::new(context, &copy_name)
+            .map_err(BufferPresenterCreateError::FenceCreateError)?;
         copy_finished.reset().map_err(BufferPresenterCreateError::FenceCreateError)?;
 
         let image_available = binary_cpu_semaphore::BinarySemaphore::new(true);

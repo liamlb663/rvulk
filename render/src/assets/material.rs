@@ -20,14 +20,17 @@ impl Material {
         rm:       &ResourceManager,
         pipeline: GraphicsPipelineHandle,
         layout:   PipelineLayoutHandle,
-        name:     Option<&str>,
+        name:     &str,
     ) -> MaterialHandle {
-        rm.assets.materials.insert(Self {
-            ctx: Arc::clone(&rm.ctx),
-            pipeline,
-            layout,
-            name: name.map(String::from),
-        })
+        create(rm, pipeline, layout, Some(name))
+    }
+
+    pub fn unnamed(
+        rm:       &ResourceManager,
+        pipeline: GraphicsPipelineHandle,
+        layout:   PipelineLayoutHandle,
+    ) -> MaterialHandle {
+        create(rm, pipeline, layout, None)
     }
 
     #[must_use]
@@ -41,5 +44,20 @@ impl Drop for Material {
         let _ = self.ctx.resources.graphics_pipelines.release(self.pipeline);
         let _ = self.ctx.resources.pipeline_layouts.release(self.layout);
     }
+}
+
+
+fn create(
+    rm:       &ResourceManager,
+    pipeline: GraphicsPipelineHandle,
+    layout:   PipelineLayoutHandle,
+    name:     Option<&str>,
+) -> MaterialHandle {
+    rm.assets.materials.insert(Material {
+        ctx: Arc::clone(&rm.ctx),
+        pipeline,
+        layout,
+        name: name.map(String::from),
+    })
 }
 

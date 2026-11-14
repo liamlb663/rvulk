@@ -28,7 +28,7 @@ struct Blocks {
 
 impl BumpAllocator {
     #[must_use]
-    pub fn new(ctx: &Arc<Context>, name: &str, sizing: BlockSizing) -> Self {
+    pub fn new(ctx: &Arc<Context>, sizing: BlockSizing, name: &str) -> Self {
         Self {
             ctx:    Arc::clone(ctx),
             name:   name.to_owned(),
@@ -57,11 +57,12 @@ impl BumpAllocator {
 }
 
 impl DescriptorAllocator for BumpAllocator {
-    fn allocate(
+    fn allocate_with(
         &self,
         layout: DescriptorSetLayoutHandle,
-        name:   Option<String>,
+        name:   Option<&str>,
     ) -> Result<DescriptorSetHandle, DescriptorAllocError> {
+        let name = name.map(String::from);
         let ctx = &self.ctx;
         let needs = set_needs(ctx, layout)?;
         let mut blocks = self.blocks.lock();

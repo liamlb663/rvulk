@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::{context::Context, core::device::{debug_utils::DebugUtils, Device}};
+use crate::{context::Context, core::device::Device};
 
 #[derive(PartialEq, Eq, Debug, thiserror::Error)]
 pub enum FenceError {
@@ -19,33 +19,15 @@ pub enum FenceError {
 pub struct Fence {
     pub(crate) vk: vk::Fence,
     device: Arc<Device>,
-    debug_utils: Arc<DebugUtils>
 }
 
 impl Fence {
-    pub fn new(context: &Context) -> Result<Self, FenceError> {
-        let info = vk::FenceCreateInfo::default()
-            .flags(vk::FenceCreateFlags::SIGNALED);
-
-        // SAFETY: `info` and everything it points to outlive the call.
-        let fence = unsafe {
-            context.device.vk.create_fence(&info, None)
-                .map_err(FenceError::Create)?
-        };
-
-        let output = Self {
-            vk: fence,
-            device: Arc::clone(&context.device),
-            debug_utils: Arc::clone(&context.debug_utils)
-        };
-
-        Ok(output)
+    pub fn new(context: &Context, name: &str) -> Result<Self, FenceError> {
+        create(context, Some(name))
     }
 
-    #[must_use]
-    pub fn with_name(self, name: impl Into<String>) -> Self {
-        self.debug_utils.name_fence(&self, name.into().as_str());
-        self
+    pub fn unnamed(context: &Context) -> Result<Self, FenceError> {
+        create(context, None)
     }
 
     pub fn reset(&self) -> Result<(), FenceError> {
@@ -87,4 +69,26 @@ impl Drop for Fence {
         unsafe { self.device.vk.destroy_fence(self.vk, None); }
     }
 
+}
+
+fn create(context: &Context, name: Option<&str>) -> Result<Fence, FenceError> {
+    let info = vk::FenceCreateInfo::default()
+        .flags(vk::FenceCreateFlags::SIGNALED);
+
+    // SAFETY: `info` and everything it points to outlive the call.
+    let fence = unsafe {
+        context.device.vk.create_fence(&info, None)
+            .map_err(FenceError::Create)?
+    };
+
+    let output = Fence {
+        vk: fence,
+        device: Arc::clone(&context.device),
+    };
+
+    if let Some(name) = name {
+        context.debug_utils.name_fence(&output, name);
+    }
+
+    Ok(output)
 }

@@ -58,11 +58,12 @@ impl HeapAllocator {
 }
 
 impl DescriptorAllocator for HeapAllocator {
-    fn allocate(
+    fn allocate_with(
         &self,
         layout: DescriptorSetLayoutHandle,
-        name:   Option<String>,
+        name:   Option<&str>,
     ) -> Result<DescriptorSetHandle, DescriptorAllocError> {
+        let name = name.map(String::from);
         let ctx   = &self.ctx;
         let pools = &ctx.resources.descriptor_pools;
         let needs = set_needs(ctx, layout)?;

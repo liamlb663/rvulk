@@ -54,26 +54,36 @@ impl ShaderObject {
         layout: &PipelineLayoutHandle,
         ir: &ShaderIr,
         cache: Option<&PipelineCache>,
+        name: &str,
     ) -> Result<ShaderObjectHandle, ShaderObjectError> {
-        let shader = build::create_cached(context, layout, ir, cache)?;
-        Ok(context.resources.shader_objects.insert(shader))
+        create(context, *layout, ir, cache, Some(name))
     }
 
-    pub fn named(
+    pub fn unnamed(
         context: &Context,
         layout: &PipelineLayoutHandle,
         ir: &ShaderIr,
         cache: Option<&PipelineCache>,
-        name: impl Into<String>,
     ) -> Result<ShaderObjectHandle, ShaderObjectError> {
-        let mut shader = build::create_cached(context, layout, ir, cache)?;
-
-        let name = name.into();
-        context.debug_utils.name_shader_object(&shader, &name);
-        shader.name = Some(name);
-
-        Ok(context.resources.shader_objects.insert(shader))
+        create(context, *layout, ir, cache, None)
     }
+}
+
+fn create(
+    context: &Context,
+    layout: PipelineLayoutHandle,
+    ir: &ShaderIr,
+    cache: Option<&PipelineCache>,
+    name: Option<&str>,
+) -> Result<ShaderObjectHandle, ShaderObjectError> {
+    let mut shader = build::create_cached(context, &layout, ir, cache)?;
+
+    if let Some(name) = name {
+        context.debug_utils.name_shader_object(&shader, name);
+        shader.name = Some(name.to_owned());
+    }
+
+    Ok(context.resources.shader_objects.insert(shader))
 }
 
 impl Drop for ShaderObject {

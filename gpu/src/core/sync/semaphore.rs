@@ -18,25 +18,12 @@ pub struct BinarySemaphore {
 }
 
 impl BinarySemaphore {
-    pub fn new(context: &Arc<Context>, name: Option<&str>) -> Result<Self, SemaphoreError> {
-        let info = vk::SemaphoreCreateInfo::default();
+    pub fn new(context: &Arc<Context>, name: &str) -> Result<Self, SemaphoreError> {
+        create_binary(context, Some(name))
+    }
 
-        // SAFETY: `info` and everything it points to outlive the call.
-        let sema = unsafe {
-            context.device.vk.create_semaphore(&info, None)
-                .map_err(SemaphoreError::Create)?
-        };
-
-        let sema = BinarySemaphore {
-            vk: sema,
-            context: Arc::clone(context),
-        };
-
-        if let Some(name) = name {
-            context.debug_utils.name_binary_semaphore(&sema, name);
-        }
-
-        Ok(sema)
+    pub fn unnamed(context: &Arc<Context>) -> Result<Self, SemaphoreError> {
+        create_binary(context, None)
     }
 }
 
@@ -57,31 +44,12 @@ pub struct TimelineSemaphore {
 }
 
 impl TimelineSemaphore {
-    pub fn new(initial_value: u64, context: &Context, name: Option<&str>) -> Result<Self, SemaphoreError> {
-        let mut type_info = vk::SemaphoreTypeCreateInfo::default()
-            .semaphore_type(vk::SemaphoreType::TIMELINE)
-            .initial_value(initial_value);
+    pub fn new(context: &Context, initial_value: u64, name: &str) -> Result<Self, SemaphoreError> {
+        create_timeline(context, initial_value, Some(name))
+    }
 
-        let info = vk::SemaphoreCreateInfo::default()
-            .push_next(&mut type_info);
-
-        // SAFETY: `info` and everything it points to outlive the call. That includes the
-        // timeline type info.
-        let sema = unsafe {
-            context.device.vk.create_semaphore(&info, None)
-                .map_err(SemaphoreError::Create)?
-        };
-
-        let sema = TimelineSemaphore {
-            vk: sema,
-            device: Arc::clone(&context.device),
-        };
-
-        if let Some(name) = name {
-            context.debug_utils.name_timeline_semaphore(&sema, name);
-        }
-
-        Ok(sema)
+    pub fn unnamed(context: &Context, initial_value: u64) -> Result<Self, SemaphoreError> {
+        create_timeline(context, initial_value, None)
     }
 
     pub fn counter_value(&self) -> Result<u64, vk::Result> {
@@ -120,5 +88,53 @@ impl Drop for TimelineSemaphore {
         unsafe { self.device.vk.destroy_semaphore(self.vk, None); }
     }
 
+}
+
+fn create_binary(context: &Arc<Context>, name: Option<&str>) -> Result<BinarySemaphore, SemaphoreError> {
+    let info = vk::SemaphoreCreateInfo::default();
+
+    // SAFETY: `info` and everything it points to outlive the call.
+    let sema = unsafe {
+        context.device.vk.create_semaphore(&info, None)
+            .map_err(SemaphoreError::Create)?
+    };
+
+    let sema = BinarySemaphore {
+        vk: sema,
+        context: Arc::clone(context),
+    };
+
+    if let Some(name) = name {
+        context.debug_utils.name_binary_semaphore(&sema, name);
+    }
+
+    Ok(sema)
+}
+
+fn create_timeline(context: &Context, initial_value: u64, name: Option<&str>) -> Result<TimelineSemaphore, SemaphoreError> {
+    let mut type_info = vk::SemaphoreTypeCreateInfo::default()
+        .semaphore_type(vk::SemaphoreType::TIMELINE)
+        .initial_value(initial_value);
+
+    let info = vk::SemaphoreCreateInfo::default()
+        .push_next(&mut type_info);
+
+    // SAFETY: `info` and everything it points to outlive the call. That includes the
+    // timeline type info.
+    let sema = unsafe {
+        context.device.vk.create_semaphore(&info, None)
+            .map_err(SemaphoreError::Create)?
+    };
+
+    let sema = TimelineSemaphore {
+        vk: sema,
+        device: Arc::clone(&context.device),
+    };
+
+    if let Some(name) = name {
+        context.debug_utils.name_timeline_semaphore(&sema, name);
+    }
+
+    Ok(sema)
 }
 

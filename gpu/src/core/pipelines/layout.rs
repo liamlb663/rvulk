@@ -124,7 +124,6 @@ impl Drop for PipelineLayout {
 pub struct PipelineLayoutBuilder {
     set_layouts: Vec<DescriptorSetLayoutHandle>,
     push_constants: Vec<PushConstantRange>,
-    name: Option<String>,
 }
 
 impl PipelineLayoutBuilder {
@@ -169,26 +168,21 @@ impl PipelineLayoutBuilder {
     }
 
     #[must_use]
-    pub fn name(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
-        self
+    pub fn build(self, name: &str) -> PipelineLayoutInfo {
+        finish(self, Some(name))
     }
 
     #[must_use]
-    pub fn build(self) -> PipelineLayoutInfo {
-        PipelineLayoutInfo {
-            set_layouts: self.set_layouts,
-            push_constants: self.push_constants,
-            name: self.name,
-        }
+    pub fn unnamed(self) -> PipelineLayoutInfo {
+        finish(self, None)
     }
+}
 
-    pub fn build_with_name(self, name: impl Into<String>) -> PipelineLayoutInfo {
-        PipelineLayoutInfo {
-            set_layouts: self.set_layouts,
-            push_constants: self.push_constants,
-            name: Some(name.into()),
-        }
+fn finish(builder: PipelineLayoutBuilder, name: Option<&str>) -> PipelineLayoutInfo {
+    PipelineLayoutInfo {
+        set_layouts:    builder.set_layouts,
+        push_constants: builder.push_constants,
+        name:           name.map(String::from),
     }
 }
 
