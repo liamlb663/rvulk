@@ -181,6 +181,20 @@ impl From<SampleCount> for vk::SampleCountFlags {
     }
 }
 
+impl From<SampleCount> for SampleCounts {
+    fn from(s: SampleCount) -> Self {
+        match s {
+            SampleCount::X1  => Self::X1,
+            SampleCount::X2  => Self::X2,
+            SampleCount::X4  => Self::X4,
+            SampleCount::X8  => Self::X8,
+            SampleCount::X16 => Self::X16,
+            SampleCount::X32 => Self::X32,
+            SampleCount::X64 => Self::X64,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ImageDimension {
     D1,
