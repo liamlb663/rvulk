@@ -17,6 +17,7 @@ bitflags! {
         const PIPELINE_LIBRARY      = 1 << 5;
         const SHADER_OBJECT         = 1 << 6;
         const BUFFER_DEVICE_ADDRESS = 1 << 7;
+        const SAMPLER_ANISOTROPY    = 1 << 8;
 
         const ACCELERATION_STRUCTURE = 1 << 61;
         const RAY_TRACING_PIPELINE = 1 << 62;
@@ -130,6 +131,8 @@ impl Features {
             .push_next(&mut vulkan12)
             .push_next(&mut vulkan13);
 
+        let sampler_anisotropy = features2.features.sampler_anisotropy == vk::TRUE;
+
         if required.contains(Self::ACCELERATION_STRUCTURE) {
             features2 = features2.push_next(&mut acceleration_structure);
         }
@@ -175,6 +178,8 @@ impl Features {
             if extended_dynamic_state3.extended_dynamic_state3_color_blend_equation != vk::TRUE { return false; }
             if extended_dynamic_state3.extended_dynamic_state3_color_write_mask != vk::TRUE { return false; }
         }
+
+        if required.contains(Self::SAMPLER_ANISOTROPY) && !sampler_anisotropy { return false; }
 
         true
     }
@@ -237,7 +242,8 @@ impl DeviceFeatures {
             .extended_dynamic_state3_color_blend_equation(needs_ext3)
             .extended_dynamic_state3_color_write_mask(needs_ext3);
 
-        let core = vk::PhysicalDeviceFeatures::default();
+        let core = vk::PhysicalDeviceFeatures::default()
+            .sampler_anisotropy(features.contains(Features::SAMPLER_ANISOTROPY));
 
         Self {
             vulkan12,
@@ -318,3 +324,4 @@ mod tests {
         assert!(ext_names.contains(&"VK_KHR_ray_tracing_pipeline"));
     }
 }
+
