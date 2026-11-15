@@ -131,8 +131,6 @@ impl Features {
             .push_next(&mut vulkan12)
             .push_next(&mut vulkan13);
 
-        let sampler_anisotropy = features2.features.sampler_anisotropy == vk::TRUE;
-
         if required.contains(Self::ACCELERATION_STRUCTURE) {
             features2 = features2.push_next(&mut acceleration_structure);
         }
@@ -154,6 +152,7 @@ impl Features {
         // SAFETY: `dev` was enumerated from `instance`, which is alive. `features2` and its
         // pNext chain outlive the call.
         unsafe { instance.vk.get_physical_device_features2(dev, &mut features2); }
+        let sampler_anisotropy = features2.features.sampler_anisotropy == vk::TRUE;
 
         if required.contains(Self::TIMELINE_SEMAPHORES) && vulkan12.timeline_semaphore != vk::TRUE { return false; }
         if required.contains(Self::BUFFER_DEVICE_ADDRESS) && vulkan12.buffer_device_address != vk::TRUE { return false; }

@@ -310,14 +310,14 @@ mod tests {
         let b = arena.share(&a)?;
 
         arena.release(a)?;
-        assert!(arena.collect_ready(u64::MAX).is_empty());
+        assert_eq!(arena.collect_ready(u64::MAX), [] as [u32; 0]);
 
         arena.release(b)?;
         // Queued, but can't be revived or released again
         assert!(matches!(arena.share(&b), Err(ArenaError::AlreadyReleased)));
         assert!(matches!(arena.release(b), Err(ArenaError::AlreadyReleased)));
 
-        assert!(arena.collect_ready(4).is_empty());
+        assert_eq!(arena.collect_ready(4), [] as [u32; 0]);
         assert_eq!(arena.collect_ready(5), vec![7]);
         assert!(!arena.contains(&b));
         Ok(())
