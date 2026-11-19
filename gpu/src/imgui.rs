@@ -82,10 +82,21 @@ impl Imgui {
         io.mouse_wheel   = sy as f32;
         io.mouse_wheel_h = sx as f32;
 
-        io.key_ctrl  = input.any_key_held(&[Key::LeftCtrl, Key::RightCtrl]);
-        io.key_shift = input.any_key_held(&[Key::LeftShift, Key::RightShift]);
-        io.key_alt   = input.any_key_held(&[Key::LeftAlt, Key::RightAlt]);
-        io.key_super = input.any_key_held(&[Key::LeftSuper, Key::RightSuper]);
+        io.add_key_event(imgui::Key::ModCtrl,  input.any_key_held(&[Key::LeftCtrl, Key::RightCtrl]));
+        io.add_key_event(imgui::Key::ModShift, input.any_key_held(&[Key::LeftShift, Key::RightShift]));
+        io.add_key_event(imgui::Key::ModAlt,   input.any_key_held(&[Key::LeftAlt, Key::RightAlt]));
+        io.add_key_event(imgui::Key::ModSuper, input.any_key_held(&[Key::LeftSuper, Key::RightSuper]));
+
+        for key in input.keys_pressed() {
+            if let Ok(key) = key.try_into() {
+                io.add_key_event(key, true);
+            }
+        }
+        for key in input.keys_released().filter(|&k| !input.key_held(k)) {
+            if let Ok(key) = key.try_into() {
+                io.add_key_event(key, false);
+            }
+        }
 
         for &c in window.chars_typed() {
             io.add_input_character(c);
@@ -93,6 +104,12 @@ impl Imgui {
 
         self.ctx.new_frame()
     }
+
+    #[must_use]
+    pub fn ui_owns_keyboard(&self) -> bool { self.ctx.io().want_capture_keyboard }
+
+    #[must_use]
+    pub fn text_box_focused(&self) -> bool { self.ctx.io().want_text_input }
 
     pub fn discard_frame(&mut self) {
         let _ = self.ctx.render();
@@ -149,4 +166,3 @@ impl Imgui {
         Ok(())
     }
 }
-

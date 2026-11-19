@@ -20,7 +20,6 @@ pub enum Key {
     Backslash,      // \
     RightBracket,   // ]
     GraveAccent,    // `
-    Tilde,          // ~
 
     // Fn Keys
     F1,  F2,  F3,  F4,  F5,  F6,
@@ -181,6 +180,93 @@ impl From<glfw::Key> for Key {
 
             _ => Key::Unknown,
         }
+    }
+}
+
+#[cfg(feature = "imgui")]
+impl TryFrom<Key> for imgui::Key {
+    type Error = ();
+
+    fn try_from(k: Key) -> Result<Self, ()> {
+        use imgui::Key as I;
+        Ok(match k {
+            Key::A => I::A,  Key::B => I::B,  Key::C => I::C,
+            Key::D => I::D,  Key::E => I::E,  Key::F => I::F,
+            Key::G => I::G,  Key::H => I::H,  Key::I => I::I,
+            Key::J => I::J,  Key::K => I::K,  Key::L => I::L,
+            Key::M => I::M,  Key::N => I::N,  Key::O => I::O,
+            Key::P => I::P,  Key::Q => I::Q,  Key::R => I::R,
+            Key::S => I::S,  Key::T => I::T,  Key::U => I::U,
+            Key::V => I::V,  Key::W => I::W,  Key::X => I::X,
+            Key::Y => I::Y,  Key::Z => I::Z,
+
+            Key::Num0 => I::Alpha0, Key::Num1 => I::Alpha1,
+            Key::Num2 => I::Alpha2, Key::Num3 => I::Alpha3,
+            Key::Num4 => I::Alpha4, Key::Num5 => I::Alpha5,
+            Key::Num6 => I::Alpha6, Key::Num7 => I::Alpha7,
+            Key::Num8 => I::Alpha8, Key::Num9 => I::Alpha9,
+
+            Key::Apostrophe   => I::Apostrophe,
+            Key::Comma        => I::Comma,
+            Key::Minus        => I::Minus,
+            Key::Period       => I::Period,
+            Key::Slash        => I::Slash,
+            Key::Semicolon    => I::Semicolon,
+            Key::Equal        => I::Equal,
+            Key::LeftBracket  => I::LeftBracket,
+            Key::Backslash    => I::Backslash,
+            Key::RightBracket => I::RightBracket,
+            Key::GraveAccent  => I::GraveAccent,
+
+            Key::F1  => I::F1,  Key::F2  => I::F2,  Key::F3  => I::F3,
+            Key::F4  => I::F4,  Key::F5  => I::F5,  Key::F6  => I::F6,
+            Key::F7  => I::F7,  Key::F8  => I::F8,  Key::F9  => I::F9,
+            Key::F10 => I::F10, Key::F11 => I::F11, Key::F12 => I::F12,
+
+            Key::Up    => I::UpArrow,   Key::Down  => I::DownArrow,
+            Key::Left  => I::LeftArrow, Key::Right => I::RightArrow,
+            Key::Home  => I::Home,      Key::End   => I::End,
+            Key::PageUp   => I::PageUp,
+            Key::PageDown => I::PageDown,
+            Key::Insert   => I::Insert,
+            Key::Delete   => I::Delete,
+
+            Key::Space     => I::Space,
+            Key::Enter     => I::Enter,
+            Key::Backspace => I::Backspace,
+            Key::Tab       => I::Tab,
+
+            Key::Escape      => I::Escape,
+            Key::PrintScreen => I::PrintScreen,
+            Key::Pause       => I::Pause,
+            Key::Menu        => I::Menu,
+
+            Key::LeftShift => I::LeftShift, Key::RightShift => I::RightShift,
+            Key::LeftCtrl  => I::LeftCtrl,  Key::RightCtrl  => I::RightCtrl,
+            Key::LeftAlt   => I::LeftAlt,   Key::RightAlt   => I::RightAlt,
+            Key::LeftSuper => I::LeftSuper, Key::RightSuper => I::RightSuper,
+
+            Key::Kp0 => I::Keypad0, Key::Kp1 => I::Keypad1,
+            Key::Kp2 => I::Keypad2, Key::Kp3 => I::Keypad3,
+            Key::Kp4 => I::Keypad4, Key::Kp5 => I::Keypad5,
+            Key::Kp6 => I::Keypad6, Key::Kp7 => I::Keypad7,
+            Key::Kp8 => I::Keypad8, Key::Kp9 => I::Keypad9,
+            Key::KpDecimal  => I::KeypadDecimal,
+            Key::KpDivide   => I::KeypadDivide,
+            Key::KpMultiply => I::KeypadMultiply,
+            Key::KpSubtract => I::KeypadSubtract,
+            Key::KpAdd      => I::KeypadAdd,
+            Key::KpEnter    => I::KeypadEnter,
+            Key::KpEqual    => I::KeypadEqual,
+
+            Key::CapsLock   => I::CapsLock,
+            Key::NumLock    => I::NumLock,
+            Key::ScrollLock => I::ScrollLock,
+
+            Key::F13 | Key::F14 | Key::F15 | Key::F16 | Key::F17 | Key::F18
+            | Key::F19 | Key::F20 | Key::F21 | Key::F22 | Key::F23 | Key::F24 | Key::F25
+            | Key::Unknown => return Err(()),
+        })
     }
 }
 

@@ -87,6 +87,9 @@ impl InputState {
     #[must_use]
     pub fn any_key_released(&self, keys: &[Key]) -> bool { keys.iter().any(|k| self.released_keys.contains(k)) }
 
+    pub fn keys_pressed(&self)  -> impl Iterator<Item = Key> + '_ { self.pressed_keys.iter().copied() }
+    pub fn keys_released(&self) -> impl Iterator<Item = Key> + '_ { self.released_keys.iter().copied() }
+
     // Mouse
     #[must_use]
     pub fn mouse_held(&self, btn: MouseButton)     -> bool { self.held_mouse.contains(&btn) }
