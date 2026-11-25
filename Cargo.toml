@@ -6,7 +6,7 @@ resolver = "3"
 edition = "2024"
 license = "MIT"
 # Release version for gpu and gpu-macros
-version = "0.1.1"
+version = "0.1.2"
 authors = ["Liam Ahearn <liam663lb@gmail.com>"]
 
 [workspace.dependencies]
