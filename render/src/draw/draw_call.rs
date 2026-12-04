@@ -1,4 +1,4 @@
-use gpu::prelude::{BufferHandle, IndexType};
+use gpu::prelude::{BufferHandle, IndexRange, IndexType};
 
 #[derive(Clone, Copy)]
 pub enum DrawCall {
@@ -16,9 +16,8 @@ pub enum DrawCall {
         index_buffer:       BufferHandle,
         index_buf_offset:   u64,
         index_type:         IndexType,
-        index_count:        u32,
+        indices:            IndexRange,
         instance_count:     u32,
-        first_index:        u32,
         vertex_draw_offset: i32,
         first_instance:     u32,
     },
@@ -45,7 +44,7 @@ impl DrawCall {
         vertex_buffer: Option<BufferHandle>,
         index_buffer:  BufferHandle,
         index_type:    IndexType,
-        index_count:   u32,
+        indices:       IndexRange,
     ) -> Self {
         Self::Indexed {
             vertex_buffer,
@@ -53,9 +52,8 @@ impl DrawCall {
             index_buffer,
             index_buf_offset:   0,
             index_type,
-            index_count,
+            indices,
             instance_count:     1,
-            first_index:        0,
             vertex_draw_offset: 0,
             first_instance:     0,
         }

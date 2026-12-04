@@ -348,3 +348,42 @@ impl From<BufferCopy> for vk::BufferCopy {
     }
 }
 
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct IndexRange {
+    pub first: u32,
+    pub count: u32,
+}
+
+impl IndexRange {
+    #[must_use]
+    pub const fn new(first: u32, count: u32) -> Self {
+        Self { first, count }
+    }
+
+    #[must_use]
+    pub const fn end(self) -> u32 {
+        self.first + self.count
+    }
+
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.count == 0
+    }
+
+    pub fn try_extend(&mut self, next: Self) -> bool {
+        if self.end() == next.first {
+            self.count += next.count;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+impl From<IndexRange> for std::ops::Range<u32> {
+    fn from(r: IndexRange) -> Self {
+        r.first..r.end()
+    }
+}
+

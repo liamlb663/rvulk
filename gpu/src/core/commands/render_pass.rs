@@ -332,9 +332,8 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
 
     pub fn draw_indexed(
         &mut self,
-        index_count: u32,
+        indices: IndexRange,
         instance_count: u32,
-        first_index: u32,
         vertex_offset: i32,
         first_instance: u32,
     ) {
@@ -343,9 +342,9 @@ impl<'rec, 'dev> RenderPass<'rec, 'dev> {
         unsafe {
             self.context.device.vk.cmd_draw_indexed(
                 self.recording.vk,
-                index_count,
+                indices.count,
                 instance_count,
-                first_index,
+                indices.first,
                 vertex_offset,
                 first_instance,
             );

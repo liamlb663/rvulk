@@ -51,7 +51,7 @@ impl Mesh {
             Some(self.vertex_buffer),
             self.index_buffer,
             IndexType::U32,
-            self.index_count,
+            IndexRange::new(0, self.index_count),
         )
     }
 }

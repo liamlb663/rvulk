@@ -72,9 +72,8 @@ impl RenderQueue {
                     index_buffer,
                     index_buf_offset,
                     index_type,
-                    index_count,
+                    indices,
                     instance_count,
-                    first_index,
                     vertex_draw_offset,
                     first_instance,
                 } => {
@@ -83,9 +82,8 @@ impl RenderQueue {
                     }
                     rp.bind_index_buffer(&index_buffer, index_buf_offset, index_type)?;
                     rp.draw_indexed(
-                        index_count,
+                        indices,
                         instance_count,
-                        first_index,
                         vertex_draw_offset,
                         first_instance,
                     );
