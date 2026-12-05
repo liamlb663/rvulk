@@ -1,6 +1,8 @@
 mod dynamic_buffer;
+mod typed;
 
 pub use dynamic_buffer::DynamicBuffer;
+pub use typed::TypedBuffer;
 
 use gpu::{
     core::resources::buffer::BufferCreateError,

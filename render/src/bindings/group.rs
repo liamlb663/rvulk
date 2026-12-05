@@ -5,7 +5,7 @@ use smallvec::SmallVec;
 use gpu::{context::Context, core::resources::descriptor::set::DescriptorSet, prelude::*};
 
 use super::{BindGroupLayout, BindingError, Slot};
-use crate::{ResourceManager, frame::PerFrame};
+use crate::{ResourceManager, buffers::TypedBuffer, frame::PerFrame};
 
 pub struct BindGroup {
     ctx:    Arc<Context>,
@@ -158,6 +158,13 @@ impl BindGroupWriter<'_> {
             return self.fail(BindingError::PerFrameBufferInStaticGroup(binding));
         }
         self.buffer(binding, *buffers.get(self.frame), offset, range)
+    }
+
+    pub fn per_frame_typed<T: Copy>(&mut self, binding: u32, buffers: &PerFrame<TypedBuffer<T>>) -> &mut Self {
+        if !self.per_frame && buffers.len() > 1 {
+            return self.fail(BindingError::PerFrameBufferInStaticGroup(binding));
+        }
+        self.buffer(binding, buffers.get(self.frame).handle(), 0, TypedBuffer::<T>::RANGE)
     }
 
     pub fn buffer(&mut self, binding: u32, buffer: BufferHandle, offset: u64, range: u64) -> &mut Self {
