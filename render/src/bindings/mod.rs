@@ -1,12 +1,10 @@
 mod group;
 mod layout;
 mod slot;
-mod uniform;
 
 pub use group::{BindGroup, BindGroupWriter};
 pub use layout::BindGroupLayout;
 pub use slot::Slot;
-pub use uniform::UniformBuffer;
 
 use gpu::{
     core::resources::{
@@ -38,13 +36,11 @@ pub enum BindingError {
     DuplicateBinding(u32),
     #[error("Binding {0} was never written")]
     MissingBinding(u32),
-    #[error("Binding {0}: a static bind group can't point at a per-frame uniform buffer")]
+    #[error("Binding {0}: a static bind group can't point at a per-frame buffer")]
     PerFrameBufferInStaticGroup(u32),
     #[error("Descriptor set was allocated from a different layout than the bind group's")]
     WrongSetLayout,
     #[error("A per-frame bind group needs one set per frame in flight ({expected}), got {found}")]
     WrongSetCount { expected: usize, found: usize },
-    #[error("Static uniform buffers are written once, at creation")]
-    StaticUniformWrite,
 }
 
