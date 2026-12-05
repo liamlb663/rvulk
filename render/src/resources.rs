@@ -221,7 +221,7 @@ impl ResourceManager {
         uploaded
     }
 
-    fn write_host<T: Copy>(&self, handle: BufferHandle, data: &[T]) -> Result<(), ResourceError> {
+    pub fn write_host<T: Copy>(&self, handle: BufferHandle, data: &[T]) -> Result<(), ResourceError> {
         self.ctx.resources.buffers.get(&handle)?.memory_guard().write_slice(0, data)?;
         Ok(())
     }

@@ -4,8 +4,8 @@ use smallvec::SmallVec;
 
 use gpu::{context::Context, core::resources::descriptor::set::DescriptorSet, prelude::*};
 
-use super::{BindGroupLayout, BindingError, Slot, UniformBuffer};
-use crate::ResourceManager;
+use super::{BindGroupLayout, BindingError, Slot};
+use crate::{ResourceManager, frame::PerFrame};
 
 pub struct BindGroup {
     ctx:    Arc<Context>,
@@ -153,18 +153,11 @@ impl BindGroupWriter<'_> {
     #[inline] #[must_use]
     pub fn frame(&self) -> usize { self.frame }
 
-    pub fn uniform<T: Copy>(&mut self, binding: u32, buffer: &UniformBuffer<T>) -> &mut Self {
-        if !self.per_frame && buffer.copies() > 1 {
+    pub fn per_frame_buffer(&mut self, binding: u32, buffers: &PerFrame<BufferHandle>, offset: u64, range: u64) -> &mut Self {
+        if !self.per_frame && buffers.len() > 1 {
             return self.fail(BindingError::PerFrameBufferInStaticGroup(binding));
         }
-        let buffer_handle = buffer.buffer(self.frame);
-        self.push(binding, DescriptorType::UniformBuffer, Held::Buffer(buffer_handle), DescriptorWrite::UniformBuffer {
-            binding,
-            array_element: 0,
-            buffer:        buffer_handle,
-            offset:        0,
-            range:         buffer.size(),
-        })
+        self.buffer(binding, *buffers.get(self.frame), offset, range)
     }
 
     pub fn buffer(&mut self, binding: u32, buffer: BufferHandle, offset: u64, range: u64) -> &mut Self {

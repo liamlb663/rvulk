@@ -1,6 +1,8 @@
 mod frame_sync;
+mod per_frame;
 
 pub use frame_sync::{FrameSync, FrameSyncCreateError};
+pub use per_frame::{FrameSlot, PerFrame};
 
 use std::sync::Arc;
 
