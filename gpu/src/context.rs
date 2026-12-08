@@ -20,6 +20,7 @@ use crate::util::logging::gfx_debug;
 #[derive(Clone, Debug, Default)]
 pub struct ContextCreateInfo {
     pub features: Features,
+    pub validation: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -59,7 +60,7 @@ impl Context {
                 app_name: "Hell".to_string(),
                 app_version: vk::make_api_version(0, 0, 1, 0),
                 api_version: vk::make_api_version(0, 1, 3, 0),
-                validation: true,
+                validation: cfg.validation,
                 requested_layers: vec![],
                 requested_extensions: instance_exts,
             };
