@@ -59,7 +59,7 @@ Every presenter implements the `Presenter` trait and hands out the same `Acquire
 
 ## Requirements
 
-- **Rust** 1.85 or newer (edition 2024).
+- **Rust** 1.95 or newer.
 - **A Vulkan 1.3+ driver** supporting `dynamicRendering`, `sync2` and `timelineSemaphore`. More features are opt-in.
 - **The Vulkan validation layers** (optional) for `ContextCreateInfo::validation`.
 - **Build tools:** CMake and a C/C++ compiler. GLFW is built from source.
