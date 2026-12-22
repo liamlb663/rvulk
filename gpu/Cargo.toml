@@ -1,9 +1,13 @@
 [package]
 name = "gpu"
+description = "Core Vulkan layer for rvulk"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 
 [lints]
 workspace = true
@@ -17,12 +21,12 @@ ash = { version = "0.38", features = ["loaded"] }
 ash-window = "0.13"
 raw-window-handle = "0.6"
 
-glfw = { version = "0.61", default-features = false, features = [
+glfw = { version = "0.63", default-features = false, features = [
   "vulkan",
   "raw-window-handle-v0-6",
   "src-build",
-  "static-link",
-  "x11"
+  "x11",
+  "wayland"
 ] }
 
 tracing = { workspace = true }
@@ -31,7 +35,7 @@ bitflags = "2.10.0"
 vk-mem = "0.5.0"
 slotmap = "1.1.1"
 smallvec = "1.15.1"
-image = "0.25.9"
+image = { version = "0.25.9", default-features = false, features = ["png", "jpeg"] }
 shaderc = "0.10.1"
 once_cell = "1"
 parking_lot = { workspace = true }

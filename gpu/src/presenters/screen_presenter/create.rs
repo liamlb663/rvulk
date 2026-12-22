@@ -111,11 +111,10 @@ fn pick_swapchain_color_mode(
     }
 }
 
+const DEFAULT_IMAGE_COUNT: u32 = 3;
+
 fn pick_min_image_count(caps: &vk::SurfaceCapabilitiesKHR, desired_image_count: Option<u32>) -> u32 {
-    let desired = match desired_image_count {
-        Some(count) => count.max(1),
-        None => caps.min_image_count, // conservative default
-    };
+    let desired = desired_image_count.unwrap_or(DEFAULT_IMAGE_COUNT).max(1);
 
     let mut count = desired.max(caps.min_image_count);
 

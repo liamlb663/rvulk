@@ -246,6 +246,15 @@ impl ScreenPresenter {
         self.needs_recreate
     }
 
+    /// Tell the presenter the surface's current framebuffer size.
+    /// Some platforms (wayland apparently) don't report `OutOfDate` or `SubOptimal`
+    pub fn set_target_extent(&mut self, extent: [u32; 2]) {
+        if extent != self.cfg.extent {
+            self.cfg.extent = extent;
+            self.needs_recreate = true;
+        }
+    }
+
     #[must_use]
     pub fn is_suspended(&self) -> bool {
         self.suspended
