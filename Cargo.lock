@@ -258,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "gpu"
-version = "0.1.2"
+version = "0.3.0"
 dependencies = [
  "ash",
  "ash-window",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "gpu-macros"
-version = "0.1.2"
+version = "0.3.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "render"
-version = "0.1.0-beta"
+version = "0.3.0"
 dependencies = [
  "gpu",
  "parking_lot",
@@ -643,7 +643,7 @@ checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
 name = "rvulk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "gpu",
  "render",

@@ -7,8 +7,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 # Distributed from git only
 publish = false
-# Release version for gpu and gpu-macros
-version = "0.1.2"
+version = "0.3.0"
 authors = ["Liam Ahearn <liam663lb@gmail.com>"]
 
 [workspace.dependencies]
@@ -53,7 +52,7 @@ cast_sign_loss = "allow"
 
 [package]
 name = "rvulk"
-version = "0.2.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true

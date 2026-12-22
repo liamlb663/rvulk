@@ -108,22 +108,22 @@ Full stack:
 
 ```toml
 [dependencies]
-rvulk = { git = "https://github.com/liamlb663/rvulk", branch = "main" }
+rvulk = { git = "https://github.com/liamlb663/rvulk", tag = "vX.Y.Z" }
 ```
 
 Only the core Vulkan layer:
 
 ```toml
 [dependencies]
-gpu = { git = "https://github.com/liamlb663/rvulk", branch = "main" }
+gpu = { git = "https://github.com/liamlb663/rvulk", tag = "vX.Y.Z" }
 ```
 
 The core layer plus the render modules:
 
 ```toml
 [dependencies]
-gpu = { git = "https://github.com/liamlb663/rvulk", branch = "main" }
-render = { git = "https://github.com/liamlb663/rvulk", branch = "main" }
+gpu = { git = "https://github.com/liamlb663/rvulk", tag = "vX.Y.Z" }
+render = { git = "https://github.com/liamlb663/rvulk", tag = "vX.Y.Z" }
 ```
 
 ### Features
