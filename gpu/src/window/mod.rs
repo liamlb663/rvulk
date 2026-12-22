@@ -52,12 +52,15 @@ impl Window {
             .ok_or(WindowCreateError::GlfwCreateError)?;
 
         window.set_key_polling(true);
+        window.set_size_polling(true);
         window.set_framebuffer_size_polling(true);
         window.set_char_polling(true);
         window.set_cursor_pos_polling(true);
         window.set_mouse_button_polling(true);
         window.set_scroll_polling(true);
 
+        let (w, h) = window.get_size();
+        let logical_size = size_from_glfw(w, h);
         let (fb_w, fb_h) = window.get_framebuffer_size();
         let framebuffer_size = size_from_glfw(fb_w, fb_h);
 
@@ -67,7 +70,7 @@ impl Window {
             glfw,
             pwindow: window,
             events,
-            logical_size: cfg.size,
+            logical_size,
             framebuffer_size,
             input_state,
             char_buffer: Vec::new(),
@@ -160,3 +163,4 @@ impl Drop for Window {
 fn size_from_glfw(w: i32, h: i32) -> [u32; 2] {
     [u32::try_from(w).unwrap_or(0), u32::try_from(h).unwrap_or(0)]
 }
+
