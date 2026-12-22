@@ -115,9 +115,9 @@ impl Renderer {
         window: &Window,
         record: impl FnOnce(&mut Recording<'_>, &AcquiredImage) -> Result<(), RenderError>,
     ) -> Result<FrameOutcome, RenderError> {
-        if self.presenter.needs_recreate() {
-            let fb = window.get_framebuffer_size();
+        self.presenter.set_target_extent(window.get_framebuffer_size());
 
+        if self.presenter.needs_recreate() {
             self.ctx.device.wait_idle();
             if let Some(last) = self.frame_sync.last_submission() {
                 self.ctx.resources.free_ready(last);
@@ -126,10 +126,7 @@ impl Renderer {
             // SAFETY: `wait_idle` above guarantees the GPU is no longer using the old
             // swapchain.
             unsafe {
-                self.presenter.recreate(&ScreenPresenterRecreateInfo {
-                    extent: Some(fb),
-                    ..Default::default()
-                })?;
+                self.presenter.recreate(&ScreenPresenterRecreateInfo::default())?;
             };
 
             if self.presenter.is_suspended() {
@@ -138,7 +135,7 @@ impl Renderer {
 
             self.frame_sync.reset_semaphores(&self.ctx, self.presenter.desc.image_count)?;
 
-            return Ok(FrameOutcome::Recreated { new_extent: fb });
+            return Ok(FrameOutcome::Recreated { new_extent: self.presenter.desc.extent });
         }
 
         let slot_count = self.frame_sync.slots.len();
